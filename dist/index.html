@@ -7,27 +7,35 @@
 <title>虹桥狂奔 · 我一定会赶上这趟车</title>
 <meta name="description" content="一名戴鸭舌帽的大学生，一趟回杭州的列车。穿过人流，赶在停检前到达 12A。">
 <link rel="preload" href="arrival.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="main.css?v=2">
+<link rel="stylesheet" href="main.css?v=3">
 </head>
 <body>
 <main id="box">
 <div id="play" hidden>
 <header>
-<div class="clock"><small>距停检</small><span id="time">54.0s</span></div>
+<div class="clock"><small id="clockLabel">距停检</small><span id="time">54.0s</span></div>
 <div class="stage"><strong id="stage">地铁出站</strong><small id="meter">12A</small></div>
+<button id="skip" hidden>跳过练习</button>
 <button class="mini" id="sound" aria-label="关闭声音"></button>
 <button class="mini" id="pause" aria-label="暂停游戏"><i class="bars"></i></button>
 </header>
 <div id="track"><div id="covered"></div><i style="left:14%"></i><i style="left:33%"></i><i style="left:51%"></i><i style="left:99%"></i></div>
-<canvas id="world" width="360" height="468" aria-label="虹桥站内，按住路面前进，左右拖动转向"></canvas>
+<canvas id="world" width="360" height="468" aria-label="虹桥站内，戴鸭舌帽、背黄包的大学生是你。用下方蓝色滑轨移动。"></canvas>
+<div id="coach" hidden role="status"><b id="lessonTitle"></b><span id="lessonHint"></span></div>
 <footer>
 <div id="hint" role="status">按住前进，左右滑动绕人</div>
-<div id="energy"><span>体力</span><div><div id="bar"></div></div></div>
+<div id="energy">
+<span id="energyState">冲刺蓄力</span>
+<div id="cells" role="meter" aria-label="冲刺能量" aria-valuemin="0" aria-valuemax="100">
+ <div id="bar"></div><i id="threshold"></i>
+</div>
+<span id="charge">可冲 5.2 秒</span>
+</div>
 <div class="controls">
 <button class="key" id="forward" aria-keyshortcuts="W ArrowUp" aria-pressed="false">
- <span id="moveLabel">按住前进</span><small id="steerLabel">左右滑动转向</small><i id="thumb"></i>
+ <span id="moveLabel">按住前进</span><span id="rail"><i id="thumb"></i></span>
 </button>
-<button class="key primary" id="act" aria-keyshortcuts="Space" aria-pressed="false"><i></i><span id="actLabel">按住加速</span></button>
+<button class="key primary" id="act" aria-keyshortcuts="Space" aria-pressed="false"><i id="progress"></i><span id="actLabel">按住冲刺</span><small id="actSub">松开蓄力</small></button>
 </div>
 </footer></div>
 <div id="cover">
@@ -35,15 +43,14 @@
 <div id="land"><canvas width="360" height="236" id="poster"></canvas>
 <div id="name"><span>我一定会赶上这趟车</span><h1>虹桥狂奔</h1></div></div>
 <div class="paper" id="intro">
-<div class="row"><strong>大学生篇</strong><button id="level" aria-label="切换 54 秒或 45 秒模式">周五返杭</button></div>
-<h2>还有 <em id="seconds">54 秒</em> 停止检票！</h2>
-<ul>
-<li><i>跑</i>左手按住前进，左右滑动，松手就停</li>
-<li><i>冲</i>空地右手按住加速，松开恢复体力</li>
-<li><i>拿</i>到闸机时，松开再按住黄键亮码取证</li>
-</ul>
-<button id="go" class="key primary">开门就跑</button>
-<p class="footnote" id="device">按住 W 前进　A/D 转向　空格加速或操作</p>
+<div class="row"><strong>大学生篇</strong><button id="level" aria-label="切换 54 秒或 45 秒模式">普通 · 54 秒</button></div>
+<div class="aim"><h2>赶在停检前跑到 <em>12A</em></h2>
+<p id="introText">先跟着练一遍，学会绕人、冲刺和亮码。<br>练习不计时，慢慢来。</p></div>
+<div id="choices">
+<button id="practice" class="key primary">先练一遍</button>
+<button id="go" class="key">直接挑战 · 54 秒</button>
+</div>
+<p class="footnote" id="device">按住 W 前进　A/D 转向　空格冲刺或操作</p>
 </div>
 <div id="endcard" class="paper" hidden>
 <div class="row"><strong id="finishTitle"></strong><span id="best"></span></div>
@@ -51,16 +58,23 @@
 <p id="quip"></p>
 <div id="stats"></div>
 <button id="again" class="key primary">再跑同一局</button>
-<button id="fresh" class="minor">换一批人</button>
+<div class="links"><button id="fresh" class="minor">换一批人</button><button id="backHome" class="minor">回到首页</button></div>
+</div></div>
+<div id="learned" hidden><div class="paper">
+<div class="row"><strong>练习完成</strong><span>上海虹桥站</span></div>
+<h2>闸机开啦，准备出发！</h2>
+<p>正式挑战从按住蓝色滑轨开始计时。松手会停下，倒计时会继续。</p>
+<button id="launch" class="key primary">开始挑战 · 54 秒</button>
+<div class="links"><button id="repeat" class="minor">再练一次</button><button id="home" class="minor">回到首页</button></div>
 </div></div>
 <div id="sleep" hidden><div class="paper">
 <h2>暂停一下</h2>
-<p>按住前进，左右滑动转向。<br>同时按住黄键加速，到闸机松开再按。</p>
+<p>按住蓝色滑轨前进，左右滑动转向。<br>黄键冲刺，遇到闸机松开再按。</p>
 <button id="resume" class="key primary">继续赶车</button>
 <button id="retry" class="minor">重跑这一局</button>
 <button id="menu" class="minor">回到标题</button>
 </div></div>
 </main>
-<script src="game.js?v=2"></script><script src="people.js"></script><script src="floor.js"></script>
-<script src="skyline.js"></script><script src="kid.js"></script><script src="render.js"></script><script src="input.js?v=2"></script>
+<script src="game.js?v=3"></script><script src="people.js"></script><script src="floor.js"></script>
+<script src="skyline.js"></script><script src="kid.js"></script><script src="render.js?v=3"></script><script src="input.js?v=3"></script>
 </body></html>

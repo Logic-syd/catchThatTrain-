@@ -6,6 +6,7 @@ function seeded(seed){
  return function(){x=(Math.imul(x,1664525)+1013904223)>>>0;return x/4294967296}
 }
 const END=5230, LIMIT=54;
+const SPRINT={floor:19,stairs:29,recover:12,queue:14,blocked:9,unlock:32};
 const CHAPTERS=['地铁出站','上出发层','进站安检','候车大厅','检票口'];
 const closest=(a,x)=>a.reduce((k,v,i)=>Math.abs(v-x)<Math.abs(a[k]-x)?i:k,0);
 function queues(rng,security){
@@ -82,6 +83,11 @@ class Rush{
  get needs(){return this.belt?'bag':this.focus&&this.gate.kind!=='up'&&!this.gate.ready?this.gate.kind:''}
  get locked(){return !!(this.ride||this.belt)}
  get left(){return Math.max(0,Math.ceil((END-this.z)/12))}
+ get drainRate(){return this.ride?.stairs?SPRINT.stairs:SPRINT.floor}
+ get recoveryRate(){return this.block?SPRINT.blocked:this.focus?SPRINT.queue:SPRINT.recover}
+ get sprintSeconds(){return this.exhaust?0:this.energy/this.drainRate}
+ get recoverSeconds(){return this.exhaust?Math.max(0,SPRINT.unlock-this.energy)/this.recoveryRate:0}
+ get canSprint(){return !this.exhaust&&!this.focus&&(!this.ride||this.ride.stairs)&&!this.belt}
  get fill(){return this.needs?this.actionFill/this.required():this.energy/100}
  required(){return ({metro:.37,check:.54,bag:.42,end:.52})[this.needs]||1}
  emit(tag){this.notify(tag,this)}
@@ -173,7 +179,7 @@ class Rush{
   }
   // Passenger movement, queue service, card preparation and the deadline
   // are independent of walking. Only a held forward input advances the route.
-  const wants=this.forward&&this.holding&&!this.exhaust&&!this.focus&&(!this.ride||this.ride.stairs)&&!this.belt;
+  const wants=this.forward&&this.holding&&this.canSprint;
   const hall=this.stage===3;
   let dz=(hall?(wants?184:100):(wants?154:84))*dt;
   if(!this.forward||this.belt){dz=0}
@@ -220,9 +226,9 @@ class Rush{
   }
   this.z+=dz;this.speed=Math.max(0,dz/dt);
   this.running=!!(wants&&!this.block&&this.speed>83);
-  this.energy=clamp(this.energy+dt*(this.running?-(this.ride?29:19):(this.block?9:this.focus?14:12)),0,100);
-  if(this.energy<.001&&!this.exhaust){this.exhaust=true;this.note('喘口气，体力正在恢复',1)}
-  if(this.energy>=32)this.exhaust=false;
+  this.energy=clamp(this.energy+dt*(this.running?-this.drainRate:this.recoveryRate),0,100);
+  if(this.energy<.001&&!this.exhaust){this.exhaust=true;this.note('继续前进，等冲刺蓄力',1)}
+  if(this.energy>=SPRINT.unlock)this.exhaust=false;
  }
  tick(dt){
   if(this.outcome)return;
@@ -235,14 +241,14 @@ class Rush{
  hint(){
   const g=this.gate;
   if(!this.forward&&!this.belt){
-   if(this.needs&&this.actionNeed)return '松开黄键，按住前进再做操作';
+   if(this.needs&&this.actionNeed)return '松开黄键，再按住完成操作';
    if(this.needs)return '按住前进，黄键可提前'+({metro:'亮码',check:'取证',end:'刷证'})[this.needs];
    if(this.focus&&this.gate.ready)return '准备好了，按住前进通过';
    if(this.ride||this.focus)return '按住前进，松开就停';
-   return this.holding?'加速要同时按住前进':'按住前进，左右滑动绕人';
+   return this.holding?'先按住蓝色滑轨，再按冲刺':'按住蓝色滑轨前进';
   }
-  if(this.block)return this.block.type==='family'?'一家三口挡住了！从两侧绕':'前面停住了！左右绕开';
-  if(this.ride)return this.ride.belt?'继续按住前进，等黄包出来':this.ride.stairs?'按住加速，跑上楼梯':'保持按住前进，恢复体力';
+  if(this.block)return this.block.type==='family'?'一家三口挡住了！从两侧绕':'被挡住了，左右滑动蓝色滑轨';
+  if(this.ride)return this.ride.belt?'继续按住前进，等黄包出来':this.ride.stairs?'按住冲刺，跑上楼梯':'保持按住前进，恢复体力';
   if(this.belt)return this.actionNeed?'松开黄键，再按住拿包':'黄色背包到了！按住拿包';
   if(this.focus){
    if(this.needs&&this.actionNeed)return '松开黄键，再按住'+({metro:'亮码',check:'取证',end:'刷证'})[this.needs];
@@ -255,10 +261,51 @@ class Rush{
    return g.kind==='metro'?'看谁在翻手机，提前亮码':'看箱子选队，提前拿身份证'
   }
   if(this.toastTime>0)return this.toast;
-  if(this.stage===0)return this.z<245?'左右滑动，看到空位再按加速':'前面是地铁闸机，留意手机';
+  if(this.stage===0)return this.z<245?'在蓝色滑轨上左右滑，绕开旅客':'前面是地铁闸机，留意手机';
   if(this.stage===1)return '别被堵住，提前找上楼的路';
   if(this.stage===2)return '上楼先验身份证，再过安检';
-  return this.left<=65?'快到了！看头顶的 12A':'直奔 12A，空地按住加速'
+  return this.left<=65?'快到了！看头顶的 12A':'直奔 12A，空地按住冲刺'
  }
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={Rush};
+// A hands-on drill. The clock moves the scenery but has no deadline. The gate
+// is introduced only after the learner has actually run under boost.
+class Practice extends Rush{
+ constructor(notify=()=>{}){
+  super(575,notify,Infinity);
+  this.lesson=0;
+  this.boostTime=0;
+  this.waves=this.waves.slice(0,1);
+  this.waves[0].z0=this.waves[0].z=182;
+  this.gates=this.gates.slice(0,1);
+  this.gate.z=Infinity;
+  for(const q of this.gate.qs)q.remaining=[];
+ }
+ get canSprint(){return this.lesson===2&&super.canSprint}
+ advance(){
+  this.lesson++;
+  if(this.lesson===3){
+   this.running=false;
+   this.gate.z=this.z+296;
+   this.activate(this.gate);
+  }else if(this.lesson===4){
+   this.setForward(false);
+   this.outcome='lesson';
+   this.emit('win');
+  }else this.emit('ready');
+ }
+ passage(g){
+  g.entered=true;g.chosen=this.lane;this.advance();
+ }
+ tick(dt){
+  if(this.outcome)return;
+  super.tick(dt);
+  if(this.lesson===0&&this.z>=62)this.advance();
+  else if(this.lesson===1&&this.waves[0].met&&this.z>=this.waves[0].z+32)this.advance();
+  else if(this.lesson===2&&this.running){
+   this.boostTime+=dt;
+   // Let the player see several segments drain before the key becomes a scanner.
+   if(this.boostTime>=1.6)this.advance()
+  }
+ }
+}
+if(typeof module!=='undefined'&&module.exports)module.exports={Rush,Practice};

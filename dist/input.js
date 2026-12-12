@@ -6,6 +6,10 @@ let mode='menu',game=null,limit=LIMIT,seed=1,prev=0,acc=0,anim=0,lastPaint=-1;
 let audio=null,sound=true,beat=-1,foot=-1,low=-1;
 // Keep each finger and physical key independent, including during simultaneous presses.
 const heldKeys=new Set();
+let started=false,learned=false;
+const isPractice=()=>game instanceof Practice;
+const touchDevice=navigator.maxTouchPoints>0;
+try{learned=localStorage.getItem('hq-lesson-v3')==='done'}catch{}
 let movePointer=null,actionPointer=null,pressAt=0;
 const heldAxis=()=>Number(heldKeys.has('KeyD')||heldKeys.has('ArrowRight'))-Number(heldKeys.has('KeyA')||heldKeys.has('ArrowLeft'));
 function size(){
@@ -16,7 +20,7 @@ function size(){
  const tall=clamp(Math.floor(h/ratio),618,826);
  box.style.transform='scale('+ratio+')';box.style.height=tall+'px';
  box.classList.toggle('short',tall<653);
- world.height=tall-196;
+ world.height=tall-235;
  if(game)art.draw(world,game)
 }
 function renderSound(){
@@ -61,31 +65,77 @@ function sfx(){
  if(sec<=10&&sec!==low){tone(sec<4?880:587,.115,.055);low=sec}
 }
 function setText(e,t){if(e.textContent!==t)e.textContent=t}
-function update(){
- const a=game,g=a.gate,action=a.needs;
- const n=Math.ceil(a.time*10);
- const stamp=(n/10).toFixed(1).padStart(4,'0');
- setText(el('time'),stamp+'s');
- el('time').parentElement.classList.toggle('red',a.time<=10);
- setText(el('stage'),CHAPTERS[a.stage]);
- setText(el('meter'),'12A · '+a.left+' 米');
- el('covered').style.width=(100*a.z/END)+'%';
- setText(el('hint'),a.hint());
- setText(el('moveLabel'),a.forward?(a.belt?'等待拿包':a.block?'绕开人群':a.running?'加速中':a.speed>2?'前进中':'按住前进'):'按住前进');
- setText(el('steerLabel'),a.locked?'保持按住':a.focus?'左右滑动选路':'左右滑动转向');
- el('thumb').style.left=(9+82*(a.x-50)/260)+'%';
- const label=action?(a.actionNeed?'松开再按':('按住'+({metro:'亮码',check:'取证',bag:'拿包',end:'刷证'})[action])):a.belt?'拿包':a.ride?.belt?'安检中':a.ride&&!a.ride.stairs?'扶梯上行':a.focus?(g.kind==='up'?'左右选路':g.kind==='metro'?'已亮码':'证件就绪'):a.exhaust?'恢复体力':a.running?'松开减速':'按住加速';
- setText(el('actLabel'),label);
- el('act').classList.toggle('alert',!!action);
- el('act').firstElementChild.style.width=(action?clamp(a.fill,0,1)*100:0)+'%';
+function showEnergy(a){
+ const state=a.exhaust?'drained':a.running?'burst':a.energy<99.99?'charging':'full';
+ const seconds=a.exhaust?Math.ceil(a.recoverSeconds*10)/10:Math.floor(a.sprintSeconds*10)/10;
+ setText(el('energyState'),({drained:'恢复中',burst:'冲刺中',charging:'蓄力中',full:'冲刺蓄力'})[state]);
+ setText(el('charge'),(a.exhaust?'还需 ':a.running?'还剩 ':'可冲 ')+seconds.toFixed(1)+' 秒');
+ if(el('energy').className!==state)el('energy').className=state;
  el('bar').style.width=a.energy+'%';
- el('bar').style.background=a.energy<24?'#ee7256':'#63d6ad';
+ el('cells').setAttribute('aria-valuenow',String(Math.round(a.energy)));
+}
+function guide(a){
+ const left=touchDevice?'蓝色滑轨':'W 键';
+ const right=touchDevice?'黄键':'空格';
+ const messages=[
+  ['先往前跑',touchDevice?'按住蓝色滑轨中间，松开就停':'按住 W 键，松开就停','戴鸭舌帽、背黄包的就是你'],
+  ['绕开看手机的人',touchDevice?'按着滑轨，往左或往右滑':'按住 W，用 A 或 D 横移','从旅客旁边跑过去'],
+  ['试一次冲刺',touchDevice?'左手别松，右手同时按住黄键':'按住 W 的同时按住空格','留意下方蓄力条，松开'+right+'就能恢复'],
+  ['过地铁闸机',a.gate.ready?'码已亮好，继续前进过闸':a.actionNeed?'先松开'+right+'，再按住亮码':'按住'+right+'亮码，直到出现绿勾',a.gate.ready?'保持前进，跑过闸机':'到了闸机，冲刺键会变成亮码键']
+ ];
+ const step=Math.min(3,a.lesson),[title,tip,footer]=messages[step];
+ setText(el('lessonTitle'),title);
+ setText(el('lessonHint'),tip);
+ setText(el('hint'),!a.forward&&step>0&&!a.needs?'按住'+left+'继续前进':footer);
+ setText(el('time'),(step+1)+'/4');
+ setText(el('meter'),'练习不计时');
+ setText(el('stage'),'新手练习');
+}
+function actionLabel(a,action){
+ if(action){
+  const name=({metro:'亮码',check:'取证',bag:'拿包',end:'刷证'})[action];
+  return a.actionNeed?['先松开','再按住'+name]:['按住'+name,'进度满后松开'];
+ }
+ if(a.ride?.belt)return ['安检中','等黄包出来'];
+ if(a.ride&&!a.ride.stairs)return ['扶梯上行','恢复蓄力'];
+ if(a.focus)return a.gate.kind==='up'?['选上楼路线','滑动蓝色滑轨']:[a.gate.kind==='metro'?'码已亮好':'证件就绪','保持前进'];
+ if(a.exhaust)return ['恢复中','等到白线'];
+ if(a.running)return ['冲刺中','松开蓄力'];
+ return ['按住冲刺',touchDevice?'松开蓄力':'空格键'];
+}
+function update(){
+ const a=game,action=a.needs,lesson=isPractice();
+ const learnLeft=lesson&&a.lesson<2;
+ const wait=!lesson&&!started;
+ el('time').parentElement.classList.toggle('red',!lesson&&a.time<=10);
+ el('covered').style.width=(lesson?25*Math.min(4,a.lesson):100*a.z/END)+'%';
+ if(lesson)guide(a);
+ else{
+  setText(el('time'),(Math.ceil(a.time*10)/10).toFixed(1).padStart(4,'0')+'s');
+  setText(el('stage'),CHAPTERS[a.stage]);
+  setText(el('meter'),'12A · '+a.left+' 米');
+  setText(el('hint'),wait?(touchDevice?'按住下方蓝色滑轨，开始计时':'按住 W 或下方蓝色滑轨开始计时'):a.hint());
+ }
+ setText(el('moveLabel'),a.locked?'保持按住':a.focus?'滑动选路':a.forward?'左右滑动':'按住前进');
+ const pos=movePointer&&!a.locked?movePointer.target:a.x;
+ el('thumb').style.left=((pos-50)*100/260)+'%';
+ const [label,sub]=learnLeft?['冲刺','第 3 步练习']:actionLabel(a,action);
+ setText(el('actLabel'),label);setText(el('actSub'),sub);
+ el('act').classList.toggle('quiet',learnLeft||(!action&&!a.canSprint));
+ el('act').classList.toggle('alert',!!action);
+ el('forward').classList.toggle('guide',wait||(lesson&&(learnLeft||a.gate.ready||!a.forward)));
+ el('act').classList.toggle('guide',lesson&&a.lesson>=2&&!a.gate.ready&&a.forward);
+ el('progress').style.width=(action?clamp(a.fill,0,1)*100:0)+'%';
+ showEnergy(a);
  art.draw(world,a)
 }
 function controlsChanged(){
  const forward=movePointer!==null||heldKeys.has('KeyW')||heldKeys.has('ArrowUp');
  const action=actionPointer!==null||heldKeys.has('Space');
- if(game){game.setForward(forward);game.setHold(action)}
+ if(game){
+  if(forward&&!started&&mode==='run'){started=true;prev=performance.now();acc=0}
+  game.setForward(forward);game.setHold(action)
+ }
  for(const [id,pressed] of [['forward',forward],['act',action]]){
   el(id).classList.toggle('down',pressed);
   el(id).setAttribute('aria-pressed',String(pressed));
@@ -95,8 +145,14 @@ function release(){
  heldKeys.clear();movePointer=null;actionPointer=null;pressAt=0;
  controlsChanged()
 }
-function start(id){
- wake();seed=id>>>0;release();game=new Rush(seed,notify,limit);mode='run';prev=performance.now();acc=0;
+function start(id,lesson=false){
+ wake();seed=id>>>0;release();game=lesson?new Practice(notify):new Rush(seed,notify,limit);
+ started=false;mode='run';prev=performance.now();acc=0;
+ el('learned').hidden=true;
+ el('skip').hidden=el('coach').hidden=!lesson;
+ el('play').classList.toggle('practice',lesson);
+ setText(el('clockLabel'),lesson?'步骤':'距停检');
+ setText(el('retry'),lesson?'重新练习':'重跑这一局');
  el('cover').hidden=true;el('play').hidden=false;el('sleep').hidden=true;
  beat=foot=low=-1;notify('gate');update();el('go').blur()
 }
@@ -109,13 +165,31 @@ function resume(){
  if(mode!=='paused')return;
  wake();release();prev=performance.now();acc=0;mode='run';el('sleep').hidden=true
 }
+function showMenuControls(){
+ el('choices').classList.toggle('mastered',learned);
+ el('go').classList.toggle('primary',learned);
+ el('practice').classList.toggle('primary',!learned);
+ setText(el('practice'),learned?'再练一遍':'先练一遍');
+ setText(el('go'),(learned?'开始挑战':'直接挑战')+' · '+limit+' 秒');
+ setText(el('level'),(limit===LIMIT?'普通':'压线')+' · '+limit+' 秒');
+ setText(el('launch'),'开始挑战 · '+limit+' 秒');
+ if(learned)setText(el('introText'),'按住蓝色滑轨前进，左右滑动绕人。前面空了，再按黄键冲刺。');
+}
 function title(){
+ el('learned').hidden=true;showMenuControls();
  release();mode='menu';game=null;
  el('name').hidden=false;el('intro').hidden=false;el('cover').hidden=false;
  el('endcard').hidden=true;el('sleep').hidden=true;el('play').hidden=true
 }
 function result(){
- release();mode='result';
+ release();
+ if(isPractice()){
+  mode='learned';learned=true;
+  try{localStorage.setItem('hq-lesson-v3','done')}catch{}
+  el('coach').hidden=true;el('learned').hidden=false;
+  showMenuControls();return
+ }
+ mode='result';
  el('name').hidden=true;el('cover').hidden=false;el('play').hidden=true;
  el('endcard').hidden=false;el('intro').hidden=true;
  const win=game.outcome==='win',k='hq-run-v1-'+limit;
@@ -136,45 +210,32 @@ function result(){
  }
  setText(el('fresh'),'换一批人');art.scene(poster,anim,game.outcome)
 }
-const xpos=e=>360*(e.clientX-world.getBoundingClientRect().left)/world.getBoundingClientRect().width;
-function bindMovement(control,isPad){
- control.addEventListener('pointerdown',e=>{
-  if(mode!=='run'||movePointer!==null||e.button>0)return;
-  e.preventDefault();
-  control.setPointerCapture(e.pointerId);
-  const x=xpos(e);
-  movePointer={id:e.pointerId,x,target:game.x,zone:game.next,focus:game.focus,locked:game.locked};
-  controlsChanged();
-  if(!isPad)game.place(x)
- });
- control.addEventListener('pointermove',e=>{
-  const p=movePointer;
-  if(mode!=='run'||p===null||p.id!==e.pointerId)return;
-  const x=xpos(e);
-  if(!isPad){game.place(x);return}
-  // Relative steering keeps the first contact straight, wherever the thumb lands.
-  if(p.locked!==game.locked||p.focus!==game.focus||p.zone!==game.next){
-   p.target=game.focus?game.tx:game.x;
-   p.focus=game.focus;p.locked=game.locked;p.zone=game.next
-  }
-  const dx=x-p.x;
-  if(Math.abs(dx)<1.6)return;
-  p.x=x;
-  if(game.locked)return;
-  p.target=clamp(p.target+dx*2.35,50,310);
-  game.place(p.target)
- });
- for(const evt of ['pointerup','pointercancel','lostpointercapture']){
-  control.addEventListener(evt,e=>{
-   if(movePointer?.id!==e.pointerId)return;
-   movePointer=null;controlsChanged()
-  })
- }
+// Only the blue rail starts movement. Its full travel maps to the playable
+// width. There is no second touch mapping on the scrolling illustration.
+const pad=el('forward');
+function steer(e){
+ const p=movePointer;
+ if(!p||e.pointerId!==p.id||mode!=='run')return;
+ const track=el('rail').getBoundingClientRect();
+ const ratio=clamp((e.clientX-track.left)/track.width,0,1);
+ p.target=50+ratio*260;
+ if(!game.locked)game.place(p.target);
 }
-bindMovement(el('forward'),true);
-bindMovement(world,false);
+pad.addEventListener('pointerdown',e=>{
+ if(mode!=='run'||movePointer!==null||e.button>0)return;
+ e.preventDefault();pad.setPointerCapture(e.pointerId);
+ movePointer={id:e.pointerId,target:game.x};
+ controlsChanged();steer(e)
+});
+pad.addEventListener('pointermove',steer);
+for(const evt of ['pointerup','pointercancel','lostpointercapture']){
+ pad.addEventListener(evt,e=>{
+  if(movePointer?.id!==e.pointerId)return;
+  movePointer=null;controlsChanged()
+ })
+}
 el('act').addEventListener('pointerdown',e=>{
- if(mode!=='run'||actionPointer!==null||e.button>0)return;
+ if(mode!=='run'||actionPointer!==null||e.button>0||(isPractice()&&game.lesson<2))return;
  e.preventDefault();el('act').setPointerCapture(e.pointerId);
  actionPointer=e.pointerId;controlsChanged()
 });
@@ -189,10 +250,11 @@ function onKey(e){
  if(down&&!e.repeat){
   if(code==='Escape'||code==='KeyP'){mode==='paused'?resume():pause();return}
   if(code==='Enter'&&document.activeElement?.tagName!=='BUTTON'){
-   if(mode==='menu')start(newSeed());else if(mode==='result')start(seed);else if(mode==='paused')resume();return
+   if(mode==='menu')start(newSeed(),!learned);else if(mode==='result')start(seed);else if(mode==='learned')start(newSeed());else if(mode==='paused')resume();return
   }
-  if(code==='KeyR'&&game){start(seed);return}
+  if(code==='KeyR'&&game){start(seed,isPractice());return}
  }
+ if(mode==='run'&&isPractice()&&game.lesson<2&&code==='Space'&&down){e.preventDefault();return}
  if(mode!=='run'||!['KeyA','KeyD','ArrowLeft','ArrowRight','ArrowUp','KeyW','Space'].includes(code))return;
  e.preventDefault();if(e.repeat)return;
  const old=heldAxis();
@@ -203,29 +265,34 @@ function onKey(e){
 }
 window.addEventListener('keydown',onKey);window.addEventListener('keyup',onKey);
 window.addEventListener('blur',pause);window.addEventListener('pagehide',pause);document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
-el('go').onclick=el('fresh').onclick=()=>start(newSeed());
-el('again').onclick=el('retry').onclick=()=>start(seed);
+el('go').onclick=el('fresh').onclick=el('skip').onclick=el('launch').onclick=()=>start(newSeed());
+el('practice').onclick=el('repeat').onclick=()=>start(newSeed(),true);
+el('home').onclick=el('backHome').onclick=title;
+el('again').onclick=el('retry').onclick=()=>start(seed,isPractice());
 el('pause').onclick=pause;el('resume').onclick=resume;el('menu').onclick=title;
 el('sound').onclick=()=>{sound=!sound;if(sound){wake();tone(800)}renderSound()};
 el('level').onclick=()=>{
- limit=limit===LIMIT?45:LIMIT;setText(el('level'),limit===45?'压线模式':'周五返杭');setText(el('seconds'),limit+' 秒')
+ limit=limit===LIMIT?45:LIMIT;showMenuControls()
 };
-if(navigator.maxTouchPoints>0)setText(el('device'),'也可以按住路面前进，拖动转向');
+if(touchDevice)setText(el('device'),'左手按住蓝色滑轨前进，右手按黄键冲刺');
+el('threshold').style.left=SPRINT.unlock+'%';showMenuControls();
 function frame(ts){
  let elapsed=Math.max(0,(ts-prev)/1000);prev=ts;anim+=Math.min(.1,elapsed);
  if(mode==='run'){
-  if(elapsed>1.3){pause()}
+  if(!started){update()}
+  else if(elapsed>1.3){pause()}
   else{
    acc+=elapsed;
    while(acc>=1/120&&!game.outcome){
     const axis=heldAxis();
-    if(axis&&game.t-pressAt>.19&&!game.focus&&!game.locked)game.place(game.x+axis*24);
+    if(movePointer&&!game.locked)game.place(movePointer.target);
+    else if(axis&&game.t-pressAt>.19&&!game.focus&&!game.locked)game.place(game.x+axis*24);
     game.tick(1/120);acc-=1/120;
    }
    update();sfx();
    if(game.outcome)result()
   }
- }else if(mode!=='paused'&&ts-lastPaint>41){art.scene(poster,anim,game?.outcome);lastPaint=ts}
+ }else if((mode==='menu'||mode==='result')&&ts-lastPaint>41){art.scene(poster,anim,game?.outcome);lastPaint=ts}
  requestAnimationFrame(frame)
 }
 window.addEventListener('resize',size);renderSound();size();requestAnimationFrame(frame)

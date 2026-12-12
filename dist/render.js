@@ -178,7 +178,19 @@ const art=(()=>{
    const y=hy+a.z-p.z;
    if(y>hy+5&&y<h+43)npc(p,y)
   }
-  if(a.t<.78&&hy>395){
+  if((a.t===0||a.lesson===0)&&a.z<62){
+   plate(x-15,hy-81,30,24,ink);
+   text('你',x,hy-70,gold,16);
+   for(let j=0;j<6;j++)r(x-6+j,hy-57+j,12-2*j,1,ink)
+  }
+  if(a.lesson===1){
+   const y=hy+a.z-a.waves[0].z;
+   if(y<hy-4)for(const lane of [102,258]){
+    hintArrow(lane,y-10+4*Math.sin(t*5),green);
+    hintArrow(lane,y+2+4*Math.sin(t*5),green);
+   }
+  }
+  if(a.lesson===undefined&&a.t<.78&&hy>395){
    sign('虹桥火车站  到了！',180,32,172,green,16)
   }
   if(a.stage===3&&a.z<2790&&a.hallStart)sign('最后一段  直奔 12A',180,29,186,ink,16);
