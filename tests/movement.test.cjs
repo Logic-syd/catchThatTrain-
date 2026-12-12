@@ -33,7 +33,7 @@ function guide(g, upstairs) {
     const lane = gate.kind === 'up' && upstairs === 'stairs' ? 1 :
       gate.kind === 'up' && upstairs === 'slow' ? 2 - gate.fast :
       gate.kind === 'end' ? gate.labels.indexOf(g.ticketGate) :
-      gate.fast ?? gate.qs.reduce((best, q, i) => q.end < gate.qs[best].end ? i : best, 0);
+      gate.direct ?? gate.fast ?? gate.qs.reduce((best, q, i) => q.end < gate.qs[best].end ? i : best, 0);
     g.place(gate.xs[lane]);
   } else if (!g.locked) {
     const near = g.waves.filter(a => !a.met && a.z - g.z < 141);

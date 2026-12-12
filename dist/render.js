@@ -65,6 +65,27 @@ const art=(()=>{
    }
   }
  }
+ function exitSigns(a,g,y){
+  if(g.ready||g.entered||!g.active&&y<70)return;
+  const top=Math.max(9,Math.round(y)-132);
+  for(let i=0;i<3;i++){
+   const x=g.xs[i],route=g.exits[i],selected=g.active&&a.lane===i;
+   const rail=g.direct===i;
+   const color=rail?'#106c5d':route.closed?'#65434a':deep;
+   plate(x-45,top,90,54,color,selected?gold:ink);
+   r(x-42,top+23,84,1,rail?'#66bc9a':'#8797ad');
+   text((i+1)+'号出口',x,top+13,rail?mint:white,14);
+   text(route.closed?'暂未开放':route.name,x,top+38,route.closed?'#ffb4a1':white,17);
+   if(selected)for(let k=0;k<6;k++)r(x-7+k,top+54+k,14-2*k,1,gold)
+  }
+ }
+ function closedExit(x,y){
+  plate(x-32,y-17,64,23,'#9b3b40');
+  for(let k=0;k<12;k++)r(x-29+k*5,y-15,2,18,'#632e34');
+  plate(x-11,y-22,22,22,'#cd403e');
+  r(x-7,y-13,14,4,white);
+  for(let i=-1;i<=1;i++)r(x+i*21-5,y+7,10,3,'#ec6952')
+ }
  function paintGate(a,g,y){
   const isCurrent=g===a.gate,active=isCurrent&&g.active;
   const isUp=g.kind==='up',check=g.kind==='check',last=g.kind==='end';
@@ -92,9 +113,18 @@ const art=(()=>{
    if(check&&!g.entered)sign('先验身份证  再安检',180,y-181,190,ink,16);
    if(last&&!g.entered)departureBoard(y-157+clamp(464-c.canvas.height,0,14),a);
    if(check&&a.belt)sign('安检出口',180,y-263,110,green,16);
-   if(g.kind==='metro'&&!g.entered)sign('地铁出站',180,y-100,114,green,16);
+   if(g.kind==='metro'&&!g.entered&&!g.exits)sign('地铁出站',180,y-100,114,green,16);
    for(let i=0;i<g.xs.length;i++){
     const x=g.xs[i],sel=(active&&closest(g.xs,a.tx)===i),chose=g.chosen===i;
+    if(g.exits?.[i].closed){
+     door(x,y,false,false);closedExit(x,y);continue
+    }
+    if(g.single&&!g.ready&&active){
+     const len=Math.max(0,c.canvas.height-85-y-17);
+     r(x-15,y+17,30,len,'#3ae7a642');
+     for(const edge of [x-16,x+14])r(edge,y+17,3,len,'#128d67');
+     if(!g.qs[i].remaining.length)hintArrow(x,y+47,green)
+    }
     if(check)belt(x,y,g,chose);
     if(last){
      // Both numbers stay neutral until the runner actually reaches a lane.
@@ -110,6 +140,7 @@ const art=(()=>{
     if(g.qs)paintQueue(g,g.qs[i],i,y,sel);
     else if(sel&&!g.entered&&!a.needs&&!g.ready)hintArrow(x,y+27,gold)
    }
+   if(g.exits)exitSigns(a,g,y)
   }
  }
  function family(p,y){
@@ -153,6 +184,8 @@ const art=(()=>{
  function npc(p,y){
   if(p.state==='gone')return;
   const x=p.x;
+  if(p.type==='delivery'){drawDelivery(c,x,y,p.dir,t,!p.stopped);return}
+  if(p.type==='cleaner'){drawCleaner(c,x+p.dir*5,y,p.dir,t);return}
   if(p.incident){
    if(p.state==='gone'||p.state==='hidden')return;
    if(p.type==='child'){
@@ -176,7 +209,7 @@ const art=(()=>{
   else{
    const leaving=p.state==='leave';
    const ph=p.age*clamp(p.pace/40,.56,1.16)+p.phase;
-   person(c,x,y,p.type,ph,p.stopped?0:1,leaving?Math.sign(x-180):0,1.48)
+   person(c,x,y,p.type,ph,p.stopped?0:1,leaving?Math.sign(x-180):0,p.commuter?1.32:1.48)
   }
  }
  function dialogue(p,y,game){
@@ -194,6 +227,10 @@ const art=(()=>{
     if(p.age>.32&&p.age<1.98)line='小心烫！';
     offset=100
    }
+  }else if(p.type==='delivery'&&p.age>.15&&p.age<2.1){
+   line='送货，借过！';offset=98
+  }else if(p.type==='cleaner'&&p.z-game.z>35){
+   line='当心地滑！';offset=86
   }else if(p.type==='cross'&&p.state!=='hidden'){
    if(p.state==='stop')line='哎！';
    else if(p.age>.15&&p.age<1.46)line=p.part===3?'来不及啦！':'借过！';
@@ -308,14 +345,29 @@ const art=(()=>{
   // sidestep on a bend has the same clearance as one on a straight.
   const runnerOffset=project(a.z);
   const passengerX=z=>runnerOffset+Math.round((project(z)-runnerOffset)*smooth((Math.abs(z-a.z)-73)/98));
+  // Insert the extra corridor between the exit and the arcade. The far
+  // floor and its occupants only reach the player after walking its length.
+  const link=a.link,nearScroll=scroll+(link?.travelled||0);
+  const farScroll=nearScroll-(link?.length||0);
   if(lesson)drawFloor(c,360,h,scroll,'practice',t);
-  else stationRoute.paint(c,scroll,cam,h);
+  else{
+   stationRoute.paint(c,farScroll,cam,h);
+   if(link&&farScroll-a.gates[0].z<h){
+    const bottom=nearScroll-a.gates[0].z;
+    if(bottom<h){
+     c.save();c.beginPath();c.rect(0,Math.round(bottom),360,h);c.clip();
+     stationRoute.paint(c,nearScroll,cam,h);c.restore()
+    }
+    drawExitLink(c,link,bottom,t)
+   }
+  }
   if(a.z<212)drawCarriage(c,scroll,smooth(.10+t/.4));
   for(const p of a.waves)if(p.type==='cross'||p.type==='child'||p.incident&&p.part===0){
    const dx=project(p.z0);
    c.save();c.translate(dx,0);
-   passengerDoor(p,scroll-p.z0,p.dir);
-   passengerDoor(p,scroll-p.z0-10,-p.dir);
+   const doorY=(p.part?farScroll:nearScroll)-p.z0;
+   passengerDoor(p,doorY,p.dir);
+   passengerDoor(p,doorY-10,-p.dir);
    c.restore()
   }
   if(a.stage===3)hallSigns(a,hy,project);
@@ -323,11 +375,16 @@ const art=(()=>{
   for(const g of a.gates){
    if(g.kind==='end'&&a.stage<3)continue;
    c.save();c.translate(project(g.z),0);
-   paintGate(a,g,scroll-g.z);c.restore()
+   paintGate(a,g,(g.kind==='metro'?nearScroll:farScroll)-g.z);c.restore()
+  }
+  const approachingStreet=a.stage===0&&a.gate.ready&&!lesson;
+  if(a.cleaner&&(a.stage===1||approachingStreet)&&Math.abs(farScroll-a.cleaner.z)<h+60){
+   const p=a.cleaner;
+   drawWetFloor(c,passengerX(p.z)+p.wetX,farScroll-p.z,p.width,t)
   }
   for(let i=a.waves.length-1;i>=0;i--){
-   const p=a.waves[i],y=scroll-p.z;
-   if(p.part>a.stage||y>h+70||y<-1)continue;
+   const p=a.waves[i],y=(p.part?farScroll:nearScroll)-p.z;
+   if(p.part>a.stage&&!(p.part===1&&approachingStreet)||y>h+70||y<-1)continue;
    c.save();c.translate(passengerX(p.z),0);
    npc(p,y);c.restore()
   }
@@ -372,7 +429,7 @@ const art=(()=>{
     for(let i=0;i<6;i++)r(x+d*(41-i+Math.sin(t*12)*3),hy-25-i,4,2*i+2,i===5?white:'#d4472d')
    }
   }
-  if(!a.focus&&!a.locked)for(const p of a.waves){
+  if(!a.focus&&!a.locked&&!a.detouring)for(const p of a.waves){
    if(p.part>a.stage||p.met||p.z-a.z>205)continue;
    c.save();c.translate(passengerX(p.z),0);
    dialogue(p,scroll-p.z,a);c.restore()
@@ -391,7 +448,10 @@ const art=(()=>{
   }
   if(!lesson){
    if(a.z<110)direction(29,'铁路出发',1,'#166456');
-   if(a.z>640&&a.z<910)direction(29,'虹桥商业街',-1,'#694030');
+   if(link&&(a.detouring||a.stage===0)){
+    const next=link.travelled>link.post;
+    direction(29,next?'返回商业街':'绕行 '+(link.length/12)+' 米',next?0:link.side,'#86442f')
+   }else if(a.stage===1&&a.z<910)direction(29,'虹桥商业街',-1,'#694030');
    if(a.z>=1060&&a.z<1252)direction(29,'铁路出发',1,'#24496b');
    if(a.z>=1734&&a.z<1940)direction(29,'进站安检',-1,'#145e60');
   }

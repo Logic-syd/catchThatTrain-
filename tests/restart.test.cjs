@@ -22,7 +22,7 @@ function node() {
   };
 }
 
-function boot(seed, localStorage) {
+function boot(seed, localStorage, getHour = () => 12) {
   let now = 0, frame;
   const elements = Object.fromEntries(Array.from(html.matchAll(/\bid="([^"]+)"/g), m => [m[1], node()]));
   const win = node();
@@ -36,6 +36,7 @@ function boot(seed, localStorage) {
     return n / 4294967296;
   };
   const context = vm.createContext({
+    Date: class { getHours() { return getHour(); } },
     window: win, Math: math, localStorage, innerWidth: 390, innerHeight: 844, navigator: { maxTouchPoints: 2 },
     document: Object.assign(node(), { body: {}, createElement: node, getElementById: id => elements[id] }),
     performance: { now: () => now }, requestAnimationFrame: fn => { frame = fn; },
@@ -67,6 +68,30 @@ function boot(seed, localStorage) {
 }
 
 const types = game => Array.from(game.waves.filter(p => p.incident), p => p.type);
+test('menu reads the device hour, a run holds it, and retry samples again', () => {
+  let hour = 9;
+  const ui = boot(102, undefined, () => hour);
+  assert.match(ui.text('street'), /一个出口/);
+  ui.click('go');
+  assert.ok(ui.inspect().game.gate.single);
+  hour = 10;
+  ui.tick(500);
+  ui.click('pause');
+  ui.click('resume');
+  assert.equal(ui.inspect().game.period, 'morning');
+  ui.click('pause');
+  ui.click('retry');
+  assert.equal(ui.inspect().game.period, 'delivery');
+  assert.equal(ui.text('time'), '18:46:00');
+  ui.click('pause');
+  ui.click('menu');
+  hour = 18;
+  ui.tick(1100);
+  assert.match(ui.text('street'), /晚高峰/);
+  ui.click('go');
+  assert.equal(ui.inspect().game.period, 'peak');
+});
+
 function checkNewRun(before, after) {
   assert.equal(after.mode, 'run');
   const next = after.game;
@@ -298,7 +323,7 @@ for (const late of [false,true]) test(late ? 'a last-second scan holds at 18:54:
       }
     } else if (g.focus) {
       const { labels, fast, qs, xs } = g.gate;
-      const lane = labels ? labels.indexOf(ui.text('gateNumber')) : fast ?? qs.reduce((best, q, i) => q.end < qs[best].end ? i : best, 0);
+      const lane = labels ? labels.indexOf(ui.text('gateNumber')) : g.gate.direct ?? fast ?? qs.reduce((best, q, i) => q.end < qs[best].end ? i : best, 0);
       g.place(xs[lane]);
     } else if (g.block) g.place(g.block.x < 180 ? 290 : 70);
     ui.tick(100);
