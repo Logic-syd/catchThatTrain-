@@ -149,6 +149,15 @@ const art=(()=>{
  }
  function npc(p,y){
   const x=p.x,ph=t+p.phase;
+  if(p.incident){
+   if(p.state==='gone'||p.state==='hidden')return;
+   if(p.type==='child'){
+    drawBall(c,p.ballX,y+2,p.age,p.dir);
+    if(p.age>.15)drawDashingChild(c,x,y,p.age,p.dir,p.state)
+   }else if(p.type==='coffee')drawCoffee(c,p.anchor,y,p.age,p.dir);
+   else drawSuitcase(c,p.anchor,y,p.age,p.dir);
+   return
+  }
   if(p.type==='cross'){
    if(p.state==='hidden'||p.state==='gone')return;
    if(p.state==='dash')for(let k=0;k<3;k++){
@@ -164,8 +173,20 @@ const art=(()=>{
  }
  function dialogue(p,y,game){
   if(game.lesson!==undefined||p.met||p.z-game.z>205||y<78)return;
-  let line='',who=p.x;
-  if(p.type==='cross'&&p.state!=='hidden'){
+  let line='',who=p.x,offset=82;
+  if(p.incident){
+   if(!p.started)return;
+   if(p.type==='child'){
+    if(p.age>.25&&p.age<1.46)line=p.state==='stop'?'哎呀！':'我的球！';
+    offset=69
+   }else if(p.type==='suitcase'){
+    if(p.age>.34&&p.age<1.9)line='哎，我的箱子！';
+    who=p.anchor-59*p.dir
+   }else{
+    if(p.age>.32&&p.age<1.98)line='小心烫！';
+    offset=100
+   }
+  }else if(p.type==='cross'&&p.state!=='hidden'){
    if(p.state==='stop')line='哎！';
    else if(p.age>.15&&p.age<1.46)line=p.part===3?'来不及啦！':'借过！';
   }else if(p.type==='elders'&&p.state==='look'){
@@ -175,7 +196,7 @@ const art=(()=>{
    line='牵好手！';who-=34
   }else if(p.type==='phone'&&p.stopped&&p.age-p.stopAt<1.45)line='几号出口来着？';
   if(!line)return;
-  const w=line.length*16+20,cy=Math.max(18,Math.round(y)-82);
+  const w=line.length*16+20,cy=Math.max(18,Math.round(y)-offset);
   const x=clamp(Math.round(who),Math.max(76,w/2+5),Math.min(284,355-w/2));
   const tail=clamp(Math.round(who),x-w/2+13,x+w/2-13);
   const bg=p.state==='stop'?'#ffdd8a':'#fffbed';
@@ -270,7 +291,7 @@ const art=(()=>{
   // Keep the decorative bays quieter than the travellers in the aisle.
   for(const edge of [0,326])r(edge,0,34,h,'#d7e3df5c');
   if(a.z<120)platform(hy+a.z,t);
-  for(const p of a.waves)if(p.type==='cross'){
+  for(const p of a.waves)if(p.type==='cross'||p.type==='child'){
    passengerDoor(p,hy+a.z-p.z0,p.dir);
    passengerDoor(p,hy+a.z-p.z0-10,-p.dir)
   }
@@ -292,7 +313,18 @@ const art=(()=>{
   plate(x-23,hy+6,46,7,gold);
   for(let k=0;k<7;k++)r(x-7+k,hy+13+k,15-2*k,1,ink);
   for(let k=0;k<5;k++)r(x-5+k,hy+11+k,11-2*k,1,gold);
+  if(a.slip>0){
+   // Feet remain anchored even when the runner is steadying their upper body.
+   const k=1-a.slip/.68;
+   for(let j=0;j<6;j++){
+    const d=j%2?1:-1,rise=Math.sin(Math.PI*k);
+    const sx=x+d*(13+k*(24+j*3)),sy=hy-rise*(7+j*3)+j;
+    r(sx,sy,4,3,'#6b3328');r(sx,sy,2,1,'#ffdea4')
+   }
+   c.save();c.translate(x,hy);c.rotate(Math.sin(3*Math.PI*k)*(1-k)*.38);c.translate(-x,-hy)
+  }
   person(c,x,hy,a.belt||a.ride?.belt?'unpacked':'hero',t,a.speed<5||a.belt||a.ride&&!a.ride.stairs?0:a.running?2:1,a.face,1.64);
+  if(a.slip>0)c.restore();
   if(a.gate?.ready&&a.focus){
    c.save();c.translate(9,-9);plate(x+14,hy-45,17,16,green);r(x+18,hy-37,2,2,white);r(x+20,hy-35,3,2,white);r(x+22,hy-37,2,2,white);r(x+24,hy-39,2,2,white);r(x+26,hy-41,2,2,white);c.restore();
   }

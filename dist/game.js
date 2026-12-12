@@ -52,11 +52,80 @@ function makeGroups(rng){
  traveller(4530,'bag',side()>0?92:264,side(),3);
  return waves
 }
+// A fresh run samples without replacement. Keep this stream separate so
+// a new incident never changes a queue, the escalators or platform 12A.
+function addIncidents(waves,seed){
+ const rand=seeded(Math.imul(seed^(seed>>>16),0x9e3779b1));
+ const draw=pool=>pool.splice(Math.floor(rand()*pool.length),1)[0];
+ const roll=rand(),count=roll<.12?0:roll<.62?1:2;
+ const types=['child','suitcase','coffee'],parts=[0,2,3];
+ for(let i=0;i<count;i++){
+  const type=draw(types),part=draw(parts),dir=rand()<.5?1:-1;
+  const early=rand()<.5;
+  const slot=part===0?348:part===2?1950:early?3290:3980;
+  const z=(part===0?362:part===2?1995:early?3340:3970)+Math.floor(rand()*26)-13;
+  const anchor=180+dir*(18+Math.floor(rand()*40)-20);
+  const x=type==='child'?180-192*dir:type==='coffee'?anchor-64*dir:anchor-42*dir;
+  const p={incident:true,type,part,dir,x0:x,x,z0:z,z,anchor,origin:anchor,
+           age:-1,started:false,met:false,reaction:0,brake:0,
+           state:type==='child'?'hidden':'walk',half:type==='child'?15:type==='coffee'?16:34};
+  // Give the event its own space. Replace one group, including any
+  // companion in the same stretch, instead of piling hazards on top.
+  waves.splice(waves.findIndex(w=>w.z0===slot),slot===1950||slot===3290?2:1,p);
+ }
+}
 const smooth=v=>{v=clamp(v,0,1);return v*v*(3-2*v)};
+function advanceIncident(p,game,dt,step,distance){
+ const d=p.dir;
+ if(!p.started){
+  // Let the player finish the previous encounter. A faster approach
+  // reveals the warning farther ahead, within the shortest phone screen.
+  const speed=step/dt;
+  if(step<=0||distance>clamp(73+speed*1.13,180,254)){
+   p.age=-1-(game.t%10);
+   return
+  }
+  p.started=true;p.age=0;
+  if(p.type==='child'){
+   p.state='peek';p.ballX=p.x0;
+   p.pace=clamp(170/Math.max(.5,(distance-73)/speed-.26),204,318);
+   game.emit('ball')
+  }else if(p.type==='suitcase'){
+   p.state='wobble';game.emit('rattle')
+  }else p.state='tilt';
+ }
+ const before=p.age;
+ p.age+=dt;
+ if(p.type==='child'){
+  // The ball is a clue, not a second obstacle. The child keeps crossing
+  // if the runner lets go. Neither follows the player's steering.
+  p.ballX=p.x0+d*(14+p.pace*p.age);
+  if(p.brake>0){p.brake=Math.max(0,p.brake-dt);p.state='stop';return}
+  if(p.age<.26)p.x=p.x0+d*23*smooth(p.age/.26);
+  else {p.state='dash';p.x+=d*p.pace*dt}
+  if((p.x-180)*d>211){p.state='gone';p.met=true}
+ }else if(p.type==='suitcase'){
+  if(before<.65&&p.age>=.65)game.emit('thud');
+  p.state=p.age<.24?'wobble':p.age<.65?'fall':p.age<1.95?'down':p.age<2.5?'lift':'leave';
+  const fall=clamp((p.age-.24)/.41,0,1);
+  const angle=Math.PI*.5*fall*fall*(1-smooth((p.age-1.95)/.55));
+  // The new edge follows the rotating handle. The owner's side stays
+  // occupied until the bag is upright and both have moved away.
+  const edge=-8+41*Math.sin(angle);
+  p.anchor=p.origin-d*Math.max(0,p.age-2.5)*93;
+  p.half=(76+edge)/2;
+  p.x=p.anchor+d*(edge-76)/2;
+  if((180-p.anchor)*d>220){p.state='gone';p.met=true}
+ }else{
+  p.state=p.age<.24?'tilt':p.age<.55?'spill':'wet';
+  if(before<.55&&p.age>=.55)game.emit('splash')
+ }
+}
 function advanceTraveller(p,game,dt,step){
  const distance=p.z-game.z;
  if(p.part>game.stage||distance>350||distance< -160)return;
  p.reaction=Math.max(0,p.reaction-dt);
+ if(p.incident){if(p.state!=='gone')advanceIncident(p,game,dt,step,distance);return}
  const d=p.dir;
  if(p.type==='cross'){
   // Commit to a crossing once. A change of pace or a short stop lets
@@ -114,6 +183,8 @@ class Rush{
   this.z=0;this.x=180;this.tx=180;this.t=0;this.face=0;this.energy=100;
   this.exhaust=false;this.running=false;this.speed=0;this.block=null;
   this.waves=makeGroups(rng);this.outcome=null;this.stage=0;
+  addIncidents(this.waves,seed);
+  this.slip=0;
   this.events=[];this.passes=0;this.near=0;this.stuck=0;this.wait=0;this.bump=0;
   this.bestChain=0;this.chain=0;this.toast='';this.toastTime=0;
   this.forward=false;this.holding=false;
@@ -150,7 +221,7 @@ class Rush{
  get recoveryRate(){return this.block?SPRINT.blocked:this.focus?SPRINT.queue:SPRINT.recover}
  get sprintSeconds(){return this.exhaust?0:this.energy/this.drainRate}
  get recoverSeconds(){return this.exhaust?Math.max(0,SPRINT.unlock-this.energy)/this.recoveryRate:0}
- get canSprint(){return !this.exhaust&&!this.focus&&(!this.ride||this.ride.stairs)&&!this.belt}
+ get canSprint(){return !this.slip&&!this.exhaust&&!this.focus&&(!this.ride||this.ride.stairs)&&!this.belt}
  // Sprint never doubles as a station action. A stale tap cannot scan
  // the next reader or a different lane. Scanning does not move the runner.
  interact(kind){
@@ -241,6 +312,7 @@ class Rush{
   const wants=this.forward&&this.holding&&this.canSprint;
   const hall=this.stage===3;
   let dz=(hall?(wants?184:100):(wants?154:84))*dt;
+  if(this.slip>0)dz=42*dt;
   if(!this.forward||this.belt){dz=0}
   else if(this.ride){
    const ride=this.ride;
@@ -265,7 +337,20 @@ class Rush{
   this.block=null;
   for(const a of this.waves){
    advanceTraveller(a,this,dt,dz);
-   if(a.met||a.state==='hidden'||a.part>this.stage)continue;
+   if(a.part>this.stage)continue;
+   if(a.type==='coffee'&&a.state==='wet'&&!a.slipped&&dz>0){
+    // Only the runner's shoes touch the spill. Walking across is safe.
+    const width=46*clamp((a.age-.55)/.28,0,1);
+    const across=(this.x-a.anchor)/(width+6),along=(this.z+dz-a.z)/19;
+    if(across*across+along*along<=1){
+     a.stepped=true;
+     if(wants){
+      this.slip=.68;a.slipped=true;this.chain=0;
+      this.emit('skid');this.note('踩到咖啡，脚下一滑！',.75)
+     }
+    }
+   }
+   if(a.met||a.state==='hidden')continue;
    const near=a.z-this.z;
    if(near>350)continue;
    const centre=a.type==='cross'?a.x-a.dir*10:a.type==='case'?a.x+7:a.x;
@@ -279,17 +364,18 @@ class Rush{
     if(!a.hit){
      this.bump++;a.hit=true;a.reaction=.48;
      if(a.type==='cross')a.brake=.28;
+     if(a.type==='child')a.brake=.13;
      this.emit('bump')
     }
    }
    if(dz>0&&near-dz<gap-3)a.alongside=true;
    if(near<=dz){
     a.met=true;this.passes++;
-    if(!a.hit&&dx<a.half+31){this.near++;this.chain++;this.bestChain=Math.max(this.bestChain,this.chain);this.emit('dodge');this.note('擦肩而过'+(this.chain>1?' ×'+this.chain:''),.56)}
+    if(!a.hit&&!a.slipped&&dx<a.half+31){this.near++;this.chain++;this.bestChain=Math.max(this.bestChain,this.chain);this.emit('dodge');this.note('擦肩而过'+(this.chain>1?' ×'+this.chain:''),.56)}
    }
   }
   this.z+=dz;this.speed=Math.max(0,dz/dt);
-  this.running=!!(wants&&!this.block&&this.speed>83);
+  this.running=!!(wants&&!this.slip&&!this.block&&this.speed>83);
   this.energy=clamp(this.energy+dt*(this.running?-this.drainRate:this.recoveryRate),0,100);
   if(this.energy<.001&&!this.exhaust){this.exhaust=true;this.note('继续前进，等冲刺蓄力',1)}
   if(this.energy>=SPRINT.unlock)this.exhaust=false;
@@ -298,6 +384,7 @@ class Rush{
   if(this.outcome)return;
   this.t=Math.min(this.limit,this.t+dt);
   this.toastTime=Math.max(0,this.toastTime-dt);
+  this.slip=Math.max(0,this.slip-dt);
   this.travel(dt);
   if(!this.outcome&&this.time<=0){this.missedAction=this.needs;this.outcome='lose'}
   if(this.outcome)this.emit(this.outcome);
@@ -308,7 +395,8 @@ class Rush{
   if(this.checkedInAt!=null)return '检票成功！按住前进，去站台';
   if(this.focus&&g.ready)return !this.forward?'闸门已开，按住蓝色滑轨通过':g.kind==='check'?'身份证已验，跟着黄包过安检':'闸门已开，继续往前跑！';
   if(!this.forward)return this.holding?'按住蓝色滑轨才能往前跑':'按住蓝色滑轨前进';
-  if(this.block)return ({family:'他们牵起手了，从旁边绕',elders:'老两口在找路，从旁边绕一下',cross:'让箱子先过，跟在后面穿过去',phone:'前面停下看手机了，左右滑动绕开'})[this.block.type]||'左右滑动，绕过前面的旅客';
+  if(this.slip>0)return '踩到咖啡，脚下一滑！';
+  if(this.block)return ({child:'等小朋友跑过去再走',suitcase:'箱子倒了！绕开或等人扶起',coffee:'绕过端咖啡的旅客',family:'他们牵起手了，从旁边绕',elders:'老两口在找路，从旁边绕一下',cross:'让箱子先过，跟在后面穿过去',phone:'前面停下看手机了，左右滑动绕开'})[this.block.type]||'左右滑动，绕过前面的旅客';
   if(this.ride)return this.ride.belt?'保持前进，等黄包出来':this.ride.stairs?'按住冲刺，跑上楼梯':'扶梯上行，保持按住前进';
   if(this.focus){
    if(g.kind==='end')return this.lane===g.correct?'到 12A 了，靠近闸机刷证':g.correct?'12A 在右边，向右滑！':'12A 在左边，向左滑！';
@@ -318,6 +406,12 @@ class Rush{
    if(first.type==='phone')return '前面还在翻手机，看看旁边的队';
    if(first.type==='case')return '大箱子过检慢，看看另一队';
    return g.kind==='metro'?'左右滑动选队，轮到你再刷码':'先验身份证，背包多的队更快'
+  }
+  const hazard=this.waves.find(p=>p.incident&&p.started&&!p.met&&p.z>=this.z);
+  if(hazard){
+   if(hazard.type==='child'&&hazard.state!=='peek')return '小朋友追球，稍等一下再过';
+   if(hazard.type==='coffee'&&hazard.state!=='tilt')return '咖啡洒了，松开冲刺或绕过去';
+   if(hazard.state==='down'||hazard.state==='lift')return '箱子倒了！绕开或等人扶起'
   }
   if(this.toastTime>0)return this.toast;
   if(this.waves.some(p=>p.type==='cross'&&!p.met&&p.state!=='hidden'))return '有人横穿！松一下，或者绕到箱子后面';

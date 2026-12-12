@@ -48,6 +48,17 @@ function tone(hz,len=.08,v=.03,delay=0,shape='triangle',end=hz,pan=0){
  osc.start(at);osc.stop(at+len+.01)
 }
 function notify(tag,run){
+ if(tag==='ball'){
+  const dir=run.waves.find(p=>p.type==='child')?.dir||1;
+  for(let n=0;n<3;n++)tone(335+n*20,.1,.047,n*.24,'sine',112,dir*(n*.39-.72))
+ }
+ if(tag==='rattle'){tone(660,.055,.03,0,'triangle',370);tone(720,.05,.028,.1,'triangle',430)}
+ if(tag==='thud'){tone(160,.22,.11,0,'triangle',44);tone(193,.09,.04,.16,'triangle',70)}
+ if(tag==='splash'){
+  for(let j=0;j<6;j++)tone(360+j*83,.087,.024,.036*j,'sine',760+j*135)
+ }
+ if(tag==='skid'){tone(515,.22,.043,0,'triangle',139);tone(198,.085,.03,.22,'triangle',103)}
+
  if(tag==='wheels'){
   const dir=run.waves.find(p=>p.type==='cross'&&p.state==='peek')?.dir||1;
   // Paired wheels over tile joints, from the side the traveller came from.
@@ -107,6 +118,7 @@ function guide(a){
  setText(el('stage'),'新手练习');
 }
 function sprintLabel(a){
+ if(a.slip)return ['冲刺','脚下打滑'];
  if(a.focus)return ['冲刺',a.gate.kind==='up'?'正在选路':a.gate.kind==='end'?'检票口':'过闸后可用'];
  if(a.belt||a.ride&&!a.ride.stairs)return ['冲刺',a.belt?'等你拿包':a.ride.belt?'安检中':'扶梯上行'];
  if(a.exhaust)return ['冲刺','蓄力中'];
