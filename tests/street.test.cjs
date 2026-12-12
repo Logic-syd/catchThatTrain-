@@ -138,20 +138,80 @@ test('the delivery vehicle stops, leaves on its own and has room behind it', () 
   }
 });
 
-test('wet tiles cap speed and recharge energy, the dry edge permits a sprint', () => {
-  for (const dry of [true,false])for(const seed of [21,34,56]){
+test('mop water halves walking and sprint entry speeds, leaving the dry lane unchanged', () => {
+  for (const sprint of [true,false])for (const dry of [true,false])for(const seed of [21,34,56]){
     const g=arcade(seed,15);
+    g.setHold(sprint);
     g.place(dry?180-g.cleaner.dir*116:180);
+    until(g,()=>g.z>g.cleaner.z-70,'approach on dry tiles');
+    const pace=g.speed;
+    assert.equal(pace,sprint?154:84);
     until(g,()=>g.z>g.cleaner.z-35,'approach the mop');
-    const before=g.energy;
+    const before=g.energy,z=g.z;
     advance(g,.2);
     assert.equal(g.wet,!dry);
     assert.equal(g.canSprint,dry);
-    assert.equal(g.running,dry);
-    assert.equal(g.speed,dry?154:60);
-    assert.equal(g.energy<before,dry);
+    assert.equal(g.running,dry&&sprint);
+    assert.equal(g.speed,dry?pace:pace/2);
+    assert.ok(Math.abs(g.z-z-.2*g.speed)<1e-8);
+    assert.equal(g.energy<before,dry&&sprint);
+    if(sprint&&!dry)assert.ok(g.energy>before);
     until(g,()=>g.z>g.cleaner.z+55,'leave wet tiles');
-    assert.ok(!g.wet&&g.running&&g.canSprint);
+    assert.ok(!g.wet&&g.canSprint);
+    assert.equal(g.running,sprint);
+    assert.equal(g.speed,pace);
+  }
+});
+
+test('a step crossing the water boundary slows only for the wet part', () => {
+  const g=arcade(21,15);
+  g.x=g.tx=180;
+  const start=g.cleaner.z-51;
+  g.z=start-154*dt/2;
+  g.tick(dt);
+  assert.ok(Math.abs(g.z-(start+77*dt/2))<1e-8);
+  assert.equal(g.speed,77);
+});
+
+test('the first wet frame is half speed and a new sprint cannot start in water', () => {
+  for(const stop of [false,true]){
+    const g=arcade(21,15);
+    g.place(180);
+    until(g,()=>g.wet,'enter water');
+    assert.equal(g.speed,77);
+    assert.ok(!g.running&&!g.canSprint);
+    if(stop){
+      g.setForward(false);
+      const z=g.z;
+      advance(g,.3);
+      assert.equal(g.z,z);
+      assert.equal(g.speed,0);
+      g.setForward(true);
+    }else{
+      g.setHold(false);
+      g.tick(dt);
+      assert.equal(g.speed,42);
+      g.setHold(true);
+    }
+    g.tick(dt);
+    assert.equal(g.speed,42);
+    until(g,()=>!g.wet,'step onto dry tiles');
+    assert.equal(g.speed,154);
+  }
+});
+
+test('steering across the side of the water changes speed on contact', () => {
+  for(const seed of [21,34,56]){
+    const g=arcade(seed,15),dry=180-g.cleaner.dir*116;
+    g.place(dry);
+    until(g,()=>g.z>g.cleaner.z-40,'dry side');
+    g.place(180);
+    until(g,()=>g.wet,'sidestep into water');
+    assert.equal(g.speed,77);
+    g.place(dry);
+    until(g,()=>!g.wet,'sidestep out of water');
+    assert.equal(g.speed,154);
+    assert.ok(g.running);
   }
 });
 

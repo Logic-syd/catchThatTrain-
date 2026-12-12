@@ -137,7 +137,7 @@ function guide(a){
 function sprintLabel(a){
  if(a.caught)return ['冲刺',a.caught.encounter.reply==null?'被拉住了':'等一下'];
  if(a.fall)return ['冲刺',a.fall.age<FALL.rise?'摔倒了':'起身中'];
- if(a.wet)return ['慢行','地面湿滑'];
+ if(a.wet)return ['慢行','减速 50%'];
  if(a.slip)return ['冲刺','脚下打滑'];
  if(a.focus)return ['冲刺',a.gate.kind==='up'?'正在选路':a.gate.kind==='end'?'检票口':'过闸后可用'];
  if(a.belt||a.ride&&!a.ride.stairs)return ['冲刺',a.belt?'等你拿包':a.ride.belt?'安检中':'扶梯上行'];

@@ -28,6 +28,7 @@ const STATION={
  }
 };
 const SPRINT={floor:19,stairs:29,recover:12,queue:14,blocked:9,unlock:32};
+const STREET={normal:84,sprint:154,wetFactor:.5,wetHalfLength:51};
 const FALL={land:.25,rise:.62,stand:1.55};
 const FAMILY={gap:66,back:48,reach:.36,release:.78};
 // Both escalators have the same motor. Travellers occupy actual treads.
@@ -383,7 +384,7 @@ class Rush{
   this.slip=0;this.fall=null;this.caught=null;
   this.events=[];this.passes=0;this.near=0;this.stuck=0;this.wait=0;this.bump=0;
   this.bestChain=0;this.chain=0;this.toast='';this.toastTime=0;
-  this.forward=false;this.holding=false;
+  this.forward=false;this.holding=false;this.wetFromSprint=false;
   
   this.gates=[
    {z:748,kind:'metro',xs:[86,180,274],qs:queues(rng,false)},
@@ -414,7 +415,7 @@ class Rush{
  get detouring(){return this.stage===1&&this.link!=null&&this.link.travelled<this.link.length}
  get wet(){
   const p=this.cleaner;
-  return !!p&&this.stage===1&&Math.abs(this.z-p.z)<=51&&Math.abs(this.x-p.wetX)<=p.width/2
+  return !!p&&this.stage===1&&Math.abs(this.z-p.z)<=STREET.wetHalfLength&&Math.abs(this.x-p.wetX)<=p.width/2
  }
  get canCheckGate(){return !this.caught&&this.stage>=3&&this.gate.kind==='end'&&!this.ticketGate&&!this.outcome}
  // Reading the ticket and using the physical scanner are separate actions.
@@ -498,13 +499,16 @@ class Rush{
   this.forward=pressed;
   if(!pressed){
    // Cancel leftover steering as well as forward momentum on release.
-   this.running=false;this.speed=0;this.block=null;
+   this.running=false;this.speed=0;this.block=null;this.wetFromSprint=false;
    this.tx=this.x;this.face=0;
   }else if(this.focus){
    this.place(this.x);
   }
  }
- setHold(pressed){this.holding=pressed}
+ setHold(pressed){
+  this.holding=pressed;
+  if(!pressed)this.wetFromSprint=false
+ }
  place(x){
   if(this.locked)return;
   this.tx=this.focus&&!this.precision?laneTarget(this.gate,closest(this.gate.xs,x)):clamp(x,50,310);
@@ -637,11 +641,15 @@ class Rush{
   }
   this.lane=closest(g.xs,this.x);
   // Walking, the station clock and queue service are independent.
-  const wants=this.forward&&this.holding&&this.canSprint;
+  const wet=this.wet;
+  let wants=this.forward&&this.holding&&this.canSprint;
+  // A sideways step can enter the water before the forward step.
+  // Retain half of an existing sprint, but never start one on wet tiles.
+  this.wetFromSprint=wet&&this.holding&&(this.wetFromSprint||this.running);
   const hall=this.stage===3;
-  let dz=(hall?(wants?184:100):(wants?154:84))*dt;
+  const pace=wants||this.wetFromSprint?STREET.sprint:STREET.normal;
+  let dz=(hall?(wants?184:100):wet?pace*STREET.wetFactor:pace)*dt;
   if(this.slip>0)dz=42*dt;
-  if(this.wet)dz=60*dt;
   if(this.onEscalator){
    // Only the belt moves an idle player. Walking is possible in a free column.
    dz=(ESC.speed+(this.forward?ESC.walk:0))*dt;
@@ -744,6 +752,15 @@ class Rush{
    }
   }
   this.z+=dz;
+  // Only the fraction of this step past the water's edge uses the new speed.
+  if(this.cleaner&&dz>0&&!this.block&&wet!==this.wet){
+   const edge=this.cleaner.z+(wet?1:-1)*STREET.wetHalfLength;
+   const fraction=(this.z-edge)/dz;
+   this.wetFromSprint=this.wet&&wants;
+   wants=this.holding&&this.canSprint;
+   dz=(this.wet?pace*STREET.wetFactor:wants?STREET.sprint:STREET.normal)*dt;
+   this.z=edge+fraction*dz
+  }
   this.applyMotion(dz,wants,dt)
  }
  applyMotion(dz,wants,dt){
@@ -800,7 +817,7 @@ class Rush{
     return '选对了！排到最前面刷码'
    }
   }
-  if(this.wet)return '地滑，先慢走，走出水痕就能冲刺';
+  if(this.wet)return '踩到水了，速度减半！往'+(this.cleaner.dir===1?'左':'右')+'走回干地';
   if(this.block?.type==='cleaner')return '保洁在拖地，从警示牌旁边绕过';
   if(this.block?.type==='delivery')return '货车挡路，从车尾绕，或等它开走';
   if(this.needs)return ({metro:'点闸机上的「刷码」出站',check:'点读卡器刷身份证进站',bag:'点传送带上的黄包，拿回背包',end:'点 '+this.ticketGate+' 读卡器，刷证上车！'})[this.needs];
