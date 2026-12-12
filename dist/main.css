@@ -57,8 +57,10 @@ p{margin:0;line-height:1.5}
 #stats{display:flex;justify-content:space-between;background:#d8ece6;padding:10px 6px;color:#195c5b;font-size:15px}
 #sleep .paper,#learned .paper{flex:unset;box-shadow:0 0 0 4px var(--ink);gap:13px;padding:18px}
 header{height:62px;background:var(--ink);color:var(--paper);display:flex;align-items:center;padding:5px 9px;gap:7px}
-.clock{display:flex;flex-direction:column;flex:0 0 106px;padding-left:4px}
-.clock span{color:var(--gold);font-size:30px;line-height:1.05;letter-spacing:2px}
+.clock{display:flex;flex-direction:column-reverse;gap:3px;flex:0 0 119px;padding-left:3px;white-space:nowrap}
+#play.practice .clock{flex-direction:column}
+.clock small{color:#fff3d4;letter-spacing:1px}
+.clock span{color:var(--gold);font-size:26px;line-height:1.05;letter-spacing:.6px;font-variant-numeric:tabular-nums}
 small{font-size:14px}
 .clock.red span{color:#ff7760}
 .stage{display:flex;flex-direction:column;gap:3px;flex:1}
@@ -80,7 +82,7 @@ small{font-size:14px}
 #box.short .aim p{font-size:15px;line-height:1.4}
 footer{height:166px;flex-shrink:0;padding:0 10px 12px;background:var(--ink);color:var(--paper);position:relative}
 #hint{font-size:16px;line-height:35px;height:35px;text-align:center;white-space:nowrap;letter-spacing:-.3px}
-#energy{display:grid;grid-template-columns:66px 1fr 86px;align-items:center;gap:8px;height:34px;margin-bottom:9px;padding:0 7px;background:#273c58;border-radius:4px;font-size:15px}
+#energy{display:grid;grid-template-columns:66px 1fr 46px;align-items:center;gap:8px;height:34px;margin-bottom:9px;padding:0 7px;background:#273c58;border-radius:4px;font-size:15px}
 #energyState{color:#ffe49e}
 #charge{text-align:right;font-size:15px}
 #cells{position:relative;height:18px;background:#101b30;border:2px solid #101b30}

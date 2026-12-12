@@ -6,6 +6,27 @@ function seeded(seed){
  return function(){x=(Math.imul(x,1664525)+1013904223)>>>0;return x/4294967296}
 }
 const END=5230, LIMIT=54, READER_GAP=74;
+// Station time is derived from the run, never from a second timer. Movement,
+// queues and inputs still use real seconds. A valid scan freezes the clock.
+const STATION={
+ rate:10,
+ cutoff:(18*60+55)*60,
+ departure:'19:00',
+ remaining(realSeconds){
+  // Avoid skipping a displayed second due to fixed-step floating point drift.
+  return realSeconds>0?Math.max(1,Math.ceil(realSeconds*this.rate-1e-7)):0
+ },
+ clock(realSeconds,short=false){
+  const at=this.cutoff-this.remaining(realSeconds);
+  const pad=n=>String(n).padStart(2,'0');
+  const hm=pad(Math.floor(at/3600))+':'+pad(Math.floor(at/60)%60);
+  return short&&at%60===0?hm:hm+':'+pad(at%60)
+ },
+ duration(realSeconds){
+  const total=Math.round(realSeconds*this.rate),mins=Math.floor(total/60),secs=total%60;
+  return mins?mins+'分'+(secs?secs+'秒':'钟'):secs+'秒'
+ }
+};
 const SPRINT={floor:19,stairs:29,recover:12,queue:14,blocked:9,unlock:32};
 const CHAPTERS=['地铁出站','上出发层','进站安检','虹桥长廊','检票口'];
 const closest=(a,x)=>a.reduce((k,v,i)=>Math.abs(v-x)<Math.abs(a[k]-x)?i:k,0);
@@ -202,6 +223,7 @@ class Rush{
  // thumb and needs another moment to step through the open gate.
  get elapsed(){return this.checkedInAt??this.t}
  get time(){return Math.max(0,this.limit-this.elapsed)}
+ get closingSoon(){return this.checkedInAt==null&&STATION.remaining(this.time)<=120}
  get gate(){return this.gates[this.next]}
  get focus(){return this.gate?.active&&!this.ride&&!this.belt}
  // The lit reader belongs to the lane the traveller actually reached.
@@ -382,7 +404,10 @@ class Rush{
  }
  tick(dt){
   if(this.outcome)return;
-  this.t=Math.min(this.limit,this.t+dt);
+  this.t+=dt;
+  // Snap the last fixed step to the cutoff, even if the sum is a few
+  // trillionths short. There is no extra frame for a scan at 18:55:00.
+  if(this.limit-this.t<1e-9)this.t=this.limit;
   this.toastTime=Math.max(0,this.toastTime-dt);
   this.slip=Math.max(0,this.slip-dt);
   this.travel(dt);

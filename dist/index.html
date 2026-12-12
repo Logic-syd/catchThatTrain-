@@ -7,13 +7,13 @@
 <title>虹桥狂奔 · 我一定会赶上这趟车</title>
 <meta name="description" content="一名戴鸭舌帽的大学生，一趟回杭州的列车。穿过人流，赶在停检前到达 12A。">
 <link rel="preload" href="arrival.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="main.css?v=6">
+<link rel="stylesheet" href="main.css?v=8">
 </head>
 <body>
 <main id="box">
 <div id="play" hidden>
 <header>
-<div class="clock"><small id="clockLabel">距停检</small><span id="time">54.0s</span></div>
+<div class="clock"><small id="clockLabel">18:55 停检</small><span id="time" role="timer">18:46:00</span></div>
 <div class="stage"><strong id="stage">地铁出站</strong><small id="meter">12A</small></div>
 <button id="skip" hidden>跳过练习</button>
 <button class="mini" id="sound" aria-label="关闭声音"></button>
@@ -32,7 +32,7 @@
 <div id="cells" role="meter" aria-label="冲刺能量" aria-valuemin="0" aria-valuemax="100">
  <div id="bar"></div><i id="threshold"></i>
 </div>
-<span id="charge">可冲 5.2 秒</span>
+<span id="charge">100%</span>
 </div>
 <div class="controls">
 <button class="key" id="forward" aria-keyshortcuts="W ArrowUp" aria-pressed="false">
@@ -46,12 +46,12 @@
 <div id="land"><canvas width="360" height="236" id="poster"></canvas>
 <div id="name"><span>我一定会赶上这趟车</span><h1>虹桥狂奔</h1></div></div>
 <div class="paper" id="intro">
-<div class="row"><strong>大学生篇 · 周五</strong><button id="level" aria-label="切换 54 秒或 45 秒模式">普通 · 54 秒</button></div>
+<div class="row"><strong>大学生篇 · 周五</strong><button id="level" aria-label="切换到压线模式">普通模式</button></div>
 <div class="aim"><div class="ticket"><div><small>检票口</small><strong>12A</strong></div><div><h2>杭州东 <em>正在检票</em></h2><span>18:55 停检　19:00 开车</span></div></div>
-<p id="introText">地铁门刚打开，离停检只剩 54 秒。<br>这周还能赶上回杭州的车吗？</p></div>
+<p id="introText">18:46，地铁门终于开了。<br>还有 9 分钟停检，得赶上回杭州的车！</p></div>
 <div id="choices">
 <button id="practice" class="key primary">先练一遍</button>
-<button id="go" class="key">直接挑战 · 54 秒</button>
+<button id="go" class="key">直接赶车</button>
 </div>
 <p class="footnote" id="device">W 前进　A/D 转向　空格冲刺　E 刷码或拿包</p>
 </div>
@@ -66,8 +66,8 @@
 <div id="learned" hidden><div class="paper">
 <div class="row"><strong>练习完成</strong><span>上海虹桥站</span></div>
 <h2>闸门开了，去赶车吧！</h2>
-<p>刷证、拿包也一样，跑到跟前点一下。正式挑战从第一次前进开始计时。</p>
-<button id="launch" class="key primary">开始挑战 · 54 秒</button>
+<p>刷证、拿包也一样，跑到跟前点一下。按住前进后，站内时钟就会加速。</p>
+<button id="launch" class="key primary">去赶车</button>
 <div class="links"><button id="repeat" class="minor">再练一次</button><button id="home" class="minor">回到首页</button></div>
 </div></div>
 <div id="sleep" hidden><div class="paper">
@@ -78,8 +78,8 @@
 <button id="menu" class="minor">回到标题</button>
 </div></div>
 </main>
-<script src="game.js?v=7"></script><script src="people.js?v=6"></script><script src="floor.js"></script>
+<script src="game.js?v=8"></script><script src="people.js?v=6"></script><script src="floor.js"></script>
 <script src="cross.js?v=6"></script><script src="elders.js?v=6"></script>
 <script src="child.js?v=6"></script><script src="suitcase.js?v=6"></script><script src="coffee.js?v=6"></script>
-<script src="skyline.js"></script><script src="kid.js"></script><script src="train.js?v=6"></script><script src="render.js?v=6"></script><script src="input.js?v=7"></script>
+<script src="skyline.js"></script><script src="kid.js"></script><script src="train.js?v=6"></script><script src="render.js?v=8"></script><script src="input.js?v=8"></script>
 </body></html>

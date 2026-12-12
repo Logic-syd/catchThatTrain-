@@ -218,9 +218,9 @@ const art=(()=>{
   if(y<-24||y>c.canvas.height+24)return;
   plate(34,y-19,292,39,ink);r(37,y+16,286,2,gold);
   r(111,y-14,2,25,deep);r(188,y-14,2,25,deep);r(243,y-14,2,25,deep);
-  text('19:00',74,y-2,white,19);text('杭州东',150,y-2,gold,18);
+  text(STATION.departure,74,y-2,white,19);text('杭州东',150,y-2,gold,18);
   text('12A',216,y-2,white,20);
-  text(a.checkedInAt!=null?'检票成功':a.time<=10?'即将停检':'正在检票',283,y-2,a.checkedInAt==null&&a.time<=10?'#ff8570':mint,16)
+  text(a.checkedInAt!=null?'检票成功':a.closingSoon?'即将停检':'正在检票',283,y-2,a.closingSoon?'#ff8570':mint,16)
  }
  function hallSigns(a,hy){
   // Pass the gates for earlier departures en route to 12A.
@@ -357,8 +357,11 @@ const art=(()=>{
   }
   if(a.lesson===undefined&&a.t===0)departureBoard(28,a);
   if(a.stage===3&&a.z<3040&&a.hallStart)departureBoard(29,a);
-  if(a.stage===3&&a.time<=10&&a.time>8.6)sign('杭州东  12A  即将停检',180,32,214,ink,16);
-  if(a.time<=10&&a.checkedInAt==null){
+  if(a.stage===3&&a.closingSoon&&a.z>=3040){
+   const left=STATION.remaining(a.time);
+   if(left>106||left<=60&&left>46)sign('杭州东  12A  即将停检',180,32,214,ink,16)
+  }
+  if(a.closingSoon&&STATION.remaining(a.time)<=60){
    const flash=Math.round(t*5)%2;
    r(0,0,360,4,flash?gold:red);r(0,h-4,360,4,flash?gold:red);
   }

@@ -87,15 +87,19 @@ function sfx(){
   let n=Math.floor((a.t-a.hallStart)*4.5);
   if(n!==beat){tone([196,294,392,294,220,330,440,330,174,262,349,262,165,247,330,247][n%16],.155,.026);beat=n}
  }
- const sec=Math.ceil(a.time);
- if(sec<=10&&sec!==low){if(sec===10)notify('call');else tone(sec<4?880:587,.115,.055);low=sec}
+ if(a.closingSoon&&!a.outcome){
+  const interval=Math.ceil(STATION.remaining(a.time)/10);
+  if(low<0||interval<=6&&interval!==low){
+   if(low<0||interval===6)notify('call');else tone(interval<=3?880:587,.115,.055);
+   low=interval
+  }
+ }
 }
 function setText(e,t){if(e.textContent!==t)e.textContent=t}
 function showEnergy(a){
  const state=a.exhaust?'drained':a.running?'burst':a.energy<99.99?'charging':'full';
- const seconds=a.exhaust?Math.ceil(a.recoverSeconds*10)/10:Math.floor(a.sprintSeconds*10)/10;
  setText(el('energyState'),({drained:'恢复中',burst:'冲刺中',charging:'蓄力中',full:'冲刺蓄力'})[state]);
- setText(el('charge'),(a.exhaust?'还需 ':a.running?'还剩 ':'可冲 ')+seconds.toFixed(1)+' 秒');
+ setText(el('charge'),Math.round(a.energy)+'%');
  if(el('energy').className!==state)el('energy').className=state;
  el('bar').style.width=a.energy+'%';
  el('cells').setAttribute('aria-valuenow',String(Math.round(a.energy)));
@@ -113,6 +117,7 @@ function guide(a){
  setText(el('lessonTitle'),title);
  setText(el('lessonHint'),tip);
  setText(el('hint'),!a.forward&&step>0&&!a.needs?'按住'+left+'继续前进':footer);
+ setText(el('clockLabel'),'步骤');
  setText(el('time'),(step+1)+'/4');
  setText(el('meter'),'练习不计时');
  setText(el('stage'),'新手练习');
@@ -157,15 +162,15 @@ function update(){
  const a=game,action=a.needs,lesson=isPractice();
  const learnLeft=lesson&&a.lesson<2;
  const wait=!lesson&&!started;
- el('time').parentElement.classList.toggle('red',!lesson&&a.time<=10);
+ el('time').parentElement.classList.toggle('red',!lesson&&a.closingSoon);
  el('covered').style.width=(lesson?25*Math.min(4,a.lesson):100*a.z/END)+'%';
  if(lesson)guide(a);
  else{
-  setText(el('time'),(Math.ceil(a.time*10)/10).toFixed(1).padStart(4,'0')+'s');
-  setText(el('clockLabel'),a.checkedInAt!=null?'检票成功':'距停检');
+  setText(el('time'),STATION.clock(a.time));
+  setText(el('clockLabel'),a.checkedInAt!=null?'检票成功':STATION.clock(0,true)+' 停检');
   setText(el('stage'),'杭州东 · 12A');
   setText(el('meter'),CHAPTERS[a.stage]+' · '+a.left+'米');
-  setText(el('hint'),wait?(touchDevice?'按住下方蓝色滑轨，开始计时':'按住 W 或下方蓝色滑轨开始计时'):(!touchDevice&&action?'点击亮起处或按 E '+shownAction(action):a.hint()));
+  setText(el('hint'),wait?(touchDevice?'按住蓝色滑轨出发，站内时间会加快':'按住 W 或蓝色滑轨出发，站内时间会加快'):(!touchDevice&&action?'点击亮起处或按 E '+shownAction(action):a.hint()));
  }
  setText(el('moveLabel'),!a.forward?'按住前进':a.locked?'保持按住':a.focus?'滑动选路':'左右滑动');
  const pos=movePointer&&!a.locked?movePointer.target:a.x;
@@ -212,7 +217,6 @@ function start(lesson=false){
  el('learned').hidden=true;
  el('skip').hidden=el('coach').hidden=!lesson;
  el('play').classList.toggle('practice',lesson);
- setText(el('clockLabel'),lesson?'步骤':'距停检');
  setText(el('retry'),lesson?'重新练习':'重来');
  el('cover').hidden=true;el('play').hidden=false;el('sleep').hidden=true;
  beat=foot=low=-1;notify('gate');update();el('go').blur()
@@ -230,10 +234,14 @@ function showMenuControls(){
  el('go').classList.toggle('primary',learned);
  el('practice').classList.toggle('primary',!learned);
  setText(el('practice'),learned?'再练一遍':'先练一遍 · 不计时');
- setText(el('go'),(learned?'开始挑战':'直接挑战')+' · '+limit+' 秒');
- setText(el('level'),(limit===LIMIT?'普通':'压线')+' · '+limit+' 秒');
- setText(el('launch'),'开始挑战 · '+limit+' 秒');
- setText(el('introText'),'地铁门刚打开，离停检只剩 '+limit+' 秒。\n这周还能赶上回杭州的车吗？');
+ const normal=limit===LIMIT;
+ setText(el('go'),learned?'去赶车':'直接赶车');
+ setText(el('level'),normal?'普通模式':'压线模式');
+ el('level').setAttribute('aria-label',normal?'普通模式，切换到压线模式':'压线模式，切换到普通模式');
+ const startTime=STATION.clock(limit,true),minutes=STATION.remaining(limit)/60;
+ const windowText=Number.isInteger(minutes)?minutes+' 分钟':Math.floor(minutes)+' 分半';
+ setText(el('launch'),startTime+' · 去赶车');
+ setText(el('introText'),startTime+'，地铁门终于开了。\n还有 '+windowText+'停检，得赶上回杭州的车！');
 }
 function title(){
  el('learned').hidden=true;showMenuControls();
@@ -254,18 +262,21 @@ function result(){
  el('endcard').hidden=false;el('intro').hidden=true;
  const win=game.outcome==='win',k='hq-run-v5-'+limit;
  let best=0;
- try{best=Number(localStorage.getItem(k))||0;
-  if(win&&(!best||game.elapsed<best)){best=game.elapsed;localStorage.setItem(k,best.toFixed(2))}
- }catch{}
- setText(el('best'),best?'最快 '+best.toFixed(1)+' 秒':'限时 '+limit+' 秒');
- setText(el('finishTitle'),win?'赶上了！':'停止检票');
- let title=win?'提前 '+(game.time<.1?game.time.toFixed(2):game.time.toFixed(1))+' 秒通过 12A':game.missedAction==='end'?'就差最后一次刷证！':'还差 '+game.left+' 米…';
+ try{best=Number(localStorage.getItem(k))}catch{}
+ if(!(best>0&&best<game.limit))best=0;
+ if(win&&(!best||game.elapsed<best)){
+  best=game.elapsed;
+  try{localStorage.setItem(k,String(best))}catch{}
+ }
+ setText(el('best'),best?'最早检票 '+STATION.clock(game.limit-best):STATION.departure+' 开车');
+ setText(el('finishTitle'),win?'赶上了！':STATION.clock(0,true)+' 已停检');
+ const title=win?STATION.clock(game.time)+' 通过 12A':game.missedAction==='end'?'就差最后一次刷证！':'还差 '+game.left+' 米…';
  setText(el('score'),title);
  const idle=game.events.find(r=>r.name==='check');
- const tips=game.belt?'黄包还在传送带上！到跟前点一下黄包。':game.stage===4?'12A 的灯刚刚熄了。对准 12A，点亮起的读卡器刷证。':game.missedAction?'轮到你时，点闸机上亮起的读卡器就能通过。':game.block||game.stuck>4?'人群里堵了 '+game.stuck.toFixed(1)+' 秒。看到有人停下，提前往旁边绕。':idle?.wait>2?'安检队里等了 '+idle.wait.toFixed(1)+' 秒。大箱子过检慢，看看背包多的那队。':'下次把冲刺留给安检后的长廊。';
- setText(el('quip'),win?(game.time<2?'刚坐稳，妈妈的消息就来了。「赶上没？」你喘着气回了三个字。「稳得很。」':'19:00，车开了。你给妈妈回了条消息，「上车啦，到杭州再给你打电话。」'):tips);
+ const tips=game.belt?'黄包还在传送带上！到跟前点一下黄包。':game.stage===4?'12A 的灯刚刚熄了。对准 12A，点亮起的读卡器刷证。':game.missedAction?'轮到你时，点闸机上亮起的读卡器就能通过。':game.block||game.stuck>4?'人群里堵了 '+STATION.duration(game.stuck)+'。看到有人停下，提前往旁边绕。':idle?.wait>2?'安检队里等了 '+STATION.duration(idle.wait)+'。大箱子过检慢，看看背包多的那队。':'下次把冲刺留给安检后的长廊。';
+ setText(el('quip'),win?(game.time<2?'刚坐稳，妈妈的消息就来了。「赶上没？」你喘着气回了三个字。「稳得很。」':STATION.departure+'，车开了。你给妈妈回了条消息，「上车啦，到杭州再给你打电话。」'):tips);
  const st=el('stats');st.replaceChildren();
- for(const val of ['受阻 '+game.bump+' 次','排队 '+game.wait.toFixed(1)+' 秒','险过 '+game.near+' 次']){
+ for(const val of ['受阻 '+game.bump+' 次','排队 '+STATION.duration(game.wait),'险过 '+game.near+' 次']){
   const e=document.createElement('span');e.textContent=val;st.appendChild(e)
  }
  art.scene(poster,0,game.outcome)

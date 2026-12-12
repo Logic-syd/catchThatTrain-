@@ -12,8 +12,11 @@ function node() {
   const events = {};
   const classList = { toggle: noop, remove: noop, add: noop };
   return {
-    classList, parentElement: { classList }, style: {}, blur: noop, setAttribute: noop,
-    replaceChildren: noop, appendChild: noop,
+    classList, parentElement: { classList }, style: {}, blur: noop,
+    children: [], attrs: {}, textContent: '',
+    setAttribute(name, value) { this.attrs[name] = value; },
+    replaceChildren(...children) { this.children = children; },
+    appendChild(child) { this.children.push(child); },
     addEventListener(name, fn) { events[name] = fn; },
     send(type, code) { events[type]({ type, code, repeat: false, preventDefault: noop }); }
   };
@@ -37,14 +40,19 @@ function boot(seed, localStorage) {
     document: Object.assign(node(), { body: {}, createElement: node, getElementById: id => elements[id] }),
     performance: { now: () => now }, requestAnimationFrame: fn => { frame = fn; },
     getComputedStyle: () => ({ paddingTop: '0', paddingBottom: '0', paddingLeft: '0', paddingRight: '0' }),
-    art: { draw: noop, scene: noop, hotspot: () => null }
+    art: { draw: noop, scene: noop, hotspot: g => g.needs ?
+      { kind: g.needs, name: g.needs, x: 120, y: 120, left: 80, top: 90, w: 80, h: 60 } : null }
   });
   vm.runInContext(read('game.js'), context);
   // Observe the closure without replacing game logic, the event handlers or the timer.
   vm.runInContext(input.replace(/(['"])use strict\1;/, '$& window.inspect = () => ({game, mode});'), context);
   const tick = ms => frame(now += ms);
-  const key = code => { win.send('keydown', code); win.send('keyup', code); };
+  const down = code => win.send('keydown', code), up = code => win.send('keyup', code);
+  const key = code => { down(code); up(code); };
   const click = id => elements[id].onclick();
+  const text = id => elements[id].textContent;
+  const copy = el => [el.textContent, el.attrs['aria-label'], ...el.children.map(copy)].join(' ');
+  const labels = (...ids) => (ids.length ? ids : Object.keys(elements)).map(id => copy(elements[id])).join(' ');
   function finish() {
     win.send('keydown', 'KeyW');
     tick(100);
@@ -53,7 +61,7 @@ function boot(seed, localStorage) {
     assert.equal(win.inspect().mode, 'result');
     assert.equal(win.inspect().game.outcome, 'lose');
   }
-  return { click, key, tick, finish, inspect: win.inspect, drawNext: n => { candidate = n; } };
+  return { click, key, down, up, tick, finish, text, labels, inspect: win.inspect, drawNext: n => { candidate = n; } };
 }
 
 const types = game => Array.from(game.waves.filter(p => p.incident), p => p.type);
@@ -157,5 +165,141 @@ test('retry and R keep the untimed practice lesson separate from formal runs', (
     assert.equal(game.lesson, 0);
     assert.equal(game.time, Infinity);
     assert.deepEqual(types(game), []);
+  }
+});
+
+// Exclude the former challenge lengths without rejecting :45 or :54 on a clock.
+const oldDuration = /(?:^|[^\d.:])(?:54|45)(?:\.0+)?\s*(?:秒|s\b)/;
+const resultCopy = ui => ui.labels('finishTitle', 'best', 'score', 'quip', 'stats');
+
+test('the initial markup, including accessible labels, omits the old second limits', () => {
+  assert.equal(html.match(oldDuration)?.[0], undefined);
+});
+
+for (const [level, start, moving, stopped, resumed] of [
+  ['ordinary', '18:46:00', '18:46:10', '18:46:40', '18:46:50'],
+  ['tight', '18:47:30', '18:47:40', '18:48:10', '18:48:20']
+]) {
+  test(level + ' station clock starts with forward input, runs at 10x and freezes only on pause', () => {
+    const ui = boot(14);
+    if (level === 'tight') ui.click('level');
+    ui.click('go');
+    assert.equal(ui.text('time'), start);
+    assert.match(ui.text('clockLabel'), /18:55/);
+    ui.down('Space');
+    ui.tick(1000);
+    ui.up('Space');
+    assert.equal(ui.text('time'), start);
+    ui.down('KeyW');
+    ui.tick(1000);
+    ui.up('KeyW');
+    assert.equal(ui.text('time'), moving);
+    const { z } = ui.inspect().game;
+    for (let i = 0; i < 3; i++) ui.tick(1000);
+    assert.equal(ui.inspect().game.z, z);
+    assert.equal(ui.text('time'), stopped);
+    ui.click('pause');
+    ui.tick(5000);
+    assert.equal(ui.text('time'), stopped);
+    ui.click('resume');
+    ui.tick(1000);
+    assert.equal(ui.text('time'), resumed);
+    ui.click('pause');
+    ui.click('retry');
+    assert.equal(ui.text('time'), start);
+    ui.tick(1000);
+    assert.equal(ui.text('time'), start);
+  });
+
+  test(level + ' menu, pause and missed train show station timing, including the 18:55 cutoff', () => {
+    const ui = boot(10);
+    if (level === 'tight') ui.click('level');
+    assert.ok(ui.text('introText').startsWith(start.replace(/:00$/, '')));
+    assert.ok(ui.text('introText').includes(level === 'tight' ? '7 分半' : '9 分钟'));
+    assert.doesNotMatch(ui.labels(), oldDuration);
+    ui.click('go');
+    ui.click('pause');
+    assert.doesNotMatch(ui.labels(), oldDuration);
+    ui.click('resume');
+    ui.finish();
+    assert.equal(ui.text('time'), '18:55:00');
+    assert.match(resultCopy(ui), /18:55/);
+    assert.doesNotMatch(ui.labels(), oldDuration);
+    ui.click('again');
+    assert.equal(ui.text('time'), start);
+  });
+}
+
+test('practice keeps the step counter through idle time and launches with a fresh station clock', () => {
+  const ui = boot(35);
+  ui.click('practice');
+  ui.tick(1000);
+  assert.equal(ui.text('time'), '1/4');
+  ui.down('KeyW');
+  ui.down('KeyA');
+  for (let i = 0; i < 60 && ui.inspect().game.lesson < 2; i++) ui.tick(100);
+  ui.up('KeyA');
+  assert.equal(ui.text('time'), '3/4');
+  ui.down('Space');
+  for (let i = 0; i < 80 && !ui.inspect().game.needs; i++) ui.tick(100);
+  ui.up('Space');
+  assert.equal(ui.text('time'), '4/4');
+  ui.key('KeyE');
+  ui.tick(1000);
+  assert.equal(ui.inspect().mode, 'learned');
+  assert.doesNotMatch(ui.labels(), oldDuration);
+  ui.click('launch');
+  assert.equal(ui.text('time'), '18:46:00');
+});
+
+for (const late of [false,true]) test(late ? 'a last-second scan holds at 18:54:59' : 'results show the scan time at 12A', () => {
+  const ui = boot(501);
+  ui.click('go');
+  const g = ui.inspect().game;
+  let scannedAt;
+  ui.down('KeyW');
+  ui.down('Space');
+  for (let n = 0; n < 600 && !g.outcome; n++) {
+    if (g.needs) {
+      if (g.needs === 'end') {
+        ui.up('KeyW');
+        if (late) {
+          while (g.time > 1) ui.tick(1000);
+          ui.tick(g.time * 1000 - 50);
+          assert.equal(ui.text('time'), '18:54:59');
+        }
+        scannedAt = ui.text('time');
+      }
+      ui.key('KeyE');
+      if (scannedAt) {
+        ui.tick(1000);
+        assert.equal(ui.text('time'), scannedAt);
+        assert.equal(ui.text('clockLabel'), '检票成功');
+        ui.down('KeyW');
+      }
+    } else if (g.focus) {
+      const { correct, fast, qs, xs } = g.gate;
+      const lane = correct ?? fast ?? qs.reduce((best, q, i) => q.end < qs[best].end ? i : best, 0);
+      g.place(xs[lane]);
+    } else if (g.block) g.place(g.block.x < 180 ? 290 : 70);
+    ui.tick(100);
+  }
+  assert.equal(g.outcome, 'win');
+  assert.equal(ui.inspect().mode, 'result');
+  assert.match(scannedAt, /^18:(?:4[6-9]|5[0-4]):[0-5]\d$/);
+  assert.ok(ui.text('score').includes(scannedAt));
+  assert.ok(ui.text('best').includes(scannedAt));
+  assert.doesNotMatch(ui.labels(), oldDuration);
+});
+
+test('the run expires exactly at 18:55:00 in both modes', () => {
+  const { Rush } = require('../dist/game.js');
+  for (const limit of [54,45]) {
+    const g = new Rush(501, undefined, limit);
+    for (let frame=1; frame<limit*120; frame++) g.tick(1/120);
+    assert.equal(g.outcome, null);
+    g.tick(1/120);
+    assert.equal(g.outcome, 'lose');
+    assert.equal(g.time, 0);
   }
 });
