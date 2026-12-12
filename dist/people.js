@@ -13,7 +13,7 @@ var person = (() => {
   const sets = {
     hero:['jgmt','knvz'],unpacked:['jgmt','knvz'],bag:['busw','knvz'],case:['brRa','nBCs'],
     phone:['nVWX','knvz'],office:['knvz','kknv'],mom:['dPQR','nBCs'],
-    dad:['jBCs','dnvs'],kid:['boyl','nBCs'],friend:['brRa','knvz']
+    dad:['jBCs','dnvs'],guardian:['dbrR','knvs'],kid:['boyl','nBCs'],friend:['brRa','knvz']
   };
   // Key poses in the student's native pixel grid. The hands reach out before
   // impact, then stay planted as the knees tuck in and the weight shifts back.
@@ -208,6 +208,10 @@ var person = (() => {
       r(-5,-22,10,3,'w');r(-1,-18,1,6,'n');r(-5,-14,4,1,'v');
       box(6,-12,7,8,'k');r(7,-11,5,5,'d');r(7,-11,4,1,'b');r(8,-9,2,1,'y');
     }
+    if(type==='guardian'){
+      r(-2,-22,4,10,'k');r(-1,-21,2,9,'s');
+      r(-6,-18,4,2,'w');r(3,-18,4,2,'y')
+    }
     if(family||phone){
       for(let i=0;i<13;i++)r(-6+i,-11-Math.floor(i*.82),3,2,'k');
       box(-9,-17,10,7,'k');r(-8,-16,8,5,type==='mom'?'b':'n');r(-8,-15,7,2,type==='mom'?'a':'v');r(-5,-14,2,2,'y');
@@ -254,7 +258,17 @@ var person = (() => {
       }
     }
     if(type==='dad'||suit){r(-9,-28,3,2,'k');r(6,-28,3,2,'k');r(-7,-27,1,2,'z');r(6,-27,1,2,'z')}
-    if(facing){
+    if(facing&&type==='guardian'){
+      // Furrowed brows, flushed cheeks and an open mouth.
+      box(-8,-31,16,13,'k',3);box(-7,-30,14,11,'i',3);
+      box(-7,-30,13,10,'a',3);
+      r(-7,-31,14,2,'n');r(-3,-30,6,2,'n');r(-7,-29,1,3,'k');
+      for(const x of [-6,2]){
+        r(x,-26,4,3,'w');r(x+1,-26,2,3,'k');r(x,-23,4,1,'r')
+      }
+      r(-7,-28,3,2,'k');r(-4,-27,3,2,'k');r(4,-28,3,2,'k');r(1,-27,3,2,'k');
+      box(-3,-23,6,4,'d');r(-2,-22,4,1,'w');r(-1,-20,3,1,'r')
+    }else if(facing){
       // Same parted hair, sling bag and glasses as the northbound sprite.
       box(-8,-31,16,13,'k',3);box(-7,-30,14,11,'i',3);
       box(-7,-30,13,10,'a',3);r(-7,-31,6,2,'n');r(2,-30,5,2,'n');
@@ -326,7 +340,7 @@ var person = (() => {
   }
   function person(ctx,x,y,type,t,move=1,dir=0,scale=1,pose=0){
     if(!Object.prototype.hasOwnProperty.call(sets,type))type='bag';
-    const mode=pose?type==='dad'?4:5:move<=0?0:move>=1.5?2:1;
+    const mode=pose?(type==='dad'||type==='guardian'?4:5):move<=0?0:move>=1.5?2:1;
     const frame=pose?mode===4?pose-1:pose:mode?Math.floor(t*(mode===2?22:14))&7:Math.floor(t*1.6)&1;
     const turn=dir>.3?1:dir<-.3?-1:0;
     const key=type+':'+mode+':'+frame+':'+turn;

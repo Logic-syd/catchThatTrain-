@@ -248,7 +248,6 @@ function advanceIncident(p,game,dt,step,distance){
   // The ball is a clue, not a second obstacle. The child keeps crossing
   // if the runner lets go. Neither follows the player's steering.
   p.ballX=p.x0+d*(14+p.pace*p.age);
-  if(p.brake>0){p.brake=Math.max(0,p.brake-dt);p.state='stop';return}
   if(p.age<.26)p.x=p.x0+d*23*smooth(p.age/.26);
   else {p.state='dash';p.x+=d*p.pace*dt}
   if((p.x-180)*d>211){p.state='gone';p.met=true}
@@ -432,7 +431,7 @@ class Rush{
   if(this.outcome)return '';
   if(this.caught){
    const e=this.caught.encounter;
-   return e.age>=FAMILY.reach&&e.reply==null?'apology':''
+   return e.age>=e.readyAt&&e.reply==null?'apology':''
   }
   if(this.belt)return 'bag';
   if(!this.focus)return '';
@@ -598,7 +597,16 @@ class Rush{
   const dadX=p.x+31+14*(p.hands||0);
   const dad=this.x<85?1:this.x>275?-1:dadX>=this.x?1:-1;
   const pair=this.x<115?1:this.x>245?-1:p.x-18>=this.x?1:-1;
-  p.encounter={age:0,reply:null,x:this.x,z:this.z,dad,pair};
+  this.stopForApology(p,{dad,pair,readyAt:FAMILY.reach})
+ }
+ catchChild(p){
+  // The guardian follows the child out of the same side passage.
+  const side=this.x<115?1:this.x>245?-1:p.dir;
+  const arrival=.28+Math.abs(this.x-p.x0)/600;
+  this.stopForApology(p,{side,arrival,readyAt:arrival+.16})
+ }
+ stopForApology(p,scene){
+  p.encounter={age:0,reply:null,x:this.x,z:this.z,...scene};
   p.state='stop';p.hit=p.stopped=true;
   this.caught=this.block=p;this.bump++;this.chain=0;
   this.tx=this.x;this.face=0;this.toastTime=0;
@@ -609,7 +617,9 @@ class Rush{
   const p=this.caught,e=p.encounter;
   for(const other of this.waves)if(other!==p)advanceTraveller(other,this,dt,0);
   this.stuck+=dt;this.applyMotion(0,false,dt);
+  const before=e.age;
   e.age+=dt;
+  if(p.type==='child'&&before<e.arrival&&e.age>=e.arrival)this.emit('scold');
   if(e.reply==null)return;
   e.reply+=dt;
   if(e.reply>=FAMILY.release){
@@ -734,6 +744,11 @@ class Rush{
    if(near>350)continue;
    const centre=a.type==='cross'?a.x-a.dir*10:a.type==='case'?a.x+7:a.x;
    const dx=Math.abs(this.x-centre);
+   // The child can run into our path after we pass the row's front.
+   // The ball alone and a child going past a stationary player are safe.
+   if(a.type==='child'&&a.state==='dash'&&dz>0&&near>=0&&near<=66+dz&&dx<a.half+14){
+    this.catchChild(a);return
+   }
    // Leave the traveller visible in front of the cap. Once we have run
    // alongside them, a late sidestep must not pull the runner backwards.
    const crossing=a.type==='cross';
@@ -743,7 +758,7 @@ class Rush{
    const across=(this.x-a.x)*a.dir;
    const contact=crossing
     ? !a.hit&&near>6&&across> -48&&across<25
-    : a.type!=='family'&&!a.alongside&&dx<a.half+14;
+    : a.type!=='family'&&a.type!=='child'&&!a.alongside&&dx<a.half+14;
    if(dz>0&&near>=0&&near<=dz+gap&&contact){
     this.block=a;dz=crossing?0:Math.min(dz,Math.max(0,near-gap));this.stuck+=dt;
     this.chain=0;
@@ -754,11 +769,10 @@ class Rush{
       this.tx=this.x;this.face=0;this.toastTime=0;
       a.brake=.32;a.state='stop'
      }
-     if(a.type==='child')a.brake=.13;
      this.emit('bump')
     }
    }
-   if(!crossing&&a.type!=='family'&&dz>0&&near-dz<gap-3)a.alongside=true;
+   if(!crossing&&a.type!=='family'&&a.type!=='child'&&dz>0&&near-dz<gap-3)a.alongside=true;
    if(near<=dz){
     a.met=true;this.passes++;
     if(!a.hit&&!a.slipped&&dx<a.half+31){this.near++;this.chain++;this.bestChain=Math.max(this.bestChain,this.chain);this.emit('dodge');this.note('擦肩而过'+(this.chain>1?' ×'+this.chain:''),.56)}
@@ -799,8 +813,12 @@ class Rush{
  hint(touch=true){
   const g=this.gate;
   if(this.caught){
-   if(this.caught.encounter.reply!=null)return this.forward?'等爸爸松手，接着跑！':'等爸爸松手，按住前进';
-   if(!this.needs)return '哎，爸爸揪住了你的书包！';
+   const child=this.caught.type==='child';
+   if(this.caught.encounter.reply!=null){
+    if(child)return this.forward?'等家长把孩子牵走，接着跑！':'等他们让开，按住前进';
+    return this.forward?'等爸爸松手，接着跑！':'等爸爸松手，按住前进'
+   }
+   if(!this.needs)return child?'撞到小朋友了，家长跑过来了！':'哎，爸爸揪住了你的书包！';
    return touch?'点「对不起！」向他们道歉':'点「对不起！」或按 E 道歉'
   }
   if(this.fall){

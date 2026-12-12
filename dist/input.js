@@ -71,6 +71,10 @@ function notify(tag,run){
   }
  }
  if(tag==='bump')tone(140,.15,.07,0,'triangle',60);
+ if(tag==='scold'){
+  tone(325,.11,.053,0,'triangle',205);
+  tone(405,.18,.046,.09,'triangle',145)
+ }
  if(tag==='apology'){
   tone(528,.14,.037,0,'sine',395);
   tone(660,.1,.036,.31,'triangle',710);tone(880,.16,.03,.40,'sine')
@@ -135,7 +139,7 @@ function guide(a){
  setText(el('stage'),'新手练习');
 }
 function sprintLabel(a){
- if(a.caught)return ['冲刺',a.caught.encounter.reply==null?'被拉住了':'等一下'];
+ if(a.caught)return ['冲刺',a.caught.encounter.reply!=null?'等一下':a.caught.type==='child'?'被拦住了':'被拉住了'];
  if(a.fall)return ['冲刺',a.fall.age<FALL.rise?'摔倒了':'起身中'];
  if(a.wet)return a.risksSlip?['冲刺','会滑倒！']:['慢行','减速 50%'];
  if(a.slip)return ['冲刺','脚下打滑'];
@@ -311,7 +315,7 @@ function result(){
  const title=win?STATION.clock(game.time)+' 通过 '+game.ticketGate:game.missedAction==='end'?'就差最后一次刷证！':'还差 '+game.left+' 米…';
  setText(el('score'),title);
  const idle=game.events.find(r=>r.name==='check');
- const tips=game.caught?'看到一家三口牵手，提前从两侧绕开。撞到了就点「对不起！」。':game.stage>=3&&!game.ticketGate?'拿回黄包后，点冲刺键上方的「查看检票口」，再按号码选闸机。':game.belt?'黄包还在传送带上！到跟前点一下黄包。':game.stage===4?game.ticketGate+' 的灯刚刚熄了。到正确的闸机前，点亮起的读卡器刷证。':game.missedAction?'轮到你时，点闸机上亮起的读卡器就能通过。':game.block||game.stuck>4?'人群里堵了 '+STATION.duration(game.stuck)+'。看到有人停下，提前往旁边绕。':idle?.wait>2?'安检队里等了 '+STATION.duration(idle.wait)+'。大箱子过检慢，看看背包多的那队。':'下次把冲刺留给安检后的长廊。';
+ const tips=game.caught?.type==='child'?'看到球滚出来，先停一下，等孩子跑过去。撞到人要记得道歉。':game.caught?'看到一家三口牵手，提前从两侧绕开。撞到了就点「对不起！」。':game.stage>=3&&!game.ticketGate?'拿回黄包后，点冲刺键上方的「查看检票口」，再按号码选闸机。':game.belt?'黄包还在传送带上！到跟前点一下黄包。':game.stage===4?game.ticketGate+' 的灯刚刚熄了。到正确的闸机前，点亮起的读卡器刷证。':game.missedAction?'轮到你时，点闸机上亮起的读卡器就能通过。':game.block||game.stuck>4?'人群里堵了 '+STATION.duration(game.stuck)+'。看到有人停下，提前往旁边绕。':idle?.wait>2?'安检队里等了 '+STATION.duration(idle.wait)+'。大箱子过检慢，看看背包多的那队。':'下次把冲刺留给安检后的长廊。';
  setText(el('quip'),win?(game.time<2?'刚坐稳，妈妈的消息就来了。「赶上没？」你喘着气回了三个字。「稳得很。」':STATION.departure+'，车开了。你给妈妈回了条消息，「上车啦，到杭州再给你打电话。」'):tips);
  const st=el('stats');st.replaceChildren();
  for(const val of ['受阻 '+game.bump+' 次','排队 '+STATION.duration(game.wait),game.link?'绕路 '+Math.ceil(game.link.travelled/12)+' 米':'险过 '+game.near+' 次']){

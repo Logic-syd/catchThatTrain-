@@ -249,7 +249,63 @@ const art=(()=>{
    for(let j=0;j<8;j++)r(tail-7+j,cy+15+j,15-2*j,1,bg);
    text(line,cx,cy,ink,17)
   }
-  if(said){
+ }
+ function guardian(p,y){
+  const e=p.encounter,side=e.side,base=y+p.z-e.z,reply=e.reply??0;
+  const arrived=e.age>=e.arrival,leaving=reply>.21;
+  const run=smooth((e.age-.09)/(e.arrival-.09)),retreat=smooth(e.age/.29);
+  const off=side*(104*smooth((reply-.21)/.57)+260*Math.max(0,reply-.78));
+  const ax=p.x0+(e.x-12*side-p.x0)*run+off,ay=base-82-9*(1-run);
+  const kx=p.x+(e.x+42*side-p.x)*retreat+off,ky=y+(base-82-y)*retreat;
+  // The ball continues past the collision without waiting for the reply.
+  const elapsed=e.age+reply;
+  drawBall(c,p.ballX+p.dir*p.pace*elapsed,y+2,p.age+elapsed,p.dir);
+  if(leaving){
+   r(Math.min(ax,kx)+12,ay-26,32,7,ink);
+   r(Math.min(ax,kx)+12,ay-24,32,3,'#ffb879')
+  }
+  drawDashingChild(c,kx,ky,p.age+elapsed,leaving?side:-side,leaving?'dash':'stop');
+  if(!arrived||leaving){
+   person(c,ax,ay,'guardian',t,leaving?1:2,leaving?side:p.dir,1.76);
+   return
+  }
+  c.save();c.translate(Math.round(ax),Math.round(ay));c.scale(side,1);
+  person(c,0,0,'guardian',t,0,0,1.76,1);
+  // Point down towards the runner, with two quick jabs on arrival.
+  const age=e.age-e.arrival;
+  const jab=age<.42?Math.round(4*Math.sin(age*30)):0;
+  plate(-26,-37,14,21,'#b65343');r(-23,-34,5,16,red);
+  plate(-25,-26+jab,18,12,red);r(-22,-24+jab,11,3,'#ff9b7a');
+  plate(-13,-23+jab,13,13,'#ffb879');
+  for(let i=0;i<5;i++)r(-6+2*i,-17+jab+2*i,8,7,ink);
+  for(let i=0;i<5;i++)r(-5+2*i,-16+jab+2*i,5,4,'#ffd199');
+  r(-11,-21+jab,9,4,'#ffd199');r(-9,-16+jab,5,2,'#b55a42');
+  for(const [u,v] of [[-1,-1],[1,-1],[-1,1],[1,1]]){
+   r(19+u*5,-62+v*5,5,5,ink);r(20+u*5,-61+v*5,3,3,red);
+   r(21+u*5,-61+v*7,2,4,red);r(20+u*7,-60+v*5,4,2,red)
+  }
+  c.restore()
+ }
+ function scolding(a,x,hy){
+  const e=a.caught.encounter,age=e.age-e.arrival;
+  if(age<0){
+   if(e.age>.09)sign('哎呀！',clamp(x+42*e.side,44,316),hy-139,70,deep,16);
+   return
+  }
+  if(e.reply!=null)return;
+  const ax=x-12*e.side;
+  const cx=clamp(Math.round(ax),85,275),cy=hy-186+(age<.17?Math.round(3*Math.sin(age*84)):0);
+  const tail=clamp(Math.round(ax),cx-61,cx+61);
+  plate(cx-79,cy-24,158,50,ink);
+  plate(cx-77,cy-22,154,44,'#a32e32','#ffbd5b');
+  for(let i=0;i<12;i++)r(tail-11+i,cy+21+i,23-2*i,1,ink);
+  for(let i=0;i<10;i++)r(tail-9+i,cy+19+i,19-2*i,1,'#ffbd5b');
+  for(let i=0;i<7;i++)r(tail-6+i,cy+18+i,13-2*i,1,'#a32e32');
+  text('没长眼吗？！',cx+4,cy,white,22)
+ }
+ function apologyBubble(a,x,hy){
+  const e=a.caught.encounter;
+  if(e.reply!=null){
    if(e.reply<.59)sign('对不起！',clamp(x,60,300),hy+40,92,green,17);
    return
   }
@@ -296,6 +352,7 @@ const art=(()=>{
   if(p.incident){
    if(p.state==='gone'||p.state==='hidden')return;
    if(p.type==='child'){
+    if(p.encounter){guardian(p,y);return}
     drawBall(c,p.ballX,y+2,p.age,p.dir);
     if(p.age>.15)drawDashingChild(c,x,y,p.age,p.dir,p.state)
    }else if(p.type==='coffee')drawCoffee(c,p.anchor,y,p.age,p.dir);
@@ -584,7 +641,11 @@ const art=(()=>{
    const bow=Math.round(5*smooth(reply/.21)*(1-smooth((reply-.29)/.28)));
    person(c,x,hy,a.belt||a.ride?.belt?'unpacked':'hero',t,still?0:a.running?2:1,Math.abs(a.face)>.3?a.face:lean*1.6,1.64,bow)
   }
-  if(a.caught){grabPack(x,hy,a.caught);familyTalk(a,x,hy)}
+  if(a.caught){
+   if(a.caught.type==='child')scolding(a,x,hy);
+   else{grabPack(x,hy,a.caught);familyTalk(a,x,hy)}
+   apologyBubble(a,x,hy)
+  }
   if(a.slip>0)c.restore();
   if(a.gate?.ready&&a.focus){
    c.save();c.translate(9,-9);plate(x+14,hy-45,17,16,green);r(x+18,hy-37,2,2,white);r(x+20,hy-35,3,2,white);r(x+22,hy-37,2,2,white);r(x+24,hy-39,2,2,white);r(x+26,hy-41,2,2,white);c.restore();

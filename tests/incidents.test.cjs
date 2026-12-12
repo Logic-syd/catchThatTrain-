@@ -91,6 +91,65 @@ test('the ball leads the child across the aisle, even when the runner stops', ()
   }
 });
 
+test('a guardian runs out once on collision and blocks both movement and sprint until an apology', () => {
+  for(const dir of [-1,1]){
+    const {g,p,sounds}=approach('child',dir);
+    g.place(180);
+    until(g,()=>g.caught===p,'collide with child');
+    const {x,z,t}=g;
+    assert.ok(g.locked&&!g.running&&!g.canSprint);
+    assert.equal(g.speed,0);
+    assert.equal(p.state,'stop');
+    assert.ok(!g.interact('apology'),'no advance dismissal');
+    until(g,()=>g.needs==='apology','wait for guardian');
+    assert.equal(sounds.filter(s=>s==='scold').length,1);
+    g.place(70);
+    g.setHold(true);
+    for(let i=0;i<240;i++)g.tick(dt);
+    assert.ok(g.t>t+2);
+    assert.deepEqual([g.x,g.z,g.bump],[x,z,1]);
+    assert.ok(!g.interact('metro')&&!g.interact('bag'));
+    assert.ok(g.interact('apology'));
+    assert.ok(!g.interact('apology'));
+    until(g,()=>!g.caught,'guardian takes the child aside');
+    assert.ok(p.met&&!g.gate.ready);
+    until(g,()=>g.z>p.z+55,'continue after apologizing');
+    assert.equal(g.bump,1);
+    assert.deepEqual(sounds.filter(s=>['bump','scold','apology'].includes(s)),['bump','scold','apology']);
+  }
+});
+
+test('child collisions upstairs and on the long concourse also require an apology', () => {
+  const locations=new Set();
+  for(const seed of [0,1,18,22,23,24]){
+    const g=new Rush(seed),p=incidents(g).find(p=>p.type==='child');
+    locations.add(p.part+'/'+p.dir);
+    g.waves=[p];g.stage=g.next=p.part;g.z=p.z-295;
+    g.setForward(true);g.setHold(true);
+    until(g,()=>g.needs==='apology','guardian arrives');
+    assert.equal(g.caught,p);
+    assert.ok(!g.checkGate());
+    const z=g.z;
+    g.setForward(false);
+    assert.ok(g.interact('apology'));
+    until(g,()=>p.state==='gone','leave together');
+    assert.equal(g.z,z);
+    assert.ok(!g.caught&&!g.fall&&!g.needs);
+  }
+  assert.equal(locations.size,4);
+});
+
+test('waiting for the guardian does not pause the deadline', () => {
+  const {g}=approach('child',1);
+  g.place(180);
+  until(g,()=>g.needs==='apology','guardian speaks');
+  g.limit=g.t+.25;
+  until(g,()=>g.outcome,'missed train');
+  assert.equal(g.outcome,'lose');
+  assert.equal(g.missedAction,'apology');
+  assert.ok(!g.interact('apology'));
+});
+
 test('the falling case closes a previously clear path until the owner lifts it', () => {
   for (const dir of [-1, 1]) {
     const { g, p, sounds } = approach('suitcase', dir);
