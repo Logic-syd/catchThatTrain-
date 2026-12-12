@@ -34,16 +34,29 @@ function wake(){
   audio=audio||new A();if(audio.state==='suspended')audio.resume().catch(()=>{});
  }catch{}
 }
-function tone(hz,len=.08,v=.03,delay=0,shape='triangle',end=hz){
+function tone(hz,len=.08,v=.03,delay=0,shape='triangle',end=hz,pan=0){
  if(!audio||!sound||audio.state!=='running')return;
  let at=audio.currentTime+delay;
  const osc=audio.createOscillator(),gain=audio.createGain();
  osc.type=shape;osc.frequency.setValueAtTime(hz,at);osc.frequency.exponentialRampToValueAtTime(end,at+len);
  gain.gain.setValueAtTime(.0001,at);gain.gain.exponentialRampToValueAtTime(v,at+.008);
  gain.gain.exponentialRampToValueAtTime(.0001,at+len);
- osc.connect(gain);gain.connect(audio.destination);osc.start(at);osc.stop(at+len+.01)
+ osc.connect(gain);
+ if(pan&&audio.createStereoPanner){
+  const pos=audio.createStereoPanner();pos.pan.value=pan;gain.connect(pos);pos.connect(audio.destination)
+ }else gain.connect(audio.destination);
+ osc.start(at);osc.stop(at+len+.01)
 }
-function notify(tag){
+function notify(tag,run){
+ if(tag==='wheels'){
+  const dir=run.waves.find(p=>p.type==='cross'&&p.state==='peek')?.dir||1;
+  // Paired wheels over tile joints, from the side the traveller came from.
+  for(let i=0;i<5;i++){
+   const pan=dir*(i*.27-.78);
+   tone(410,.054,.037,i*.175,'triangle',112,pan);
+   tone(635,.036,.023,i*.175+.05,'triangle',210,pan)
+  }
+ }
  if(tag==='bump')tone(140,.15,.07,0,'triangle',60);
  if(tag==='dodge')tone(560,.07,.018,0,'sine',900);
  if(tag==='notice'){tone(660,.16,.05);tone(494,.2,.05,.11)}
@@ -217,7 +230,7 @@ function result(){
  mode='result';finishAt=anim;
  el('name').hidden=true;el('cover').hidden=false;el('play').hidden=true;
  el('endcard').hidden=false;el('intro').hidden=true;
- const win=game.outcome==='win',k='hq-run-v4-'+limit;
+ const win=game.outcome==='win',k='hq-run-v5-'+limit;
  let best=0;
  try{best=Number(localStorage.getItem(k))||0;
   if(win&&(!best||game.elapsed<best)){best=game.elapsed;localStorage.setItem(k,best.toFixed(2))}

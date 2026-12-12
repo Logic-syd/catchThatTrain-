@@ -34,12 +34,12 @@ const art=(()=>{
   const ty=y+(pc.length-q.advance)*32+39;
   if(selected&&pc.length){r(x-19,y+18,38,ty-y-15,'#ffb32144');r(x-21,y+12,2,ty-y-12,gold);r(x+19,y+12,2,ty-y-12,gold)}
   for(let j=0;j<pc.length;j++){
-   person(c,x,y+34+(j-q.advance)*32,pc[j].type,t+i*.49+j*.23,q.advance>0||j>0&&Math.sin(t*5+j)>.75?.8:0,0,.92)
+   person(c,x,y+34+(j-q.advance)*32,pc[j].type,t+i*.49+j*.23,q.advance>0||j>0&&Math.sin(t*5+j)>.75?.8:0,0,1.08)
   }
   if(front){
    plate(x-23,y-38,46,8,deep);
    r(x-21,y-36,42*clamp((g.age-front.start)/(front.end-front.start),0,1),4,waiting?gold:mint);
-   if(waiting&&front.type==='phone'&&g.age>0){
+   if(waiting&&g.age>0){
     plate(x-30,y-24,60,21,white);text(front.type==='phone'?'找码中':'开箱中',x,y-14,ink,14);
    }
   }else if(!g.passed&&!(selected&&g.ready)){
@@ -92,7 +92,7 @@ const art=(()=>{
    if(check&&!g.entered)sign('先验身份证  再安检',180,y-181,190,ink,16);
    if(last&&!g.entered)departureBoard(y-157,a);
    if(check&&a.belt)sign('安检出口',180,y-263,110,green,16);
-   if(g.kind==='metro')sign('地铁出站',180,y-100,114,green,16);
+   if(g.kind==='metro'&&!g.entered)sign('地铁出站',180,y-100,114,green,16);
    for(let i=0;i<g.xs.length;i++){
     const x=g.xs[i],sel=(active&&closest(g.xs,a.tx)===i),chose=g.chosen===i;
     if(check)belt(x,y,g,chose);
@@ -109,19 +109,80 @@ const art=(()=>{
    }
   }
  }
- function family(x,y,t){
-  for(let dx of [-17,17]){
-   r(x+dx-7,y-14,15,6,ink);r(x+dx-6,y-13,13,3,'#ffcc90');
+ function family(p,y){
+  const x=p.x,ph=t*.78+p.phase,join=p.hands||0,sep=31+14*join;
+  const lag=12*(1-join);
+  if(join>.12){
+   for(const d of [-1,1]){
+    for(let i=12;i<=sep-9;i++){
+     const ay=y-20+lag*(1-i/sep)-Math.sin((i-12)/(sep-21)*Math.PI)*6*join;
+     r(x+i*d-2,ay-3,5,7,ink);r(x+i*d-1,ay-2,3,5,'#ffb879')
+    }
+   }
   }
-  person(c,x-31,y,'mom',t,.83);
-  person(c,x+31,y,'dad',t+.22,.95);
-  person(c,x,y+1,'kid',t+.21,1)
+  person(c,x-sep,y,'mom',ph,.83,-.4,1.43);
+  person(c,x+sep,y,'dad',ph+.22,.95,.4,1.46);
+  person(c,x,y+lag,'kid',ph+.21,1,0,1.5)
  }
- function npc(a,y){
-  let x=a.x,vel=a.type==='friend'?2:a.stopped?0:1,ph=t+a.phase;
-  if(a.type==='family')family(x,y,ph);
-  else person(c,x,y,a.type,ph,vel,Math.cos(ph)*.45);
-  if(a.emote>0){plate(x-9,y-62,18,20,white);text('!',x,y-52,red,16)}
+ function passengerDoor(p,y,dir){
+  if(y<-20||y>c.canvas.height+92)return;
+  c.save();
+  if(dir<0){c.translate(360,0);c.scale(-1,1)}
+  // A break in the wall and light cast from the connecting passage.
+  const exit=p.part===0,wall=exit?'#1f777d':'#586588';
+  r(0,y-87,41,108,ink);r(0,y-81,39,97,wall);
+  r(0,y-58,44,74,'#2e4659');r(0,y-36,46,52,exit?'#9cc0bc':'#c3b19c');
+  for(let i=0;i<5;i++){
+   r(0,y-27+i*8,43,2,'#34536752');
+   r(8+i*8,y-57,2,22,'#1c344f')
+  }
+  r(0,y+11,43,4,gold);
+  r(0,y-83,43,22,deep);r(0,y-63,43,3,gold);
+  for(const yy of [y-86,y+16]){
+   plate(-6,yy,53,8,'#9cc8ce');r(0,yy+2,43,2,white)
+  }
+  if(dir===p.dir&&(p.state==='peek'||p.state==='dash'&&p.age<.8)){
+   for(let j=0;j<21;j++)r(40+j*4,y-36+j,4,50-j,'#fff2ab55')
+  }
+  c.restore();
+  text(exit?'换乘':'出口',dir===1?20:340,y-72,white,14)
+ }
+ function npc(p,y){
+  const x=p.x,ph=t+p.phase;
+  if(p.type==='cross'){
+   if(p.state==='hidden'||p.state==='gone')return;
+   if(p.state==='dash')for(let k=0;k<3;k++){
+    const len=7+(k+Math.floor(t*13))%3*5;
+    r(x-p.dir*(24+len/2)-len/2,y-31+k*6,len,2,k===1?'#c55743':'#fffdf4')
+   }
+   drawCrosser(c,Math.round(x),Math.round(y),p.age,p.dir,p.state,p.part===3)
+  }else if(p.type==='elders'){
+   if(p.state==='gone')return;
+   drawElders(c,Math.round(x),Math.round(y),p.age,p.dir,p.state)
+  }else if(p.type==='family')family(p,y);
+  else person(c,x,y,p.type,ph,p.stopped?0:1,p.stopped?0:Math.cos(ph)*.45,1.48)
+ }
+ function dialogue(p,y,game){
+  if(game.lesson!==undefined||p.met||p.z-game.z>205||y<78)return;
+  let line='',who=p.x;
+  if(p.type==='cross'&&p.state!=='hidden'){
+   if(p.state==='stop')line='哎！';
+   else if(p.age>.15&&p.age<1.46)line=p.part===3?'来不及啦！':'借过！';
+  }else if(p.type==='elders'&&p.state==='look'){
+   const reply=p.age-p.findAt>1.55;
+   line=reply?'那边有扶梯！':'老伴，往哪走？';who+=reply?19:-19;
+  }else if(p.type==='family'&&p.spoken&&p.age-p.joinAt<1.7){
+   line='牵好手！';who-=34
+  }else if(p.type==='phone'&&p.stopped&&p.age-p.stopAt<1.45)line='几号出口来着？';
+  if(!line)return;
+  const w=line.length*16+20,cy=Math.max(18,Math.round(y)-82);
+  const x=clamp(Math.round(who),Math.max(76,w/2+5),Math.min(284,355-w/2));
+  const tail=clamp(Math.round(who),x-w/2+13,x+w/2-13);
+  const bg=p.state==='stop'?'#ffdd8a':'#fffbed';
+  plate(x-w/2,cy-15,w,30,bg);
+  for(let k=0;k<8;k++)r(tail-7+k,cy+14+k,15-2*k,1,ink);
+  for(let k=0;k<6;k++)r(tail-5+k,cy+12+k,11-2*k,1,bg);
+  text(line,x,cy,ink,16)
  }
  function platform(y,t){
   r(34,y+10,292,14,'#dc9e36');r(34,y+10,292,10,'#ffda57');
@@ -165,14 +226,14 @@ const art=(()=>{
   if(!kind)return null;
   const bag=kind==='bag',g=a.gate;
   const x=g.xs[a.lane]+(bag?23:27);
-  const y=Math.round(h-85+a.z-g.z-(bag?211:41));
+  const y=Math.round(h-85+a.z-g.z-(bag?228:41));
   const name=kind==='metro'?'刷码':bag?'拿包':'刷证';
-  return {x,y,left:x-49,top:y-31,w:98,h:bag?119:85,kind,name};
+  return {x,y,left:x-49,top:y-31,w:98,h:bag?136:85,kind,name};
  }
  function scanner(s){
   const {x,y,kind,name}=s,bag=kind==='bag';
   const flash=Math.sin(t*7)>0;
-  const padX=x+(bag?0:5),padY=y+(bag?60:37);
+  const padX=x+(bag?0:5),padY=y+(bag?77:37);
   if(!bag){
    plate(padX-11,padY-9,22,18,ink);
    r(padX-8,padY-6,16,12,flash?gold:'#fff5af');
@@ -206,12 +267,18 @@ const art=(()=>{
   let h=canvas.height,hy=h-(a.running?83:85);
   let zone=a.stage>=3?'hall':['metro','up','check'][a.stage];
   drawFloor(c,360,h,hy+a.z,zone,t);
+  // Keep the decorative bays quieter than the travellers in the aisle.
+  for(const edge of [0,326])r(edge,0,34,h,'#d7e3df5c');
   if(a.z<120)platform(hy+a.z,t);
+  for(const p of a.waves)if(p.type==='cross'){
+   passengerDoor(p,hy+a.z-p.z0,p.dir);
+   passengerDoor(p,hy+a.z-p.z0-10,-p.dir)
+  }
   if(a.stage===3)hallSigns(a,hy);
   for(const g of a.gates)paintGate(a,g,hy+a.z-g.z);
-  for(const p of a.waves){
-   const y=hy+a.z-p.z;
-   if(y>h+50||y<-1||p.z<a.z-5)continue;
+  for(let i=a.waves.length-1;i>=0;i--){
+   const p=a.waves[i],y=hy+a.z-p.z;
+   if(y>h+70||y<-1)continue;
    npc(p,y)
   }
   if(a.running){
@@ -222,25 +289,32 @@ const art=(()=>{
   }
   // Warm player marker keeps the cap readable amid commuters.
   let x=a.x;
-  r(x-16,hy+5,32,3,ink);r(x-13,hy+5,26,2,gold);
-  person(c,x,hy,a.belt||a.ride?.belt?'unpacked':'hero',t,a.speed<5||a.belt||a.ride&&!a.ride.stairs?0:a.running?2:1,a.face);
+  plate(x-23,hy+6,46,7,gold);
+  for(let k=0;k<7;k++)r(x-7+k,hy+13+k,15-2*k,1,ink);
+  for(let k=0;k<5;k++)r(x-5+k,hy+11+k,11-2*k,1,gold);
+  person(c,x,hy,a.belt||a.ride?.belt?'unpacked':'hero',t,a.speed<5||a.belt||a.ride&&!a.ride.stairs?0:a.running?2:1,a.face,1.64);
   if(a.gate?.ready&&a.focus){
-   plate(x+14,hy-45,17,16,green);r(x+18,hy-37,2,2,white);r(x+20,hy-35,3,2,white);r(x+22,hy-37,2,2,white);r(x+24,hy-39,2,2,white);r(x+26,hy-41,2,2,white);
+   c.save();c.translate(9,-9);plate(x+14,hy-45,17,16,green);r(x+18,hy-37,2,2,white);r(x+20,hy-35,3,2,white);r(x+22,hy-37,2,2,white);r(x+24,hy-39,2,2,white);r(x+26,hy-41,2,2,white);c.restore();
   }
   if(a.needs)scanner(hotspot(a,h));
   if(a.block){
-   for(let d of [-1,1]){if(x+d*48<33||x+d*48>327)continue;
-    for(let i=0;i<6;i++)r(x+d*(41-i+Math.sin(t*12)*3),hy-19-i,4,2*i+2,i===5?white:'#d4472d')
+   const b=a.block;
+   if(b.reaction>0){
+    for(const dir of [-1,1])for(let n=0;n<3;n++){
+     const px=x+dir*(23+n*3),py=hy-40-n*9;
+     r(px-1,py,6,3,ink);r(px,py,4,2,gold)
+    }
+   }
+   if(a.lesson===1)for(let d of [-1,1]){
+    if(x+d*48<33||x+d*48>327)continue;
+    for(let i=0;i<6;i++)r(x+d*(41-i+Math.sin(t*12)*3),hy-25-i,4,2*i+2,i===5?white:'#d4472d')
    }
   }
-  for(const p of a.waves){
-   const y=hy+a.z-p.z;
-   if(y>hy+5&&y<h+43)npc(p,y)
-  }
+  if(!a.focus&&!a.locked)for(const p of a.waves)dialogue(p,hy+a.z-p.z,a);
   if((a.t===0||a.lesson===0)&&a.z<62){
-   plate(x-15,hy-81,30,24,ink);
-   text('你',x,hy-70,gold,16);
-   for(let j=0;j<6;j++)r(x-6+j,hy-57+j,12-2*j,1,ink)
+   plate(x-15,hy-109,30,24,ink);
+   text('你',x,hy-98,gold,16);
+   for(let j=0;j<6;j++)r(x-6+j,hy-85+j,12-2*j,1,ink)
   }
   if(a.lesson===1){
    const y=hy+a.z-a.waves[0].z;
