@@ -2,7 +2,7 @@
 'use strict';
 const el=id=>document.getElementById(id);
 const world=el('world'),poster=el('poster'),box=el('box');
-let mode='menu',game=null,limit=LIMIT,seed=1,prev=0,acc=0,anim=0,lastPaint=-1;
+let mode='menu',game=null,limit=LIMIT,prev=0,acc=0,anim=0,lastPaint=-1;
 let audio=null,sound=true,beat=-1,foot=-1,low=-1;
 // Keep each finger and physical key independent, including during simultaneous presses.
 const heldKeys=new Set();
@@ -195,18 +195,28 @@ function release(){
  heldKeys.clear();movePointer=null;actionPointer=null;pressAt=0;
  controlsChanged()
 }
-function start(id,lesson=false){
- wake();seed=id>>>0;release();game=lesson?new Practice(notify):new Rush(seed,notify,limit);
+let lastChallenge=null;
+try{
+ const saved=localStorage.getItem('hq-last-challenge');
+ if(saved!=null&&/^\d{1,10}$/.test(saved)&&Number(saved)<4294967296)lastChallenge=Number(saved)
+}catch{}
+function freshChallenge(){
+ const run=nextChallenge(lastChallenge,notify,limit);
+ lastChallenge=run.seed;
+ try{localStorage.setItem('hq-last-challenge',String(lastChallenge))}catch{}
+ return run
+}
+function start(lesson=false){
+ wake();release();game=lesson?new Practice(notify):freshChallenge();
  started=false;mode='run';prev=performance.now();acc=0;
  el('learned').hidden=true;
  el('skip').hidden=el('coach').hidden=!lesson;
  el('play').classList.toggle('practice',lesson);
  setText(el('clockLabel'),lesson?'步骤':'距停检');
- setText(el('retry'),lesson?'重新练习':'重跑这一局');
+ setText(el('retry'),lesson?'重新练习':'重来');
  el('cover').hidden=true;el('play').hidden=false;el('sleep').hidden=true;
  beat=foot=low=-1;notify('gate');update();el('go').blur()
 }
-const newSeed=()=>Math.floor(Math.random()*4294967296);
 function pause(){
  if(mode!=='run')return;
  mode='paused';release();el('sleep').hidden=false
@@ -258,7 +268,7 @@ function result(){
  for(const val of ['受阻 '+game.bump+' 次','排队 '+game.wait.toFixed(1)+' 秒','险过 '+game.near+' 次']){
   const e=document.createElement('span');e.textContent=val;st.appendChild(e)
  }
- setText(el('fresh'),'换一批人');art.scene(poster,0,game.outcome)
+ art.scene(poster,0,game.outcome)
 }
 // Only the blue rail starts movement. Its full travel maps to the playable
 // width. There is no second touch mapping on the scrolling illustration.
@@ -306,10 +316,10 @@ function onKey(e){
  if(down&&!e.repeat){
   if(code==='Escape'||code==='KeyP'){mode==='paused'?resume():pause();return}
   if(code==='Enter'&&document.activeElement?.tagName!=='BUTTON'){
-   if(mode==='menu')start(newSeed(),!learned);else if(mode==='result')start(seed);else if(mode==='learned')start(newSeed());else if(mode==='paused')resume();return
+   if(mode==='menu')start(!learned);else if(mode==='result'||mode==='learned')start();else if(mode==='paused')resume();return
   }
   if(code==='KeyE'&&mode==='run'){e.preventDefault();tapReader();return}
-  if(code==='KeyR'&&game){start(seed,isPractice());return}
+  if(code==='KeyR'&&game){start(isPractice());return}
  }
  if(mode==='run'&&isPractice()&&game.lesson<2&&code==='Space'&&down){e.preventDefault();return}
  if(mode!=='run'||!['KeyA','KeyD','ArrowLeft','ArrowRight','ArrowUp','KeyW','Space'].includes(code))return;
@@ -322,10 +332,10 @@ function onKey(e){
 }
 window.addEventListener('keydown',onKey);window.addEventListener('keyup',onKey);
 window.addEventListener('blur',pause);window.addEventListener('pagehide',pause);document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
-el('go').onclick=el('fresh').onclick=el('skip').onclick=el('launch').onclick=()=>start(newSeed());
-el('practice').onclick=el('repeat').onclick=()=>start(newSeed(),true);
+el('go').onclick=el('skip').onclick=el('launch').onclick=()=>start();
+el('practice').onclick=el('repeat').onclick=()=>start(true);
 el('home').onclick=el('backHome').onclick=title;
-el('again').onclick=el('retry').onclick=()=>start(seed,isPractice());
+el('again').onclick=el('retry').onclick=()=>start(isPractice());
 el('pause').onclick=pause;el('resume').onclick=resume;el('menu').onclick=title;
 el('sound').onclick=()=>{sound=!sound;if(sound){wake();tone(800)}renderSound()};
 el('level').onclick=()=>{

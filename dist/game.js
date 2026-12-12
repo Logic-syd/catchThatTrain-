@@ -26,7 +26,7 @@ function queues(rng,security){
   return {x:(security?[105,255]:[86,180,274])[i],people,end,remaining:people.slice(),tail:0}
  })
 }
-function makeGroups(rng){
+function makeGroups(rng,offset){
  const waves=[];
  const side=()=>rng()<.5?1:-1;
  function traveller(z,type,x,dir=1,part=0){
@@ -38,7 +38,7 @@ function makeGroups(rng){
  // Each encounter starts at a place, not at a fixed time in the run.
  // Waiting for the gate must not use up an encounter beyond it.
  const from=side(),turn=side();
- traveller(127,'phone',180);
+ traveller(127,'phone',180+offset);
  traveller(348,'cross',from===1?10:350,from);
  traveller(960,'elders',180-turn*91,turn,1);
  traveller(1147,'case',turn>0?270:82,-turn,1);
@@ -182,7 +182,7 @@ class Rush{
   this.seed=seed;this.notify=notify;this.limit=limit;
   this.z=0;this.x=180;this.tx=180;this.t=0;this.face=0;this.energy=100;
   this.exhaust=false;this.running=false;this.speed=0;this.block=null;
-  this.waves=makeGroups(rng);this.outcome=null;this.stage=0;
+  this.waves=makeGroups(rng,(seed%3-1)*22);this.outcome=null;this.stage=0;
   addIncidents(this.waves,seed);
   this.slip=0;
   this.events=[];this.passes=0;this.near=0;this.stuck=0;this.wait=0;this.bump=0;
@@ -431,6 +431,7 @@ class Practice extends Rush{
   this.lesson=0;
   this.boostTime=0;
   this.waves=this.waves.slice(0,1);
+  this.waves[0].x0=this.waves[0].x=180;
   this.waves[0].z0=this.waves[0].z=182;
   this.gates=this.gates.slice(0,1);
   this.gate.z=Infinity;
@@ -464,4 +465,21 @@ class Practice extends Rush{
   }
  }
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={Rush,Practice};
+// Walk a full-period 32-bit sequence so even repeated restarts don't reuse
+// a layout. Only the seed of the last challenge is needed across reloads.
+function nextChallenge(lastSeed,notify,limit){
+ const range=4294967296;
+ if(lastSeed==null)return new Rush(Math.floor(Math.random()*range),notify,limit);
+ const last=new Rush(lastSeed);
+ const prior=new Set(last.waves.filter(p=>p.incident).map(p=>p.type));
+ const metro=run=>run.gates[0].qs.map(q=>q.people.map(p=>p.type).join(',')).join('|');
+ const lastMetro=metro(last),draw=seeded(lastSeed);
+ for(;;){
+  const run=new Rush(Math.floor(draw()*range),notify,limit);
+  if(run.waves[0].x===last.waves[0].x||metro(run)===lastMetro)continue;
+  const events=run.waves.filter(p=>p.incident);
+  if(!prior.size&&!events.length)continue;
+  if(!events.some(p=>prior.has(p.type)))return run
+ }
+}
+if(typeof module!=='undefined'&&module.exports)module.exports={Rush,Practice,nextChallenge};
