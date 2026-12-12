@@ -384,7 +384,7 @@ class Rush{
   this.slip=0;this.fall=null;this.caught=null;
   this.events=[];this.passes=0;this.near=0;this.stuck=0;this.wait=0;this.bump=0;
   this.bestChain=0;this.chain=0;this.toast='';this.toastTime=0;
-  this.forward=false;this.holding=false;this.wetFromSprint=false;
+  this.forward=false;this.holding=false;this.waterSkid=false;
   
   this.gates=[
    {z:748,kind:'metro',xs:[86,180,274],qs:queues(rng,false)},
@@ -469,6 +469,7 @@ class Rush{
  get sprintSeconds(){return this.exhaust?0:this.energy/this.drainRate}
  get recoverSeconds(){return this.exhaust?Math.max(0,SPRINT.unlock-this.energy)/this.recoveryRate:0}
  get canSprint(){return !this.caught&&!this.fall&&!this.wet&&!this.slip&&!this.exhaust&&!this.focus&&(!this.ride||this.ride.stairs)&&!this.belt}
+ get risksSlip(){return this.wet&&!this.waterSkid&&!this.fall&&!this.exhaust}
  // Sprint never doubles as a station action. A stale tap cannot scan
  // the next reader or a different lane. Scanning does not move the runner.
  interact(kind){
@@ -499,7 +500,7 @@ class Rush{
   this.forward=pressed;
   if(!pressed){
    // Cancel leftover steering as well as forward momentum on release.
-   this.running=false;this.speed=0;this.block=null;this.wetFromSprint=false;
+   this.running=false;this.speed=0;this.block=null;
    this.tx=this.x;this.face=0;
   }else if(this.focus){
    this.place(this.x);
@@ -507,7 +508,8 @@ class Rush{
  }
  setHold(pressed){
   this.holding=pressed;
-  if(!pressed)this.wetFromSprint=false
+  if(!pressed)this.waterSkid=false;
+  else if(this.forward&&this.risksSlip&&!this.outcome)this.slipOnWater()
  }
  place(x){
   if(this.locked)return;
@@ -567,6 +569,13 @@ class Rush{
   if(b.travelled===b.length)this.note('回到商业街！跟着铁路标志走',1.15);
   return dz
  }
+ slipOnWater(){
+  this.fall={age:0,water:true,dir:-this.cleaner.dir};
+  this.waterSkid=true;this.bump++;this.chain=0;
+  this.tx=this.x;this.face=0;this.toastTime=0;
+  this.block=null;this.running=false;this.speed=0;
+  this.emit('skid')
+ }
  recoverFall(dt){
   const fall=this.fall;
   this.block=null;
@@ -577,7 +586,11 @@ class Rush{
   const before=fall.age;
   fall.age+=dt;
   if(before<FALL.land&&fall.age>=FALL.land)this.emit('land');
-  if(fall.age>=FALL.stand-1e-9)this.fall=null
+  if(fall.age>=FALL.stand-1e-9){
+   // A continuous press can carry on at walking speed after a fall.
+   if(fall.water)this.waterSkid=this.holding;
+   this.fall=null
+  }
  }
  catchFamily(p){
   // The parents stop where the impact happened. Dad steps up to the
@@ -643,11 +656,11 @@ class Rush{
   // Walking, the station clock and queue service are independent.
   const wet=this.wet;
   let wants=this.forward&&this.holding&&this.canSprint;
-  // A sideways step can enter the water before the forward step.
-  // Retain half of an existing sprint, but never start one on wet tiles.
-  this.wetFromSprint=wet&&this.holding&&(this.wetFromSprint||this.running);
+  // Steering into a puddle and starting to sprint in it both count.
+  if(!wet)this.waterSkid=false;
+  else if(this.forward&&this.holding&&this.risksSlip){this.slipOnWater();return}
   const hall=this.stage===3;
-  const pace=wants||this.wetFromSprint?STREET.sprint:STREET.normal;
+  const pace=wants?STREET.sprint:STREET.normal;
   let dz=(hall?(wants?184:100):wet?pace*STREET.wetFactor:pace)*dt;
   if(this.slip>0)dz=42*dt;
   if(this.onEscalator){
@@ -756,7 +769,8 @@ class Rush{
   if(this.cleaner&&dz>0&&!this.block&&wet!==this.wet){
    const edge=this.cleaner.z+(wet?1:-1)*STREET.wetHalfLength;
    const fraction=(this.z-edge)/dz;
-   this.wetFromSprint=this.wet&&wants;
+   if(this.wet&&wants){this.z=edge;this.slipOnWater();return}
+   this.waterSkid=false;
    wants=this.holding&&this.canSprint;
    dz=(this.wet?pace*STREET.wetFactor:wants?STREET.sprint:STREET.normal)*dt;
    this.z=edge+fraction*dz
@@ -790,6 +804,7 @@ class Rush{
    return touch?'点「对不起！」向他们道歉':'点「对不起！」或按 E 道歉'
   }
   if(this.fall){
+   if(this.fall.water)return this.fall.age<FALL.rise?'踩水冲刺，滑倒了！':'正在爬起来，先慢慢走出水痕';
    if(this.fall.age<FALL.rise)return '撞倒了！';
    return this.forward?'正在爬起来，按住就能接着跑':'正在爬起来，站稳后按住前进'
   }
@@ -817,7 +832,7 @@ class Rush{
     return '选对了！排到最前面刷码'
    }
   }
-  if(this.wet)return '踩到水了，速度减半！往'+(this.cleaner.dir===1?'左':'右')+'走回干地';
+  if(this.wet)return this.waterSkid?'速度减半，往'+(this.cleaner.dir===1?'左':'右')+'走回干地':'踩水减速 50%，冲刺会滑倒！';
   if(this.block?.type==='cleaner')return '保洁在拖地，从警示牌旁边绕过';
   if(this.block?.type==='delivery')return '货车挡路，从车尾绕，或等它开走';
   if(this.needs)return ({metro:'点闸机上的「刷码」出站',check:'点读卡器刷身份证进站',bag:'点传送带上的黄包，拿回背包',end:'点 '+this.ticketGate+' 读卡器，刷证上车！'})[this.needs];

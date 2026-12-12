@@ -448,7 +448,31 @@ const art=(()=>{
  function knockdown(x,y,fall){
   const {age,contact,depth}=fall;
   const dir=x<48?1:x>312?-1:fall.dir;
+  if(fall.water&&age<.55){
+   // The shoes skid across the reflected light before the pack hits.
+   const k=smooth(age/FALL.land);
+   for(const side of [-1,1]){
+    const sx=x+side*7-dir*k*21;
+    r(sx,y-6,dir*(8+13*k),3,'#2989ab');
+    r(sx,y-7,dir*(7+11*k),2,'#e1ffff')
+   }
+  }
   person.fall(c,x,y,age,dir,1.64);
+  if(fall.water){
+   // Two sprays, one from the heel and one on landing.
+   for(const [start,origin] of [[0,x],[FALL.land,x+dir*11]]){
+    const k=(age-start)/.45;
+    if(k<0||k>=1)continue;
+    for(let i=0;i<10;i++){
+     const side=i%2?1:-1,range=21+(i*19)%36;
+     const px=origin+side*(10+range*k),py=y-4-(14+(i*13)%24)*4*k*(1-k);
+     const s=Math.ceil((1-k)*(i%3+3));
+     r(px-1,py-2,s+2,s+4,'#1c7996');r(px,py-1,s,s+2,'#72deed');
+     r(px,py-1,Math.min(2,s),2,white)
+    }
+   }
+   return
+  }
   if(age<.20){
    // A short, local flash where the two silhouettes meet.
    const fx=x+contact,fy=y-depth,k=age/.20;
@@ -580,7 +604,7 @@ const art=(()=>{
    }
   }
   if(!a.focus&&(!a.locked||a.fall)&&!a.detouring)for(const p of a.waves){
-   if(a.fall&&!(p.hit&&p.type==='cross'))continue;
+   if(a.fall&&!(a.fall.water?p.type==='cleaner':p.hit&&p.type==='cross'))continue;
    if(p.part>a.stage||p.met||p.z-a.z>205)continue;
    c.save();c.translate(passengerX(p.z),0);
    dialogue(p,scroll-p.z,a);c.restore()

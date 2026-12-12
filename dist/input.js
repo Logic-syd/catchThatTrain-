@@ -137,7 +137,7 @@ function guide(a){
 function sprintLabel(a){
  if(a.caught)return ['冲刺',a.caught.encounter.reply==null?'被拉住了':'等一下'];
  if(a.fall)return ['冲刺',a.fall.age<FALL.rise?'摔倒了':'起身中'];
- if(a.wet)return ['慢行','减速 50%'];
+ if(a.wet)return a.risksSlip?['冲刺','会滑倒！']:['慢行','减速 50%'];
  if(a.slip)return ['冲刺','脚下打滑'];
  if(a.focus)return ['冲刺',a.gate.kind==='up'?'正在选路':a.gate.kind==='end'?'检票口':'过闸后可用'];
  if(a.belt||a.ride&&!a.ride.stairs)return ['冲刺',a.belt?'等你拿包':a.ride.belt?'安检中':'扶梯上行'];
@@ -211,7 +211,7 @@ function update(){
  el('thumb').style.left=((pos-50)*100/260)+'%';
  const [label,sub]=learnLeft?['冲刺','第 3 步练习']:sprintLabel(a);
  setText(el('actLabel'),label);setText(el('actSub'),sub);
- el('act').classList.toggle('quiet',learnLeft||!a.canSprint);
+ el('act').classList.toggle('quiet',learnLeft||(!a.canSprint&&!a.risksSlip));
  el('forward').classList.toggle('guide',wait||(lesson&&!action&&(learnLeft||a.gate.ready||!a.forward)));
  el('act').classList.toggle('guide',lesson&&a.lesson===2&&a.forward);
  showEnergy(a);
@@ -350,7 +350,7 @@ for(const evt of ['pointerup','pointercancel','lostpointercapture']){
  })
 }
 el('act').addEventListener('pointerdown',e=>{
- if(mode!=='run'||actionPointer!==null||e.button>0||!game.canSprint)return;
+ if(mode!=='run'||actionPointer!==null||e.button>0||(!game.canSprint&&!game.risksSlip))return;
  e.preventDefault();el('act').setPointerCapture(e.pointerId);
  actionPointer=e.pointerId;controlsChanged()
 });

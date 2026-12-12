@@ -138,8 +138,9 @@ test('the delivery vehicle stops, leaves on its own and has room behind it', () 
   }
 });
 
-test('mop water halves walking and sprint entry speeds, leaving the dry lane unchanged', () => {
+test('mop water halves walking speed and leaves the dry lane unchanged', () => {
   for (const sprint of [true,false])for (const dry of [true,false])for(const seed of [21,34,56]){
+    if(sprint&&!dry)continue;
     const g=arcade(seed,15);
     g.setHold(sprint);
     g.place(dry?180-g.cleaner.dir*116:180);
@@ -155,7 +156,7 @@ test('mop water halves walking and sprint entry speeds, leaving the dry lane unc
     assert.equal(g.speed,dry?pace:pace/2);
     assert.ok(Math.abs(g.z-z-.2*g.speed)<1e-8);
     assert.equal(g.energy<before,dry&&sprint);
-    if(sprint&&!dry)assert.ok(g.energy>before);
+    assert.ok(!g.fall&&g.bump===0);
     until(g,()=>g.z>g.cleaner.z+55,'leave wet tiles');
     assert.ok(!g.wet&&g.canSprint);
     assert.equal(g.running,sprint);
@@ -165,53 +166,86 @@ test('mop water halves walking and sprint entry speeds, leaving the dry lane unc
 
 test('a step crossing the water boundary slows only for the wet part', () => {
   const g=arcade(21,15);
+  g.setHold(false);
   g.x=g.tx=180;
   const start=g.cleaner.z-51;
-  g.z=start-154*dt/2;
+  g.z=start-84*dt/2;
   g.tick(dt);
-  assert.ok(Math.abs(g.z-(start+77*dt/2))<1e-8);
-  assert.equal(g.speed,77);
+  assert.ok(Math.abs(g.z-(start+42*dt/2))<1e-8);
+  assert.equal(g.speed,42);
 });
 
-test('the first wet frame is half speed and a new sprint cannot start in water', () => {
-  for(const stop of [false,true]){
+test('sprinting onto wet tiles or trying to sprint in water causes one fall per press', () => {
+  for(const approach of ['sprint','walk'])for(const stop of [false,true]){
     const g=arcade(21,15);
+    const sounds=[];
+    g.notify=tag=>sounds.push(tag);
+    g.setHold(approach==='sprint');
     g.place(180);
     until(g,()=>g.wet,'enter water');
-    assert.equal(g.speed,77);
-    assert.ok(!g.running&&!g.canSprint);
+    if(approach==='walk'){
+      advance(g,.25);
+      assert.equal(g.speed,42);
+      assert.ok(g.risksSlip&&!g.fall);
+      g.setHold(true);
+    }
+    assert.ok(g.fall?.water&&g.locked&&!g.running&&!g.canSprint);
+    assert.equal(g.bump,1);
+    const {x,z,t,energy}=g;
+    if(stop)g.setForward(false);
+    for(let i=0;i<186;i++){
+      g.place(310);
+      g.setHold(true);
+      g.tick(dt);
+      assert.deepEqual([g.x,g.z,g.speed],[x,z,0]);
+    }
+    assert.ok(Math.abs(g.t-t-1.55)<1e-8);
+    assert.ok(!g.fall&&!g.locked&&g.energy>=energy);
+    assert.deepEqual(sounds,['skid','land']);
     if(stop){
-      g.setForward(false);
-      const z=g.z;
       advance(g,.3);
       assert.equal(g.z,z);
       assert.equal(g.speed,0);
       g.setForward(true);
-    }else{
-      g.setHold(false);
-      g.tick(dt);
-      assert.equal(g.speed,42);
-      g.setHold(true);
     }
     g.tick(dt);
     assert.equal(g.speed,42);
     until(g,()=>!g.wet,'step onto dry tiles');
     assert.equal(g.speed,154);
+    assert.equal(g.bump,1);
   }
 });
 
-test('steering across the side of the water changes speed on contact', () => {
+test('releasing and pressing sprint again on the same water is a new attempt', () => {
+  const g=arcade(21,15);
+  g.place(180);
+  until(g,()=>!!g.fall,'first fall');
+  until(g,()=>!g.fall,'get up');
+  g.setHold(false);
+  advance(g,.2);
+  assert.ok(g.wet&&g.risksSlip);
+  g.setHold(true);
+  assert.ok(g.fall?.water);
+  assert.equal(g.bump,2);
+});
+
+test('sideways entry slips during a sprint and only halves speed during a walk', () => {
+  for(const sprint of [true,false])
   for(const seed of [21,34,56]){
     const g=arcade(seed,15),dry=180-g.cleaner.dir*116;
+    g.setHold(sprint);
     g.place(dry);
     until(g,()=>g.z>g.cleaner.z-40,'dry side');
     g.place(180);
     until(g,()=>g.wet,'sidestep into water');
-    assert.equal(g.speed,77);
+    if(sprint){
+      assert.ok(g.fall?.water);
+      until(g,()=>!g.fall,'stand');
+    }else assert.equal(g.speed,42);
     g.place(dry);
     until(g,()=>!g.wet,'sidestep out of water');
-    assert.equal(g.speed,154);
-    assert.ok(g.running);
+    assert.equal(g.speed,sprint?154:84);
+    assert.equal(g.running,sprint);
   }
 });
 
