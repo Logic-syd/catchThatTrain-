@@ -86,29 +86,59 @@ const art=(()=>{
   r(x-7,y-13,14,4,white);
   for(let i=-1;i<=1;i++)r(x+i*21-5,y+7,10,3,'#ec6952')
  }
+ function escalators(a,g,y,active){
+  const top=ESC.length;
+  for(let i=0;i<3;i++){
+   const x=g.xs[i],on=active&&a.lane===i||a.ride&&g===a.gate&&g.chosen===i,stair=i===1;
+   plate(x-45,y-top-3,90,top+21,stair?'#9aaab0':'#253c54');
+   // Rider feet and yellow tread edges share a single world-space phase.
+   c.save();c.beginPath();c.rect(x-37,Math.round(y-top),74,top+7);c.clip();
+   const phase=stair?0:g.travel%ESC.pitch;
+   for(let d=phase-ESC.pitch;d<top+ESC.pitch;d+=ESC.pitch){
+    const yy=Math.round(y-d);
+    r(x-37,yy-7,74,7,stair?'#f1e4c9':'#7593a5');
+    r(x-37,yy,74,2,stair?'#b4a893':'#bfd8d5');
+    if(!stair){
+     for(let j=-34;j<=34;j+=4)r(x+j,yy-6,1,6,'#55758b');
+     for(const side of [-1,1])r(x+side*32-4,yy,9,2,'#ffd56b');
+    }
+   }
+   c.restore();
+   for(const side of [-1,1]){
+    const rail=x+side*41;
+    r(rail-3,y-top,6,top+9,stair?'#dde6dd':'#47778c');
+    r(rail-2,y-top,3,top+9,on?gold:'#d5eef0');
+    if(!stair)for(let d=g.travel%40;d<top-4;d+=40)r(rail-2,y-d-3,3,5,'#243751')
+   }
+   r(x-37,y-top,74,4,stair?mist:'#f4bf52');
+   r(x-37,y+7,74,5,on?gold:mist);
+  }
+  if(!g.entered&&g.z-a.z>92){
+   for(let i=0;i<3;i++)
+    sign(i===1?'楼梯':'扶梯',g.xs[i],y+19,62,active&&a.lane===i?green:ink)
+  }
+  if(!g.entered)sign('出发 2F',180,y-top-24,90,deep,16)
+ }
+ function drawRiders(g,scroll,passengerX){
+  for(const p of g.riders){
+   const y=scroll-p.z;
+   if(y<0||y>c.canvas.height+55)continue;
+   const moving=p.state!=='riding',edge=p.state==='boarding'?46:34;
+   c.save();c.translate(passengerX(p.z),0);
+   // Follow the bend upstairs and disappear behind the side walls.
+   c.beginPath();c.rect(edge,0,360-2*edge,c.canvas.height);c.clip();
+   person(c,p.x,y,p.type,t+p.side,moving?1:0,
+          moving?(p.lane===0?-1:1)*(p.state==='boarding'?-1:1):0,1.10);
+   c.restore()
+  }
+ }
  function paintGate(a,g,y){
   const isCurrent=g===a.gate,active=isCurrent&&g.active;
   const isUp=g.kind==='up',check=g.kind==='check',last=g.kind==='end';
-  if(y<-55||y>c.canvas.height+215)return;
+  if(y<-55||y>c.canvas.height+(isUp?418:215))return;
   r(34,y-12,292,24,'#41596e40');
   if(isUp){
-   for(let i=0;i<3;i++){
-    const x=g.xs[i],on=active&&a.lane===i,stair=i===1;
-    plate(x-45,y-157,90,175,stair?'#9aaab0':'#466984');
-    for(let n=0;n<16;n++){
-     let yy=y-152+n*10+(stair?0:9-Math.floor(t*30)%10);
-     r(x-37,yy,74,7,stair?'#f1e4c9':'#8ca8b3');
-     r(x-37,yy+7,74,2,stair?'#b4a893':'#bfd8d5');
-    }
-    for(let j of [-44,38])r(x+j,y-152,6,160,on?gold:'#dde6dd');
-    r(x-37,y+7,74,5,on?gold:mist);
-    if(!stair){
-     if(g.fast===i)person(c,x+18,y-103-(t*5%32),'office',t,0);
-     else{person(c,x-15,y-58,'case',t,0);person(c,x+16,y-56,'bag',t,0);person(c,x-12,y-114,'office',t,0);person(c,x+13,y-111,'phone',t,0)}
-    }
-    if(!g.entered)sign(stair?'楼梯':'扶梯',x,y-12,62,on?green:ink)
-   }
-   sign('铁路出发   2F',180,y-183,142,deep,16)
+   escalators(a,g,y,active)
   }else{
    if(check&&!g.entered)sign('先验身份证  再安检',180,y-181,190,ink,16);
    if(last&&!g.entered)departureBoard(y-157+clamp(464-c.canvas.height,0,14),a);
@@ -402,6 +432,7 @@ const art=(()=>{
    if(g.kind==='end'&&a.stage<3)continue;
    c.save();c.translate(project(g.z),0);
    paintGate(a,g,(g.kind==='metro'?nearScroll:farScroll)-g.z);c.restore()
+   if(g.kind==='up')drawRiders(g,farScroll,passengerX)
   }
   const approachingStreet=a.stage===0&&a.gate.ready&&!lesson;
   if(a.cleaner&&(a.stage===1||approachingStreet)&&Math.abs(farScroll-a.cleaner.z)<h+60){
@@ -437,7 +468,10 @@ const art=(()=>{
    c.save();c.translate(x,hy);c.rotate(Math.sin(3*Math.PI*k)*(1-k)*.38);c.translate(-x,-hy)
   }
   if(a.fall)knockdown(x,hy,a.fall);
-  else person(c,x,hy,a.belt||a.ride?.belt?'unpacked':'hero',t,a.speed<5||a.belt||a.ride&&!a.ride.stairs?0:a.running?2:1,Math.abs(a.face)>.3?a.face:lean*1.6,1.64);
+  else{
+   const still=a.speed<5||a.belt||a.ride?.belt||a.onEscalator&&!a.ride.walking;
+   person(c,x,hy,a.belt||a.ride?.belt?'unpacked':'hero',t,still?0:a.running?2:1,Math.abs(a.face)>.3?a.face:lean*1.6,1.64)
+  }
   if(a.slip>0)c.restore();
   if(a.gate?.ready&&a.focus){
    c.save();c.translate(9,-9);plate(x+14,hy-45,17,16,green);r(x+18,hy-37,2,2,white);r(x+20,hy-35,3,2,white);r(x+22,hy-37,2,2,white);r(x+24,hy-39,2,2,white);r(x+26,hy-41,2,2,white);c.restore();

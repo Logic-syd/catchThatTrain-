@@ -29,6 +29,54 @@ const STATION={
 };
 const SPRINT={floor:19,stairs:29,recover:12,queue:14,blocked:9,unlock:32};
 const FALL={land:.25,rise:.62,stand:1.55};
+// Both escalators have the same motor. Travellers occupy actual treads.
+const ESC={length:154,pitch:10,speed:35,walk:43,side:20,space:74,back:46,width:37};
+function laneTarget(g,i){
+ return g.xs[i]-(g.kind==='up'&&i!==1?ESC.side:0)
+}
+function advanceRiders(game,dt){
+ const up=game.gates[1];
+ if(!up||game.stage<1||game.z<up.z-560||game.z>up.z+450)return;
+ const travel=game.t*ESC.speed,top=up.z+ESC.length;
+ up.travel=travel;
+ // Groups join from the side passages until the player reaches the apron.
+ // Reserve the next opening so nobody can spawn at the player's feet.
+ if(game.z<up.z-174&&!up.entered){
+  for(const lane of [0,2]){
+   const pair=lane!==up.fast,interval=pair?70:100;
+   const last=Math.floor((travel+24)/interval);
+   for(let id=up.last[lane]??Math.ceil((travel-ESC.length)/interval);id<=last;id++){
+    const start=id*interval;
+    for(const side of pair?[-1,1]:[1]){
+     const types=side===1?['bag','office','friend']:['mom','friend','office'];
+     up.riders.push({lane,side,start,type:types[(id+lane+3)%3],x:0,z:0})
+    }
+   }
+   up.last[lane]=last+1
+  }
+ }
+ for(const p of up.riders){
+  const d=travel-p.start,dir=p.lane===0?-1:1;
+  const column=up.xs[p.lane]+p.side*ESC.side;
+  if(d<=ESC.length){
+   p.state=d<0?'boarding':'riding';
+   p.x=column+dir*152*smooth(-d/24);
+   p.z=up.z+d;
+  }else{
+   // Step off, then walk out of the landing into the side passages.
+   const elapsed=(d-ESC.length)/ESC.speed;
+   p.state='leaving';
+   p.z=top+elapsed*94;
+   const target=column+dir*160*smooth((elapsed-.24)/1.12);
+   let next=toward(p.x,target,215*dt);
+   // A rider passed on the left must not turn across the player on exit.
+   if(p.z-game.z<ESC.space+ESC.speed*dt&&game.z-p.z<ESC.back)
+    next=p.x<game.x?Math.min(next,game.x-ESC.width):Math.max(next,game.x+ESC.width);
+   p.x=next
+  }
+ }
+ up.riders=up.riders.filter(p=>p.state!=='leaving'||p.x> -22&&p.x<382&&p.z<top+210)
+}
 // The device hour is sampled once per challenge. The train timetable uses
 // the station clock above, independent of the player's time zone.
 function streetPeriod(hour){
@@ -331,7 +379,7 @@ class Rush{
   
   this.gates=[
    {z:748,kind:'metro',xs:[86,180,274],qs:queues(rng,false)},
-   {z:1580,kind:'up',xs:[86,180,274],fast:rng()<.5?0:2},
+   {z:1580,kind:'up',xs:[86,180,274],fast:rng()<.5?0:2,riders:[],last:[],travel:0},
    {z:2510,kind:'check',xs:[105,255],qs:queues(rng,true)},
    {z:END,kind:'end',xs:[105,255],correct:rng()<.5?1:0}
   ];
@@ -384,6 +432,7 @@ class Rush{
   return g.kind
  }
  get locked(){return !!(this.fall||this.ride||this.belt||(this.focus&&this.gate.ready))}
+ get onEscalator(){return !!this.ride&&!this.ride.stairs&&!this.ride.belt}
  get left(){
   const extra=this.link?this.link.length-this.link.travelled:0;
   return Math.max(0,Math.ceil((END-this.z+extra)/12))
@@ -443,14 +492,14 @@ class Rush{
  setHold(pressed){this.holding=pressed}
  place(x){
   if(this.locked)return;
-  this.tx=this.focus&&!this.precision?this.gate.xs[closest(this.gate.xs,x)]:clamp(x,50,310);
+  this.tx=this.focus&&!this.precision?laneTarget(this.gate,closest(this.gate.xs,x)):clamp(x,50,310);
  }
  step(dir){
   if(this.locked)return;
   if(this.precision)this.place(this.tx+dir*22);
   else if(this.focus){
    let xs=this.gate.xs;
-   this.tx=xs[clamp(closest(xs,this.tx)+dir,0,xs.length-1)]
+   this.tx=laneTarget(this.gate,clamp(closest(xs,this.tx)+dir,0,xs.length-1))
   } else this.place(this.x+dir*62);
  }
  activate(g){
@@ -470,8 +519,8 @@ class Rush{
   this.emit('gate');
   if(g.kind==='end'){this.outcome='win';return}
   if(g.kind==='up'){
-   this.ride={stairs:lane===1,fast:lane===g.fast,exit:g.z+154,lane};
-   this.note(this.ride.stairs?'走楼梯！按住加速':this.ride.fast?'这边通畅！':'前面并排站满了',1.25)
+   const blocked=g.riders.some(p=>Math.abs(p.x-this.x)<ESC.width&&p.z-this.z<ESC.space+1);
+   this.ride={stairs:lane===1,fast:lane===g.fast,exit:g.z+ESC.length,lane,walking:lane!==1&&!blocked};
   }else if(g.kind==='check'){
    g.startBelt=g.age;this.ride={belt:true,exit:g.z+136,lane};
    this.note('身份证通过，等黄包出来',.84);
@@ -512,6 +561,7 @@ class Rush{
   if(fall.age>=FALL.stand-1e-9)this.fall=null
  }
  travel(dt){
+  advanceRiders(this,dt);
   if(this.fall){this.recoverFall(dt);return}
   const g=this.gate;
   if(!g.active&&this.z>=g.z-(g.kind==='end'?160:328))this.activate(g);
@@ -526,7 +576,16 @@ class Rush{
    }
   }
   this.face=toward(this.face,Math.sign(this.tx-this.x),dt*8);
-  this.x=toward(this.x,this.tx,(this.focus?279:250)*dt);
+  let nextX=toward(this.x,this.tx,(this.focus?279:250)*dt);
+  const up=this.gates[1],riders=up?.riders;
+  if(riders)for(const p of riders){
+   // Keep the landing clear for the rider still coming up behind us.
+   const rear=p.state==='riding'?up.z+ESC.length:p.z;
+   if(p.z-this.z>=ESC.space||this.z-rear>=ESC.back)continue;
+   if(this.x<p.x)nextX=Math.min(nextX,p.x-ESC.width);
+   else nextX=Math.max(nextX,p.x+ESC.width)
+  }
+  this.x=nextX;
   // Steer inside the doorway first. Keep the requested lane so a held
   // swipe continues naturally once the runner clears the two door posts.
   if(this.z<90){
@@ -540,26 +599,38 @@ class Rush{
   let dz=(hall?(wants?184:100):(wants?154:84))*dt;
   if(this.slip>0)dz=42*dt;
   if(this.wet)dz=60*dt;
-  if(!this.forward||this.belt){dz=0}
-  else if(this.ride){
+  if(this.onEscalator){
+   // Only the belt moves an idle player. Walking is possible in a free column.
+   dz=(ESC.speed+(this.forward?ESC.walk:0))*dt;
+  }else if(!this.forward||this.belt){dz=0}
+  else if(this.ride)dz=(this.ride.belt?110:wants?119:56)*dt;
+  else if(this.focus)dz=113*dt;
+  if(riders&&dz>0)for(const p of riders){
+   const gap=p.z-this.z;
+   if(gap>0&&Math.abs(p.x-this.x)<ESC.width){
+    dz=Math.min(dz,Math.max(0,gap-ESC.space))
+   }
+  }
+  if(this.ride){
    const ride=this.ride;
-   dz=(ride.belt?110:ride.stairs?(wants?119:56):ride.fast?78:35)*dt;
+   ride.walking=this.onEscalator&&dz>(ESC.speed+.1)*dt;
    if(this.z+dz>=ride.exit){
     this.z=ride.exit;
+    this.running=false;this.speed=0;
     if(ride.belt){this.belt=true;this.speed=0;this.emit('notice')}
     else{this.stage=2;this.next=2;g.passed=true}
     this.ride=null;return
    }
-  } else if(this.focus){
-   let q=g.qs?.[g.single?g.direct:this.lane], c=g.xs[this.lane];
+  } else if(this.focus&&this.forward&&!this.belt){
+   let q=g.qs?.[g.single?g.direct:this.lane], c=laneTarget(g,this.lane);
    let wait=q&&q.remaining.length;
    let wrong=g.kind==='end'&&this.ticketGate!==g.labels[this.lane];
    const scan=g.kind!=='up'&&!g.ready;
    let stop=!!wait||wrong||scan||this.tx!==c||Math.abs(this.x-c)>1;
    const dest=g.z-(stop?(scan?READER_GAP:28):0)-(q?.tail||0);
-   dz=clamp(dest-this.z,-180*dt,dt*113);
+   dz=clamp(dest-this.z,g.kind==='up'?0:-180*dt,dz);
    if(wait&&Math.abs(dest-this.z)<.1){this.wait+=dt;g.wait=(g.wait||0)+dt}
-   if(!stop&&this.z+dz>=g.z-.02){this.x=c;this.tx=c;this.z=g.z;this.passage(g);return}
+   if(!stop&&this.z+dz>=g.z-1e-8){this.x=c;this.tx=c;this.z=g.z;this.passage(g);return}
   }
   this.block=null;
   if(this.detouring){
@@ -677,13 +748,17 @@ class Rush{
    return touch?'点「查看检票口」，可以边跑边查':'点「查看检票口」或按 Q 查票';
   if(this.focus&&g.kind==='end'&&this.lane!==g.correct)return '这里是 '+g.labels[this.lane]+'，滑到 '+this.ticketGate+'！';
   if(this.focus&&g.ready)return !this.forward?'闸门已开，按住蓝色滑轨通过':g.kind==='check'?'身份证已验，跟着黄包过安检':'闸门已开，继续往前跑！';
+  if(this.onEscalator){
+   if(!this.forward)return '扶梯自动上行，到顶后按住前进';
+   return this.ride.walking?'左侧有空位，按住往上走':'前面站满了，跟着扶梯上楼'
+  }
   if(!this.forward)return this.holding?'按住蓝色滑轨才能往前跑':'按住蓝色滑轨前进';
   if(this.slip>0)return '踩到咖啡，脚下一滑！';
   if(this.block)return ({child:'等小朋友跑过去再走',suitcase:'箱子倒了！绕开或等人扶起',coffee:'绕过端咖啡的旅客',family:'他们牵起手了，从旁边绕',elders:'老两口在找路，从旁边绕一下',cross:'让箱子先过，跟在后面穿过去',phone:'前面停下看手机了，左右滑动绕开'})[this.block.type]||'左右滑动，绕过前面的旅客';
-  if(this.ride)return this.ride.belt?'保持前进，等黄包出来':this.ride.stairs?'按住冲刺，跑上楼梯':'扶梯上行，保持按住前进';
+  if(this.ride)return this.ride.belt?'保持前进，等黄包出来':'按住冲刺，跑上楼梯';
   if(this.focus){
    if(g.kind==='end')return '到 '+this.ticketGate+' 了，靠近闸机刷证';
-   if(g.kind==='up')return '找空的扶梯，或走中间楼梯';
+   if(g.kind==='up')return '选左侧留空的扶梯，或走中间楼梯';
    const q=g.qs[this.lane],first=q.remaining[0];
    if(!first)return '这道空了，到跟前刷身份证';
    if(first.type==='case')return '大箱子过检慢，看看另一队';

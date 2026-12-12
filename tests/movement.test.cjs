@@ -215,9 +215,20 @@ for (const path of ['stairs', 'fast', 'slow']) {
     tick(g, .2);
     const walk = g.z - start;
     assert.ok(walk > 0);
-    freeze(g, .5, path);
-    g.setHold(true);
-    freeze(g, .5, path + ' with only sprint');
+    if (path === 'stairs') {
+      freeze(g, .5, path);
+      g.setHold(true);
+      freeze(g, .5, path + ' with only sprint');
+    } else {
+      g.setForward(false);
+      for (const hold of [false, true]) {
+        g.setHold(hold);
+        const from = g.z;
+        tick(g, .5);
+        assert.ok(Math.abs(g.z - from - 17.5) < 1e-8, 'carried by the treads');
+        assert.ok(!g.running && !g.ride.walking);
+      }
+    }
     const before = g.z, energy = g.energy;
     g.setForward(true);
     tick(g, .2);
@@ -226,7 +237,9 @@ for (const path of ['stairs', 'fast', 'slow']) {
       assert.ok(g.z - before > walk);
     } else {
       assert.ok(!g.running && g.energy >= energy);
-      assert.ok(Math.abs(g.z - before - walk) < 1e-8);
+      const advance = g.z - before;
+      if (path === 'fast') assert.ok(Math.abs(advance - 78 * .2) < 1e-8);
+      else assert.ok(advance >= 35 * .2 - 1e-8 && advance <= 78 * .2 + 1e-8);
     }
     passed(drive(g));
   });

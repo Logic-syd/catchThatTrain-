@@ -90,7 +90,7 @@ function notify(tag,run){
 }
 function sfx(){
  const a=game, f=Math.floor((a.z+(a.link?.travelled||0))/34);
- if(f!==foot&&a.speed>46){tone(f%2?115:132,.047,.021,0,'triangle',65);foot=f}
+ if(f!==foot&&a.speed>46&&(!a.onEscalator||a.ride.walking)){tone(f%2?115:132,.047,.021,0,'triangle',65);foot=f}
  if(a.stage===3){
   let n=Math.floor((a.t-a.hallStart)*4.5);
   if(n!==beat){tone([196,294,392,294,220,330,440,330,174,262,349,262,165,247,330,247][n%16],.155,.026);beat=n}
@@ -201,7 +201,7 @@ function update(){
  const target=el('opening');
  target.hidden=!a.precision;
  if(a.precision)target.style.left=((a.gate.xs[a.gate.direct]-50)*100/260)+'%';
- setText(el('moveLabel'),!a.forward?'按住前进':a.locked?'保持按住':a.precision?'对准绿线':a.focus?'滑动选路':'左右滑动');
+ setText(el('moveLabel'),a.onEscalator?(a.ride.walking?'向上走':'随梯上行'):!a.forward?'按住前进':a.locked?'保持按住':a.precision?'对准绿线':a.focus?'滑动选路':'左右滑动');
  const pos=movePointer&&!a.locked?movePointer.target:a.x;
  el('thumb').style.left=((pos-50)*100/260)+'%';
  const [label,sub]=learnLeft?['冲刺','第 3 步练习']:sprintLabel(a);
