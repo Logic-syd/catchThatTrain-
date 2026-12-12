@@ -4,8 +4,10 @@ const el=id=>document.getElementById(id);
 const world=el('world'),poster=el('poster'),box=el('box');
 let mode='menu',game=null,limit=LIMIT,seed=1,prev=0,acc=0,anim=0,lastPaint=-1;
 let audio=null,sound=true,beat=-1,foot=-1,low=-1;
-const keys={left:false,right:false,act:false};
-let pointer=null,pressAt=0,dragX=0,fingerX=0;
+// Keep each finger and physical key independent, including during simultaneous presses.
+const heldKeys=new Set();
+let movePointer=null,actionPointer=null,pressAt=0;
+const heldAxis=()=>Number(heldKeys.has('KeyD')||heldKeys.has('ArrowRight'))-Number(heldKeys.has('KeyA')||heldKeys.has('ArrowLeft'));
 function size(){
  const css=getComputedStyle(document.body);
  const h=innerHeight-parseFloat(css.paddingTop)-parseFloat(css.paddingBottom);
@@ -69,7 +71,10 @@ function update(){
  setText(el('meter'),'12A · '+a.left+' 米');
  el('covered').style.width=(100*a.z/END)+'%';
  setText(el('hint'),a.hint());
- const label=action?(a.actionNeed?'松开再按':('按住'+({metro:'亮码',check:'取证',bag:'拿包',end:'刷证'})[action])):a.belt?'拿包':a.ride?.belt?'安检中':a.ride&&!a.ride.stairs?'扶梯上行':a.focus?(g.kind==='up'?'左右选路':g.kind==='metro'?'已亮码':'证件就绪'):a.block?'左右绕开':a.exhaust?'恢复体力':a.running?'冲刺中':'按住冲刺';
+ setText(el('moveLabel'),a.forward?(a.belt?'等待拿包':a.block?'绕开人群':a.running?'加速中':a.speed>2?'前进中':'按住前进'):'按住前进');
+ setText(el('steerLabel'),a.locked?'保持按住':a.focus?'左右滑动选路':'左右滑动转向');
+ el('thumb').style.left=(9+82*(a.x-50)/260)+'%';
+ const label=action?(a.actionNeed?'松开再按':('按住'+({metro:'亮码',check:'取证',bag:'拿包',end:'刷证'})[action])):a.belt?'拿包':a.ride?.belt?'安检中':a.ride&&!a.ride.stairs?'扶梯上行':a.focus?(g.kind==='up'?'左右选路':g.kind==='metro'?'已亮码':'证件就绪'):a.exhaust?'恢复体力':a.running?'松开减速':'按住加速';
  setText(el('actLabel'),label);
  el('act').classList.toggle('alert',!!action);
  el('act').firstElementChild.style.width=(action?clamp(a.fill,0,1)*100:0)+'%';
@@ -77,10 +82,18 @@ function update(){
  el('bar').style.background=a.energy<24?'#ee7256':'#63d6ad';
  art.draw(world,a)
 }
+function controlsChanged(){
+ const forward=movePointer!==null||heldKeys.has('KeyW')||heldKeys.has('ArrowUp');
+ const action=actionPointer!==null||heldKeys.has('Space');
+ if(game){game.setForward(forward);game.setHold(action)}
+ for(const [id,pressed] of [['forward',forward],['act',action]]){
+  el(id).classList.toggle('down',pressed);
+  el(id).setAttribute('aria-pressed',String(pressed));
+ }
+}
 function release(){
- for(const key of Object.keys(keys)){keys[key]=false;el(key).classList.remove('down')}
- if(game)game.setHold(false);
- pointer=null;pressAt=0
+ heldKeys.clear();movePointer=null;actionPointer=null;pressAt=0;
+ controlsChanged()
 }
 function start(id){
  wake();seed=id>>>0;release();game=new Rush(seed,notify,limit);mode='run';prev=performance.now();acc=0;
@@ -115,7 +128,7 @@ function result(){
  let title=win?'提前 '+game.time.toFixed(1)+' 秒通过 12A':game.left>3?'还差 '+game.left+' 米…':'就差最后一次刷证！';
  setText(el('score'),title);
  const idle=game.events.find(r=>r.name==='check');
- let tips=game.belt?'包到啦！看见黄包时，松开冲刺再按住拿包。':game.stage===4?'先看清 12A 在哪边，按住刷证后直接过去。':game.block||game.stuck>4?'提前从侧面绕过人群，堵住就赶紧往旁边挪。':game.needs?'到了闸机，松开黄键，再按住把进度蓄满。':idle?.wait>2?'大箱子开包慢。下次试试背包多的那一队。':'空地上按住冲刺。到闸机再松手，留着体力跑大厅。';
+ let tips=game.belt?'包到啦！看见黄包时，松开黄键再按住拿包。':game.stage===4?'先看清 12A 在哪边，按住刷证后直接过去。':game.block||game.stuck>4?'提前从侧面绕过人群，堵住就赶紧往旁边挪。':game.needs?'到了闸机，松开黄键，再按住把进度蓄满。':idle?.wait>2?'大箱子开包慢。下次试试背包多的那一队。':'按住前进，空地同时按住加速，别在闸机前松开前进。';
  setText(el('quip'),win?(game.time<2?'刚坐稳，妈妈的消息就来了。「赶上没？」你喘着气回了三个字。「稳得很。」':'妈妈发来消息「上车了吗？」你坐下来喘了口气，回了句「早就到了。」'):tips);
  const st=el('stats');st.replaceChildren();
  for(const val of ['受阻 '+game.bump+' 次','排队 '+game.wait.toFixed(1)+' 秒','险过 '+game.near+' 次']){
@@ -123,47 +136,73 @@ function result(){
  }
  setText(el('fresh'),'换一批人');art.scene(poster,anim,game.outcome)
 }
-function input(key,on){
- if(mode!=='run'||keys[key]===on)return;
- keys[key]=on;el(key).classList.toggle('down',on);
- if(key==='act'){game.setHold(on);return}
- if(on){game.step(key==='left'?-1:1);pressAt=game.t}
-}
-for(const key of Object.keys(keys)){
- const b=el(key);
- b.addEventListener('pointerdown',e=>{
-  if(mode!=='run')return;e.preventDefault();b.setPointerCapture(e.pointerId);input(key,true);
- });
- for(const evt of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(evt,()=>input(key,false))
-}
 const xpos=e=>360*(e.clientX-world.getBoundingClientRect().left)/world.getBoundingClientRect().width;
-world.addEventListener('pointerdown',e=>{
- if(mode!=='run'||pointer!==null)return;
- e.preventDefault();pointer=e.pointerId;world.setPointerCapture(pointer);
- fingerX=xpos(e);dragX=game.x;
- if(game.focus||Math.abs(fingerX-game.x)>20)game.place(fingerX)
-});
-world.addEventListener('pointermove',e=>{
- if(pointer===e.pointerId&&mode==='run'){
+function bindMovement(control,isPad){
+ control.addEventListener('pointerdown',e=>{
+  if(mode!=='run'||movePointer!==null||e.button>0)return;
+  e.preventDefault();
+  control.setPointerCapture(e.pointerId);
   const x=xpos(e);
-  if(game.focus)game.place(x);else game.place(Math.abs(fingerX-dragX)<22?dragX+x-fingerX:x)
+  movePointer={id:e.pointerId,x,target:game.x,zone:game.next,focus:game.focus,locked:game.locked};
+  controlsChanged();
+  if(!isPad)game.place(x)
+ });
+ control.addEventListener('pointermove',e=>{
+  const p=movePointer;
+  if(mode!=='run'||p===null||p.id!==e.pointerId)return;
+  const x=xpos(e);
+  if(!isPad){game.place(x);return}
+  // Relative steering keeps the first contact straight, wherever the thumb lands.
+  if(p.locked!==game.locked||p.focus!==game.focus||p.zone!==game.next){
+   p.target=game.focus?game.tx:game.x;
+   p.focus=game.focus;p.locked=game.locked;p.zone=game.next
+  }
+  const dx=x-p.x;
+  if(Math.abs(dx)<1.6)return;
+  p.x=x;
+  if(game.locked)return;
+  p.target=clamp(p.target+dx*2.35,50,310);
+  game.place(p.target)
+ });
+ for(const evt of ['pointerup','pointercancel','lostpointercapture']){
+  control.addEventListener(evt,e=>{
+   if(movePointer?.id!==e.pointerId)return;
+   movePointer=null;controlsChanged()
+  })
  }
+}
+bindMovement(el('forward'),true);
+bindMovement(world,false);
+el('act').addEventListener('pointerdown',e=>{
+ if(mode!=='run'||actionPointer!==null||e.button>0)return;
+ e.preventDefault();el('act').setPointerCapture(e.pointerId);
+ actionPointer=e.pointerId;controlsChanged()
 });
-for(const evt of ['pointerup','pointercancel','lostpointercapture'])world.addEventListener(evt,e=>{if(pointer===e.pointerId)pointer=null});
+for(const evt of ['pointerup','pointercancel','lostpointercapture']){
+ el('act').addEventListener(evt,e=>{
+  if(actionPointer!==e.pointerId)return;
+  actionPointer=null;controlsChanged()
+ })
+}
 function onKey(e){
- const key=({KeyA:'left',ArrowLeft:'left',KeyD:'right',ArrowRight:'right',Space:'act'})[e.code];
- if(e.type==='keydown'&&!e.repeat){
-  if(e.code==='Escape'||e.code==='KeyP'){mode==='paused'?resume():pause();return}
-  if(e.code==='Enter'&&document.activeElement?.tagName!=='BUTTON'){
+ const code=e.code,down=e.type==='keydown';
+ if(down&&!e.repeat){
+  if(code==='Escape'||code==='KeyP'){mode==='paused'?resume():pause();return}
+  if(code==='Enter'&&document.activeElement?.tagName!=='BUTTON'){
    if(mode==='menu')start(newSeed());else if(mode==='result')start(seed);else if(mode==='paused')resume();return
   }
-  if(e.code==='KeyR'&&game){start(seed);return}
+  if(code==='KeyR'&&game){start(seed);return}
  }
- if(!key||mode!=='run')return;
- e.preventDefault();if(!e.repeat)input(key,e.type==='keydown');
+ if(mode!=='run'||!['KeyA','KeyD','ArrowLeft','ArrowRight','ArrowUp','KeyW','Space'].includes(code))return;
+ e.preventDefault();if(e.repeat)return;
+ const old=heldAxis();
+ if(down)heldKeys.add(code);else heldKeys.delete(code);
+ const axis=heldAxis();
+ if(axis&&old!==axis){game.step(axis);pressAt=game.t}
+ controlsChanged()
 }
 window.addEventListener('keydown',onKey);window.addEventListener('keyup',onKey);
-window.addEventListener('blur',pause);document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
+window.addEventListener('blur',pause);window.addEventListener('pagehide',pause);document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
 el('go').onclick=el('fresh').onclick=()=>start(newSeed());
 el('again').onclick=el('retry').onclick=()=>start(seed);
 el('pause').onclick=pause;el('resume').onclick=resume;el('menu').onclick=title;
@@ -171,7 +210,7 @@ el('sound').onclick=()=>{sound=!sound;if(sound){wake();tone(800)}renderSound()};
 el('level').onclick=()=>{
  limit=limit===LIMIT?45:LIMIT;setText(el('level'),limit===45?'压线模式':'周五返杭');setText(el('seconds'),limit+' 秒')
 };
-if(navigator.maxTouchPoints>0)setText(el('device'),'也可以拖动小人走位，点选队伍');
+if(navigator.maxTouchPoints>0)setText(el('device'),'也可以按住路面前进，拖动转向');
 function frame(ts){
  let elapsed=Math.max(0,(ts-prev)/1000);prev=ts;anim+=Math.min(.1,elapsed);
  if(mode==='run'){
@@ -179,7 +218,7 @@ function frame(ts){
   else{
    acc+=elapsed;
    while(acc>=1/120&&!game.outcome){
-    let axis=Number(keys.right)-Number(keys.left);
+    const axis=heldAxis();
     if(axis&&game.t-pressAt>.19&&!game.focus&&!game.locked)game.place(game.x+axis*24);
     game.tick(1/120);acc-=1/120;
    }

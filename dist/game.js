@@ -65,7 +65,7 @@ class Rush{
   this.waves=makeGroups(rng);this.outcome=null;this.stage=0;
   this.events=[];this.passes=0;this.near=0;this.stuck=0;this.wait=0;this.bump=0;
   this.bestChain=0;this.chain=0;this.toast='';this.toastTime=0;
-  this.holding=false;this.actionFill=0;this.actionNeed=false;
+  this.forward=false;this.holding=false;this.actionFill=0;this.actionNeed=false;
   
   this.gates=[
    {z:748,kind:'metro',xs:[86,180,274],qs:queues(rng,false)},
@@ -86,6 +86,17 @@ class Rush{
  required(){return ({metro:.37,check:.54,bag:.42,end:.52})[this.needs]||1}
  emit(tag){this.notify(tag,this)}
  note(txt,sec=1.1){this.toast=txt;this.toastTime=sec}
+ setForward(pressed){
+  if(this.forward===pressed)return;
+  this.forward=pressed;
+  if(!pressed){
+   // Cancel leftover steering as well as forward momentum on release.
+   this.running=false;this.speed=0;this.block=null;
+   this.tx=this.x;this.face=0;
+  }else if(this.focus){
+   this.place(this.x);
+  }
+ }
  setHold(pressed){
   this.holding=pressed;
   if(!pressed)this.actionNeed=false;
@@ -104,7 +115,8 @@ class Rush{
  activate(g){
   g.active=true;
   this.actionFill=0;this.actionNeed=this.holding&&g.kind!=='up';
-  this.place(this.x);this.lane=closest(g.xs,this.x);
+  if(this.forward)this.place(this.x);
+  this.lane=closest(g.xs,this.x);
   this.toastTime=0;this.emit('notice');
   if(g.kind==='end')this.stage=4;
  }
@@ -119,7 +131,7 @@ class Rush{
   if(g.kind==='end'){this.outcome='win';return}
   if(g.kind==='up'){
    this.ride={stairs:lane===1,fast:lane===g.fast,exit:g.z+154,lane};
-   this.note(this.ride.stairs?'走楼梯！按住快跑':this.ride.fast?'这边通畅！':'前面并排站满了',1.25)
+   this.note(this.ride.stairs?'走楼梯！按住加速':this.ride.fast?'这边通畅！':'前面并排站满了',1.25)
   }else if(g.kind==='check'){
    g.startBelt=g.age;this.ride={belt:true,exit:g.z+136,lane};
    this.note('身份证通过，等黄包出来',.84);
@@ -159,10 +171,12 @@ class Rush{
     this.emit('ready');this.actionFill=0;
    }
   }
-  const wants=this.holding&&!this.exhaust&&!this.focus&&(!this.ride||this.ride.stairs)&&!this.belt;
+  // Passenger movement, queue service, card preparation and the deadline
+  // are independent of walking. Only a held forward input advances the route.
+  const wants=this.forward&&this.holding&&!this.exhaust&&!this.focus&&(!this.ride||this.ride.stairs)&&!this.belt;
   const hall=this.stage===3;
   let dz=(hall?(wants?184:100):(wants?154:84))*dt;
-  if(this.belt){dz=0}
+  if(!this.forward||this.belt){dz=0}
   else if(this.ride){
    const ride=this.ride;
    dz=(ride.belt?110:ride.stairs?(wants?119:56):ride.fast?78:35)*dt;
@@ -194,12 +208,12 @@ class Rush{
    a.x=clamp(a.x0+a.amp*Math.sin(v*a.age+a.phase),42+a.half,318-a.half);
    const buffer=a.type==='case'?26:19;
    const near=a.z-this.z,dx=Math.abs(this.x-(a.x+(a.type==='case'?5:0)));
-   if(near>=0&&near<=dz+buffer&&dx<a.half+10){
+   if(dz>0&&near>=0&&near<=dz+buffer&&dx<a.half+10){
     this.block=a;dz=Math.min(dz,Math.max(0,near-buffer));this.stuck+=dt;
     this.chain=0;
     if(!a.hit){this.bump++;a.hit=true;this.emit('bump')}
    }
-   if(near<=dz){
+   if(dz>0&&near<=dz){
     a.met=true;this.passes++;
     if(!a.hit&&dx<a.half+27){this.near++;this.chain++;this.bestChain=Math.max(this.bestChain,this.chain);this.emit('dodge');this.note('擦肩而过'+(this.chain>1?' ×'+this.chain:''),.56)}
    }
@@ -220,8 +234,15 @@ class Rush{
  }
  hint(){
   const g=this.gate;
+  if(!this.forward&&!this.belt){
+   if(this.needs&&this.actionNeed)return '松开黄键，按住前进再做操作';
+   if(this.needs)return '按住前进，黄键可提前'+({metro:'亮码',check:'取证',end:'刷证'})[this.needs];
+   if(this.focus&&this.gate.ready)return '准备好了，按住前进通过';
+   if(this.ride||this.focus)return '按住前进，松开就停';
+   return this.holding?'加速要同时按住前进':'按住前进，左右滑动绕人';
+  }
   if(this.block)return this.block.type==='family'?'一家三口挡住了！从两侧绕':'前面停住了！左右绕开';
-  if(this.ride)return this.ride.belt?'等黄包上来，再按住拿包':this.ride.stairs?'按住冲刺，跑上楼梯':'扶梯上歇一歇，恢复体力';
+  if(this.ride)return this.ride.belt?'继续按住前进，等黄包出来':this.ride.stairs?'按住加速，跑上楼梯':'保持按住前进，恢复体力';
   if(this.belt)return this.actionNeed?'松开黄键，再按住拿包':'黄色背包到了！按住拿包';
   if(this.focus){
    if(this.needs&&this.actionNeed)return '松开黄键，再按住'+({metro:'亮码',check:'取证',end:'刷证'})[this.needs];
@@ -234,10 +255,10 @@ class Rush{
    return g.kind==='metro'?'看谁在翻手机，提前亮码':'看箱子选队，提前拿身份证'
   }
   if(this.toastTime>0)return this.toast;
-  if(this.stage===0)return this.z<245?'左右绕人，看到空位按住冲刺':'前面是地铁闸机，留意手机';
+  if(this.stage===0)return this.z<245?'左右滑动，看到空位再按加速':'前面是地铁闸机，留意手机';
   if(this.stage===1)return '别被堵住，提前找上楼的路';
   if(this.stage===2)return '上楼先验身份证，再过安检';
-  return this.left<=65?'快到了！看头顶的 12A':'直奔 12A，别跟着人流跑偏'
+  return this.left<=65?'快到了！看头顶的 12A':'直奔 12A，空地按住加速'
  }
 }
 if(typeof module!=='undefined'&&module.exports)module.exports={Rush};
