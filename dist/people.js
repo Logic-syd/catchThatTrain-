@@ -15,11 +15,78 @@ var person = (() => {
     phone:['nVWX','knvz'],office:['knvz','kknv'],mom:['dPQR','nBCs'],
     dad:['jBCs','dnvs'],kid:['boyl','nBCs'],friend:['brRa','knvz']
   };
+  // Key poses in the student's native pixel grid. The hands reach out before
+  // impact, then stay planted as the knees tuck in and the weight shifts back.
+  // time, tilt, cap, pack, hips, back shoe, front shoe, far hand, near hand
+  const recovery=[
+    [0,    0, 0,-34, 0,-15, 0,-10, -5,-3,  4,-2, -10,-14, 11,-12],
+    [.05,  8, 3,-35, 1,-16, 0,-11, -6,-2,  5,-4, -15,-22, 16,-19],
+    [.10, 19, 7,-33, 2,-15,-1,-10, -7,-1,  5,-4, -14,-27, 21,-16],
+    [.15, 34,11,-29, 2,-13,-2, -9,-10,-2,  3,-3,  -8,-29, 24,-10],
+    [.19, 52,15,-23, 1,-11,-4, -8,-14,-4, -2,-1,   7,-28, 25, -5],
+    [.22, 69,17,-16, 0, -9,-6, -7,-17,-6, -8, 0,  17,-24, 23, -2],
+    [.25, 86,18, -8,-1, -8,-8, -6,-20,-9,-16, 0,  22,-18, 19,  1],
+    [.30, 79,17,-11,-2,-10,-9, -8,-21,-9,-17,-1,  22,-18, 19,  1],
+    [.37, 85,18, -9,-1, -9,-8, -6,-21,-8,-17, 0,  22,-18, 19,  1],
+    [.45, 86,18, -8,-1, -8,-8, -6,-20,-8,-17, 0,  22,-18, 19,  1],
+    [.62, 79,17,-10,-1, -9,-8, -6,-20,-8,-16, 0,  19,-17, 14,  1],
+    [.70, 72,17,-12, 0, -9,-7, -6,-18,-8,-15, 0,  15,-16, 12,  1],
+    [.78, 62,15,-15, 0,-10,-6, -6,-15,-7,-13, 0,  12,-15, 12,  1],
+    [.87, 50,13,-19, 0,-10,-5, -6,-13,-6,-10, 0,   9,-14, 12,  1],
+    [.97, 40,10,-22, 0,-10,-4, -6,-11,-5, -7, 0,   5,-13, 12,  1],
+    [1.06,32, 8,-24, 0,-10,-3, -6, -9,-4,  0,-1,   0,-12, 12,  0],
+    [1.16,25, 6,-25, 0,-11,-2, -7, -8,-3,  5,-2,  -7,-10, 12, -1],
+    [1.24,21, 5,-27, 0,-12,-1, -8, -7,-2,  5,-2, -10,-10, 12, -5],
+    [1.32,14, 4,-30, 0,-13, 0, -9, -6,-2,  5,-2, -12,-11, 12, -9],
+    [1.40, 6, 2,-33, 0,-15, 0,-10, -5,-2,  4,-2, -12,-12, 11,-12],
+    [1.47, 0, 0,-34, 0,-15, 0,-10, -4,-2,  4,-2, -10,-12, 10,-12]
+  ];
+  function fallPose(c,frame,r,box,head,pack){
+    const [at,tilt,hx,hy,bx,by,x,y,lx,ly,rx,ry,fx,fy,px,py]=recovery[frame];
+    const rad=tilt*Math.PI/180, sin=Math.sin(rad),cos=Math.cos(rad);
+    const reach=Math.round(12*sin);
+    box(-13-reach,-2,26+2*reach,5,'sh',2);
+    function link(x1,y1,x2,y2,w,col){
+      const n=Math.max(Math.abs(x2-x1),Math.abs(y2-y1),1),o=w>>1;
+      for(let i=0;i<=n;i++)r(Math.round(x1+(x2-x1)*i/n)-o,Math.round(y1+(y2-y1)*i/n)-o,w,w,col)
+    }
+    function arm(side,handX,handY){
+      const sx=bx+Math.round(5*sin+side*7*cos),sy=by+Math.round(-5*cos+side*7*sin);
+      const bend=at>=.25&&at<=1.24;
+      const ex=Math.round((sx+handX)/2)+(bend?-3:side*2);
+      const ey=Math.round((sy+handY)/2)+(bend?side*3:0);
+      for(const [w,col] of [[6,'k'],[4,'g']]){
+        link(sx,sy,ex,ey,w,col);link(ex,ey,handX,handY,w,col)
+      }
+      link(sx-1,sy-1,ex-1,ey-1,2,'m');
+      box(handX-3,handY-2,6,5,'k');r(handX-2,handY-1,4,3,'i');r(handX-2,handY-1,3,2,'a')
+    }
+    function leg(side,footX,footY){
+      const hipX=x+Math.round(side*3*cos),hipY=y+Math.round(side*3*sin);
+      const kneeX=Math.round((hipX+footX)/2)+(at>=.78&&at<1.32?4:0);
+      const kneeY=Math.round((hipY+footY)/2)+Math.round(2*sin*side);
+      link(hipX,hipY,kneeX,kneeY,7,'k');link(kneeX,kneeY,footX,footY,6,'k');
+      link(kneeX,kneeY,footX,footY,4,'a');link(hipX,hipY,kneeX,kneeY,5,'n');
+      link(hipX,hipY-1,kneeX,kneeY-1,2,'v');
+      box(footX-3,footY-2,7,5,'k');r(footX-2,footY-1,5,3,'s');
+      r(footX-2,footY-1,4,2,'w');r(footX-1,footY,2,1,'r')
+    }
+    arm(-1,fx,fy);leg(-1,lx,ly);leg(1,rx,ry);
+    box(x-6,y-4,13,7,'k',2);box(x-5,y-3,11,5,'n',2);
+    link(x,y-2,bx,by,13,'k');link(x,y-2,bx,by,11,'g');
+    c.imageSmoothingEnabled=false;
+    c.save();c.translate(hx,hy);c.rotate(rad);
+    c.drawImage(head,-12,-12);c.restore();
+    arm(1,px,py);
+    c.save();c.translate(bx,by);c.rotate(rad);
+    c.drawImage(pack,-12,-12);c.restore()
+  }
   function sprite(type,mode,frame,turn) {
     const can=document.createElement('canvas');
-    can.width=52;can.height=50;
-    const c=can.getContext('2d');
-    c.translate(25,46);
+    const down=mode===3;
+    can.width=down?64:52;can.height=down?56:50;
+    let c=can.getContext('2d');
+    c.translate(down?32:25,46);
     function r(x,y,w,h,col){
       if(w<=0||h<=0)return;
       c.fillStyle=colors[col];c.fillRect(x,y,w,h);
@@ -42,6 +109,54 @@ var person = (() => {
       }
     }
     const hero=type==='hero'||type==='unpacked', kid=type==='kid', phone=type==='phone', travel=type==='case', suit=type==='office', family=type==='dad'||type==='mom';
+    function cap(){
+      pixels(-11,-8,[
+        '.........kkkk.........',
+        '......kkkggggkkk......',
+        '....kkwwwwuuwuuukk....',
+        '...kwwwwguuujwwuuuk...',
+        '..kwwwugggmgmjwwwuuk..',
+        '.kwwuugmmtmgmgjwwwuuk.',
+        '.kwuugmmmgmgmgjjuuuuk.',
+        'kwuugmmtmgmgmggjjusssk',
+        'kuggmmtmgggggggjjjjssk',
+        'kggmmmgggggggggggjjjjk',
+        'kgmgmgmgmkkkkmgggggjjk',
+        'kgggggggknnnnkgggggjjk',
+        'kjgggggknvnnnnkjggjjjk',
+        '.kjjjjjkkkkkkkkjjjjjk.',
+        '..kkkkktttmgwgjkkkkk..',
+        '.......kkkkkkkk.......'
+      ]);
+    }
+    function pack(){
+      const base=hero?'y':'C',mid=hero?'o':'B',light=hero?'l':'D',shade=hero?'d':'n';
+      box(-4,-1,8,5,'k');r(-2,0,4,1,light);
+      box(-8,1,16,hero?16:14,'k',3);box(-7,2,14,hero?14:12,mid,2);
+      box(-7,2,12,hero?12:10,base,2);
+      r(-5,2,8,1,light);r(-6,3,3,2,light);r(-6,5,1,3,light);
+      r(-4,5,8,1,shade);r(3,5,1,3,'k');r(3,6,1,1,'w');
+      box(-6,8,12,hero?8:6,'k');box(-5,9,10,hero?6:4,mid);
+      r(-5,9,9,hero?4:3,base);r(-4,9,8,1,light);
+      r(-3,10,6,3,'w');r(-2,11,4,1,hero?'r':'B');
+      if(!hero){r(7,6,2,5,'k');r(7,6,1,4,'w');r(7,5,1,1,'D')}
+    }
+    if(down){
+      // Rotate finished pixels rather than antialiasing each tiny rectangle.
+      if(!cache.has('fall:head')){
+        const target=c;
+        const head=document.createElement('canvas'),bag=document.createElement('canvas');
+        head.width=bag.width=bag.height=24;head.height=28;
+        c=head.getContext('2d');c.translate(12,12);
+        box(-9,-5,18,19,'k',4);box(-8,-4,16,16,'n',3);
+        r(-9,8,2,3,'i');r(8,8,2,3,'i');cap();
+        c=bag.getContext('2d');c.translate(12,3);pack();
+        cache.set('fall:head',head);cache.set('fall:pack',bag);
+        c=target
+      }
+      fallPose(c,frame,r,box,cache.get('fall:head'),cache.get('fall:pack'));
+      return can
+    }
     const [coat,pants]=sets[type];
     const swing=mode?[0,1,2,1,0,-1,-2,-1][frame]:0;
     const bob=mode?([0,-1,-1,0][frame%4]*(mode===2?2:1)):frame;
@@ -151,40 +266,14 @@ var person = (() => {
       box(-3,-37,6,5,'k');r(-2,-36,4,3,'y');
     }
     if(hero){
-      pixels(-11,-42,[
-        '.........kkkk.........',
-        '......kkkggggkkk......',
-        '....kkwwwwuuwuuukk....',
-        '...kwwwwguuujwwuuuk...',
-        '..kwwwugggmgmjwwwuuk..',
-        '.kwwuugmmtmgmgjwwwuuk.',
-        '.kwuugmmmgmgmgjjuuuuk.',
-        'kwuugmmtmgmgmggjjusssk',
-        'kuggmmtmgggggggjjjjssk',
-        'kggmmmgggggggggggjjjjk',
-        'kgmgmgmgmkkkkmgggggjjk',
-        'kgggggggknnnnkgggggjjk',
-        'kjgggggknvnnnnkjggjjjk',
-        '.kjjjjjkkkkkkkkjjjjjk.',
-        '..kkkkktttmgwgjkkkkk..',
-        '.......kkkkkkkk.......'
-      ]);
+      c.save();c.translate(0,-34);cap();c.restore();
     }
     c.restore();
     // Packs sit above the swinging shoulders but below the back of the cap.
     if(type==='hero'||type==='bag'){
       const x=tilt+(swing>1?1:swing<-1?-1:0), y=bob+(hero?-24:-21);
       c.save();c.translate(x,y);
-      const base=hero?'y':'C',mid=hero?'o':'B',light=hero?'l':'D',shade=hero?'d':'n';
-      box(-4,-1,8,5,'k');r(-2,0,4,1,light);
-      box(-8,1,16,hero?16:14,'k',3);box(-7,2,14,hero?14:12,mid,2);
-      box(-7,2,12,hero?12:10,base,2);
-      r(-5,2,8,1,light);r(-6,3,3,2,light);r(-6,5,1,3,light);
-      r(-4,5,8,1,shade);r(3,5,1,3,'k');r(3,6,1,1,'w');
-      box(-6,8,12,hero?8:6,'k');box(-5,9,10,hero?6:4,mid);
-      r(-5,9,9,hero?4:3,base);r(-4,9,8,1,light);
-      r(-3,10,6,3,'w');r(-2,11,4,1,hero?'r':'B');
-      if(!hero){r(7,6,2,5,'k');r(7,6,1,4,'w');r(7,5,1,1,'D')}
+      pack();
       c.restore();
     }
     if(travel){
@@ -211,7 +300,7 @@ var person = (() => {
     }
     return can;
   }
-  return function person(ctx,x,y,type,t,move=1,dir=0,scale=1){
+  function person(ctx,x,y,type,t,move=1,dir=0,scale=1){
     if(!Object.prototype.hasOwnProperty.call(sets,type))type='bag';
     const mode=move<=0?0:move>=1.5?2:1;
     const frame=mode?Math.floor(t*(mode===2?22:14))&7:Math.floor(t*1.6)&1;
@@ -223,5 +312,18 @@ var person = (() => {
     ctx.save();ctx.imageSmoothingEnabled=false;
     ctx.drawImage(art,Math.round(x-25*z),Math.round(y-46*z),Math.round(52*z),Math.round(50*z));
     ctx.restore();
+  }
+  person.fall=function(ctx,x,y,age,dir,scale){
+    let frame=0;
+    while(frame+1<recovery.length&&recovery[frame+1][0]<=age)frame++;
+    const key='fall:'+frame;
+    let art=cache.get(key);
+    if(!art){art=sprite('hero',3,frame,0);cache.set(key,art)}
+    ctx.save();ctx.translate(Math.round(x),Math.round(y));ctx.scale(dir,1);
+    ctx.imageSmoothingEnabled=false;
+    const w=Math.round(art.width*scale);
+    ctx.drawImage(art,-(w>>1),-Math.round(46*scale),w,Math.round(art.height*scale));
+    ctx.restore()
   };
+  return person
 })();

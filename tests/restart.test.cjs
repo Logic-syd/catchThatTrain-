@@ -180,6 +180,32 @@ test('resume preserves the same run and remaining time', () => {
   assert.equal(game.time, time);
 });
 
+test('pause freezes a fall and retry starts on the feet without buffered input', () => {
+  const ui = boot(1001);
+  ui.click('go');
+  const { game } = ui.inspect();
+  ui.down('KeyW');
+  ui.down('Space');
+  game.place(100);
+  for (let i = 0; i < 60 && !game.fall; i++) ui.tick(50);
+  assert.ok(game.fall);
+  assert.equal(ui.text('actSub'), '摔倒了');
+  const { age } = game.fall, { z } = game;
+  ui.click('pause');
+  ui.tick(1000);
+  assert.equal(game.fall.age, age);
+  ui.click('resume');
+  ui.tick(850);
+  assert.equal(game.z, z);
+  assert.equal(ui.text('actSub'), '起身中');
+  ui.click('pause');
+  ui.click('retry');
+  const next = ui.inspect().game;
+  assert.equal(next.fall, null);
+  assert.ok(!next.forward && !next.holding && !next.locked);
+  assert.equal(next.z, 0);
+});
+
 test('retry and R keep the untimed practice lesson separate from formal runs', () => {
   const ui = boot(10);
   ui.click('practice');

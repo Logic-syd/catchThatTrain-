@@ -28,6 +28,7 @@ const STATION={
  }
 };
 const SPRINT={floor:19,stairs:29,recover:12,queue:14,blocked:9,unlock:32};
+const FALL={land:.25,rise:.62,stand:1.55};
 // The device hour is sampled once per challenge. The train timetable uses
 // the station clock above, independent of the player's time zone.
 function streetPeriod(hour){
@@ -243,7 +244,7 @@ function advanceTraveller(p,game,dt,step){
   // Commit to a crossing once. A change of pace or a short stop lets
   // the player slip behind the suitcase without it homing in on them.
   if(p.state==='hidden'){
-   if(step<=0||distance>Math.max(164,61+1.09*step/dt))return;
+   if(step<=0||distance>55+1.07*step/dt)return;
    p.state='peek';game.emit('wheels');
   }
   if(p.brake>0){
@@ -323,7 +324,7 @@ class Rush{
   this.exhaust=false;this.running=false;this.speed=0;this.block=null;
   this.waves=makeGroups(rng,(seed%3-1)*22);this.outcome=null;this.stage=0;
   addIncidents(this.waves,seed);
-  this.slip=0;
+  this.slip=0;this.fall=null;
   this.events=[];this.passes=0;this.near=0;this.stuck=0;this.wait=0;this.bump=0;
   this.bestChain=0;this.chain=0;this.toast='';this.toastTime=0;
   this.forward=false;this.holding=false;
@@ -382,7 +383,7 @@ class Rush{
   if(Math.abs(this.x-x)>tolerance||Math.abs(this.tx-x)>tolerance||Math.abs(g.z-this.z-READER_GAP)>.1)return '';
   return g.kind
  }
- get locked(){return !!(this.ride||this.belt||(this.focus&&this.gate.ready))}
+ get locked(){return !!(this.fall||this.ride||this.belt||(this.focus&&this.gate.ready))}
  get left(){
   const extra=this.link?this.link.length-this.link.travelled:0;
   return Math.max(0,Math.ceil((END-this.z+extra)/12))
@@ -405,7 +406,7 @@ class Rush{
  get recoveryRate(){return this.block?SPRINT.blocked:this.focus?SPRINT.queue:SPRINT.recover}
  get sprintSeconds(){return this.exhaust?0:this.energy/this.drainRate}
  get recoverSeconds(){return this.exhaust?Math.max(0,SPRINT.unlock-this.energy)/this.recoveryRate:0}
- get canSprint(){return !this.wet&&!this.slip&&!this.exhaust&&!this.focus&&(!this.ride||this.ride.stairs)&&!this.belt}
+ get canSprint(){return !this.fall&&!this.wet&&!this.slip&&!this.exhaust&&!this.focus&&(!this.ride||this.ride.stairs)&&!this.belt}
  // Sprint never doubles as a station action. A stale tap cannot scan
  // the next reader or a different lane. Scanning does not move the runner.
  interact(kind){
@@ -498,7 +499,20 @@ class Rush{
   if(b.travelled===b.length)this.note('回到商业街！跟着铁路标志走',1.15);
   return dz
  }
+ recoverFall(dt){
+  const fall=this.fall;
+  this.block=null;
+  // Only the runner is down. The suitcase, commuters and deadline keep moving.
+  for(const p of this.waves)advanceTraveller(p,this,dt,0);
+  this.applyMotion(0,false,dt);
+  this.stuck+=dt;
+  const before=fall.age;
+  fall.age+=dt;
+  if(before<FALL.land&&fall.age>=FALL.land)this.emit('land');
+  if(fall.age>=FALL.stand-1e-9)this.fall=null
+ }
  travel(dt){
+  if(this.fall){this.recoverFall(dt);return}
   const g=this.gate;
   if(!g.active&&this.z>=g.z-(g.kind==='end'?160:328))this.activate(g);
   if(g.active){
@@ -574,18 +588,29 @@ class Rush{
    const dx=Math.abs(this.x-centre);
    // Leave the traveller visible in front of the cap. Once we have run
    // alongside them, a late sidestep must not pull the runner backwards.
-   const gap=73;
-   if(dz>0&&near>=0&&near<=dz+gap&&!a.alongside&&dx<a.half+14){
-    this.block=a;dz=Math.min(dz,Math.max(0,near-gap));this.stuck+=dt;
+   const crossing=a.type==='cross';
+   const gap=crossing?58:73;
+   // A sideways dash can enter our path *after* passing the front edge.
+   // Include the case trailing 26px behind, but let a stationary runner wait.
+   const across=(this.x-a.x)*a.dir;
+   const contact=crossing
+    ? !a.hit&&near>6&&across> -48&&across<25
+    : !a.alongside&&dx<a.half+14;
+   if(dz>0&&near>=0&&near<=dz+gap&&contact){
+    this.block=a;dz=crossing?0:Math.min(dz,Math.max(0,near-gap));this.stuck+=dt;
     this.chain=0;
     if(!a.hit){
      this.bump++;a.hit=true;a.reaction=.48;
-     if(a.type==='cross')a.brake=.28;
+     if(crossing){
+      this.fall={age:0,dir:a.dir,contact:clamp(-across,-16,16)*a.dir,depth:near};
+      this.tx=this.x;this.face=0;this.toastTime=0;
+      a.brake=.32;a.state='stop'
+     }
      if(a.type==='child')a.brake=.13;
      this.emit('bump')
     }
    }
-   if(dz>0&&near-dz<gap-3)a.alongside=true;
+   if(!crossing&&dz>0&&near-dz<gap-3)a.alongside=true;
    if(near<=dz){
     a.met=true;this.passes++;
     if(!a.hit&&!a.slipped&&dx<a.half+31){this.near++;this.chain++;this.bestChain=Math.max(this.bestChain,this.chain);this.emit('dodge');this.note('擦肩而过'+(this.chain>1?' ×'+this.chain:''),.56)}
@@ -615,6 +640,10 @@ class Rush{
  }
  hint(touch=true){
   const g=this.gate;
+  if(this.fall){
+   if(this.fall.age<FALL.rise)return '撞倒了！';
+   return this.forward?'正在爬起来，按住就能接着跑':'正在爬起来，站稳后按住前进'
+  }
   if(this.detouring){
    const side=this.link.side===1?'右':'左';
    if(this.link.travelled>this.link.post)return '拐回商业街，跟着「铁路出发」走';
@@ -674,7 +703,7 @@ class Rush{
    if(this.period==='peak')return '晚高峰，跟着人流找空隙穿过去'
   }
   if(this.toastTime>0)return this.toast;
-  if(this.waves.some(p=>p.type==='cross'&&!p.met&&p.state!=='hidden'))return '有人横穿！松一下，或者绕到箱子后面';
+  if(this.waves.some(p=>p.type==='cross'&&!p.hit&&!p.met&&p.state!=='hidden'))return '有人横穿！松一下，或者绕到箱子后面';
   if(this.stage===0)return this.z<72?'往前跑出车厢，注意门口的人':this.z<245?'左右滑动，绕开堵在车门口的人':g.single?'只开一个口，找绿色通道':'看出口指示，找「铁路出发」';
   if(this.stage===1)return '沿商业街转弯，找上楼的扶梯';
   if(this.stage===2)return '上楼先验身份证，再过安检';

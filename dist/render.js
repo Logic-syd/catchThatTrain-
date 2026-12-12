@@ -232,7 +232,7 @@ const art=(()=>{
   }else if(p.type==='cleaner'&&p.z-game.z>35){
    line='当心地滑！';offset=86
   }else if(p.type==='cross'&&p.state!=='hidden'){
-   if(p.state==='stop')line='哎！';
+   if(p.hit)line=p.state==='stop'?'哎！':game.fall&&game.fall.age<.90?'对不起！':'';
    else if(p.age>.15&&p.age<1.46)line=p.part===3?'来不及啦！':'借过！';
   }else if(p.type==='elders'&&p.state==='look'){
    const reply=p.age-p.findAt>1.55;
@@ -334,6 +334,32 @@ const art=(()=>{
   }
   text(name,x+15,y-1,ink,21)
  }
+ function knockdown(x,y,fall){
+  const {age,contact,depth}=fall;
+  const dir=x<48?1:x>312?-1:fall.dir;
+  person.fall(c,x,y,age,dir,1.64);
+  if(age<.20){
+   // A short, local flash where the two silhouettes meet.
+   const fx=x+contact,fy=y-depth,k=age/.20;
+   for(const [u,v] of [[-1,-1],[0,-1],[1,-1],[1,0],[-1,0],[-1,1],[1,1]]){
+    for(let i=0;i<3;i++){
+     const d=7+k*19+i*3;
+     r(fx+u*d-2,fy+v*d-2,5,5,ink);
+     r(fx+u*d-1,fy+v*d-1,3,3,i===2?white:gold)
+    }
+   }
+  }
+  const p=(age-FALL.land)/.31;
+  if(p>=0&&p<1){
+   for(const side of [-1,1])for(let n=0;n<3;n++){
+    const dx=side*(21+n*7+p*16);
+    const dy=-4-n*3-Math.sin(p*Math.PI)*(5+n*2);
+    const size=Math.ceil((1-p)*(6-n));
+    r(x+dx,y+dy,size+2,size,'#766a60');
+    r(x+dx,y+dy-1,size+1,size,white)
+   }
+  }
+ }
  function draw(canvas,a){
   c=canvas.getContext('2d',{alpha:false});c.imageSmoothingEnabled=false;
   t=a.t;
@@ -410,13 +436,14 @@ const art=(()=>{
    }
    c.save();c.translate(x,hy);c.rotate(Math.sin(3*Math.PI*k)*(1-k)*.38);c.translate(-x,-hy)
   }
-  person(c,x,hy,a.belt||a.ride?.belt?'unpacked':'hero',t,a.speed<5||a.belt||a.ride&&!a.ride.stairs?0:a.running?2:1,Math.abs(a.face)>.3?a.face:lean*1.6,1.64);
+  if(a.fall)knockdown(x,hy,a.fall);
+  else person(c,x,hy,a.belt||a.ride?.belt?'unpacked':'hero',t,a.speed<5||a.belt||a.ride&&!a.ride.stairs?0:a.running?2:1,Math.abs(a.face)>.3?a.face:lean*1.6,1.64);
   if(a.slip>0)c.restore();
   if(a.gate?.ready&&a.focus){
    c.save();c.translate(9,-9);plate(x+14,hy-45,17,16,green);r(x+18,hy-37,2,2,white);r(x+20,hy-35,3,2,white);r(x+22,hy-37,2,2,white);r(x+24,hy-39,2,2,white);r(x+26,hy-41,2,2,white);c.restore();
   }
   if(a.needs)scanner(hotspot(a,h));
-  if(a.block){
+  if(a.block&&!a.fall){
    const b=a.block;
    if(b.reaction>0){
     for(const dir of [-1,1])for(let n=0;n<3;n++){
@@ -429,7 +456,8 @@ const art=(()=>{
     for(let i=0;i<6;i++)r(x+d*(41-i+Math.sin(t*12)*3),hy-25-i,4,2*i+2,i===5?white:'#d4472d')
    }
   }
-  if(!a.focus&&!a.locked&&!a.detouring)for(const p of a.waves){
+  if(!a.focus&&(!a.locked||a.fall)&&!a.detouring)for(const p of a.waves){
+   if(a.fall&&!(p.hit&&p.type==='cross'))continue;
    if(p.part>a.stage||p.met||p.z-a.z>205)continue;
    c.save();c.translate(passengerX(p.z),0);
    dialogue(p,scroll-p.z,a);c.restore()

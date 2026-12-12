@@ -36,6 +36,9 @@ function guide(g, upstairs) {
       gate.direct ?? gate.fast ?? gate.qs.reduce((best, q, i) => q.end < gate.qs[best].end ? i : best, 0);
     g.place(gate.xs[lane]);
   } else if (!g.locked) {
+    // Let the suitcase pass by steering towards the side it came from.
+    const crossing = g.waves.find(a => a.type === 'cross' && a.state === 'dash' && !a.met && !a.hit);
+    if (crossing) return g.place(180 - crossing.dir * 96);
     const near = g.waves.filter(a => !a.met && a.z - g.z < 141);
     if (g.block || near.some(a => Math.abs(a.x - g.x) < a.half + 20)) {
       const cost = x => near.reduce((sum, p) => sum + Math.max(0, p.half + 37 - Math.abs(x - p.x)), 0) * 10 + Math.abs(x - g.x);

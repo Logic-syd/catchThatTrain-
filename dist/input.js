@@ -71,6 +71,11 @@ function notify(tag,run){
   }
  }
  if(tag==='bump')tone(140,.15,.07,0,'triangle',60);
+ if(tag==='land'){
+  tone(155,.24,.105,0,'triangle',42);
+  tone(485,.09,.028,.05,'triangle',98);
+  tone(219,.09,.025,.11,'sine',85)
+ }
  if(tag==='dodge')tone(560,.07,.018,0,'sine',900);
  if(tag==='notice'){tone(660,.16,.05);tone(494,.2,.05,.11)}
  if(tag==='ready')tone(880,.12,.08);
@@ -126,6 +131,7 @@ function guide(a){
  setText(el('stage'),'新手练习');
 }
 function sprintLabel(a){
+ if(a.fall)return ['冲刺',a.fall.age<FALL.rise?'摔倒了':'起身中'];
  if(a.wet)return ['慢行','地面湿滑'];
  if(a.slip)return ['冲刺','脚下打滑'];
  if(a.focus)return ['冲刺',a.gate.kind==='up'?'正在选路':a.gate.kind==='end'?'检票口':'过闸后可用'];
