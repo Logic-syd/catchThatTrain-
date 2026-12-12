@@ -143,10 +143,19 @@ function sprintLabel(a){
  if(a.fall)return ['冲刺',a.fall.age<FALL.rise?'摔倒了':'起身中'];
  if(a.wet)return a.risksSlip?['冲刺','会滑倒！']:['慢行','减速 50%'];
  if(a.slip)return ['冲刺','脚下打滑'];
- if(a.focus)return ['冲刺',a.gate.kind==='up'?'正在选路':a.gate.kind==='end'?'检票口':'过闸后可用'];
  if(a.belt||a.ride&&!a.ride.stairs)return ['冲刺',a.belt?'等你拿包':a.ride.belt?'安检中':'扶梯上行'];
  if(a.exhaust)return ['冲刺','蓄力中'];
+ if(a.focus&&!a.canSprint){
+  const g=a.gate;
+  if(g.kind==='up')return ['冲刺','准备上楼'];
+  if(g.kind==='end')return ['冲刺','检票口'];
+  if(isPractice())return ['冲刺','刷码练习中'];
+  const queue=g.qs[g.single?g.direct:a.lane];
+  return ['冲刺',queue.remaining.length?'正在排队':'过闸后可用']
+ }
  if(a.running)return ['冲刺中','松开蓄力'];
+ if(!a.forward)return [a.holding?'已按住':'按住冲刺',touchDevice?'同时按前进':'配合 W 键'];
+ if(a.holding&&a.block)return ['前方受阻','左右滑动'];
  return ['按住冲刺',touchDevice?'松开蓄力':'空格键'];
 }
 // The same world coordinates drive the drawing and its single accessible
@@ -213,11 +222,13 @@ function update(){
  setText(el('moveLabel'),a.caught?(a.caught.encounter.reply==null?'先道歉':'鞠躬中'):a.onEscalator?(a.ride.walking?'向上走':'随梯上行'):!a.forward?'按住前进':a.locked?'保持按住':a.precision?'对准绿线':a.focus?'滑动选路':'左右滑动');
  const pos=movePointer&&!a.locked?movePointer.target:a.x;
  el('thumb').style.left=((pos-50)*100/260)+'%';
- const [label,sub]=learnLeft?['冲刺','第 3 步练习']:sprintLabel(a);
+ const [label,sub]=sprintLabel(a);
  setText(el('actLabel'),label);setText(el('actSub'),sub);
- el('act').classList.toggle('quiet',learnLeft||(!a.canSprint&&!a.risksSlip));
+ const sprint=el('act'),available=a.sprintButtonActive;
+ sprint.classList.toggle('quiet',!available);
+ sprint.setAttribute('aria-disabled',String(!available));
  el('forward').classList.toggle('guide',wait||(lesson&&!action&&(learnLeft||a.gate.ready||!a.forward)));
- el('act').classList.toggle('guide',lesson&&a.lesson===2&&a.forward);
+ sprint.classList.toggle('guide',available&&lesson&&a.lesson===2&&a.forward&&!a.holding);
  showEnergy(a);
  syncReader(a);
  art.draw(world,a)
@@ -354,7 +365,7 @@ for(const evt of ['pointerup','pointercancel','lostpointercapture']){
  })
 }
 el('act').addEventListener('pointerdown',e=>{
- if(mode!=='run'||actionPointer!==null||e.button>0||(!game.canSprint&&!game.risksSlip))return;
+ if(mode!=='run'||actionPointer!==null||e.button>0||!game.sprintButtonActive)return;
  e.preventDefault();el('act').setPointerCapture(e.pointerId);
  actionPointer=e.pointerId;controlsChanged()
 });
@@ -375,7 +386,7 @@ function onKey(e){
   if(code==='KeyE'&&mode==='run'){e.preventDefault();tapReader();return}
   if(code==='KeyR'&&game){start(isPractice());return}
  }
- if(mode==='run'&&isPractice()&&game.lesson<2&&code==='Space'&&down){e.preventDefault();return}
+ if(mode==='run'&&code==='Space'&&down&&!game.sprintButtonActive){e.preventDefault();return}
  if(mode!=='run'||!['KeyA','KeyD','ArrowLeft','ArrowRight','ArrowUp','KeyW','Space'].includes(code))return;
  e.preventDefault();if(e.repeat)return;
  const old=heldAxis();

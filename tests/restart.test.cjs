@@ -10,15 +10,20 @@ const noop = () => {};
 
 function node() {
   const events = {};
-  const classList = { toggle: noop, remove: noop, add: noop };
+  const classes = new Set();
+  const classList = {
+    toggle(name, on = !classes.has(name)) { if (on) classes.add(name); else classes.delete(name); },
+    contains: name => classes.has(name), remove: name => classes.delete(name), add: name => classes.add(name)
+  };
   return {
     classList, parentElement: { classList }, style: {}, blur: noop,
+    setPointerCapture: noop, getBoundingClientRect: () => ({ left: 0, width: 260 }),
     children: [], attrs: {}, textContent: '',
     setAttribute(name, value) { this.attrs[name] = value; },
     replaceChildren(...children) { this.children = children; },
     appendChild(child) { this.children.push(child); },
     addEventListener(name, fn) { events[name] = fn; },
-    send(type, code) { events[type]({ type, code, repeat: false, preventDefault: noop }); }
+    send(type, code, data) { events[type]({ type, code, repeat: false, preventDefault: noop, ...data }); }
   };
 }
 
@@ -64,8 +69,88 @@ function boot(seed, localStorage, getHour = () => 12) {
   }
   const hidden = id => elements[id].hidden;
   const tap = id => elements[id].send('pointerdown');
-  return { click, key, down, up, tick, finish, text, labels, hidden, tap, inspect: win.inspect, drawNext: n => { candidate = n; } };
+  const touch = (id, event, pointerId) => elements[id].send('pointer' + event, '', { pointerId, clientX: 130 });
+  return { click, key, down, up, tick, finish, text, labels, hidden, tap, touch, elements, inspect: win.inspect, drawNext: n => { candidate = n; } };
 }
+
+for (const start of ['practice', 'go']) test(start + ' accepts either touch order for sprint from the first frame', () => {
+  const ui = boot(501);
+  ui.click(start);
+  const g = ui.inspect().game, button = ui.elements.act;
+  assert.equal(button.classList.contains('quiet'), false);
+  assert.equal(button.attrs['aria-disabled'], 'false');
+  assert.equal(ui.text('actLabel'), '按住冲刺');
+  ui.touch('act', 'down', 1);
+  ui.tick(80);
+  assert.equal(g.z, 0);
+  assert.equal(g.energy, 100);
+  assert.equal(ui.text('actLabel'), '已按住');
+  assert.equal(ui.text('actSub'), '同时按前进');
+  ui.touch('forward', 'down', 2);
+  ui.tick(160);
+  assert.equal(g.speed, 154);
+  assert.equal(ui.text('actLabel'), '冲刺中');
+  const energy = g.energy;
+  assert.ok(energy < 100);
+  ui.touch('act', 'up', 1);
+  ui.tick(100);
+  assert.equal(g.speed, 84);
+  assert.ok(g.energy > energy);
+  ui.touch('act', 'down', 3);
+  ui.tick(250);
+  if (start === 'practice') assert.equal(g.lesson, 1);
+  assert.equal(g.running, true);
+  ui.touch('forward', 'up', 2);
+  ui.tick(50);
+  assert.equal(g.speed, 0);
+  ui.touch('act', 'cancel', 3);
+  assert.equal(g.holding, false);
+  ui.down('KeyW');
+  ui.down('Space');
+  ui.tick(100);
+  assert.equal(g.holding, true);
+  if (start === 'practice') assert.equal(g.running, true);
+  else {
+    // This seed puts a phone user directly in the runner's path.
+    assert.equal(g.block.type, 'phone');
+    assert.equal(g.running, false);
+    assert.equal(ui.text('actLabel'), '前方受阻');
+    assert.equal(ui.text('actSub'), '左右滑动');
+  }
+});
+
+test('sprint stays available during metro lane selection and returns after scanning and crossing', () => {
+  const ui = boot(501);
+  ui.click('go');
+  const g = ui.inspect().game, button = ui.elements.act;
+  g.z = g.gate.z - 328;
+  g.waves = [];
+  ui.down('KeyW');
+  ui.tick(50);
+  g.place(g.gate.xs[g.gate.direct]);
+  assert.ok(g.focus && g.canSprint);
+  ui.down('Space');
+  ui.tick(100);
+  assert.equal(g.running, true);
+  for (let i = 0; i < 200 && !g.needs; i++) ui.tick(50);
+  assert.equal(g.needs, 'metro');
+  ui.up('Space');
+  ui.tick(50);
+  assert.equal(g.speed, 0);
+  assert.equal(button.classList.contains('quiet'), true);
+  assert.equal(button.attrs['aria-disabled'], 'true');
+  assert.equal(ui.text('actSub'), '过闸后可用');
+  ui.down('Space');
+  assert.equal(g.holding, false);
+  ui.up('Space');
+  ui.key('KeyE');
+  ui.tick(800);
+  assert.equal(g.stage, 1);
+  assert.equal(button.classList.contains('quiet'), false);
+  ui.down('Space');
+  ui.tick(100);
+  assert.equal(g.running, true);
+});
 
 const types = game => Array.from(game.waves.filter(p => p.incident), p => p.type);
 test('menu reads the device hour, a run holds it, and retry samples again', () => {
@@ -334,7 +419,8 @@ for (const late of [false,true]) test(late ? 'a last-second scan holds at 18:54:
       if (g.needs === 'end') {
         ui.up('KeyW');
         if (late) {
-          while (g.time > 1) ui.tick(1000);
+          // Leave 50 ms for the scan even when time is a whole second plus rounding error.
+          while (g.time * 1000 - 50 > 1000) ui.tick(1000);
           ui.tick(g.time * 1000 - 50);
           assert.equal(ui.text('time'), '18:54:59');
         }

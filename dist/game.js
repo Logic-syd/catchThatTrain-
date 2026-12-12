@@ -467,7 +467,18 @@ class Rush{
  get recoveryRate(){return this.block?SPRINT.blocked:this.focus?SPRINT.queue:SPRINT.recover}
  get sprintSeconds(){return this.exhaust?0:this.energy/this.drainRate}
  get recoverSeconds(){return this.exhaust?Math.max(0,SPRINT.unlock-this.energy)/this.recoveryRate:0}
- get canSprint(){return !this.caught&&!this.fall&&!this.wet&&!this.slip&&!this.exhaust&&!this.focus&&(!this.ride||this.ride.stairs)&&!this.belt}
+ get canSprint(){
+  if(this.caught||this.fall||this.wet||this.slip||this.exhaust||this.belt)return false;
+  if(this.ride)return !!this.ride.stairs;
+  if(!this.focus)return true;
+  // Lane selection starts well before the runner actually reaches a queue.
+  const g=this.gate;
+  if(g.kind==='up')return g.z-this.z>60;
+  if(g.kind!=='metro'||g.ready)return false;
+  const queue=g.qs[g.single?g.direct:this.lane];
+  return g.z-this.z>READER_GAP+queue.tail+36
+ }
+ get sprintButtonActive(){return this.canSprint||this.risksSlip}
  get risksSlip(){return this.wet&&!this.waterSkid&&!this.fall&&!this.exhaust}
  // Sprint never doubles as a station action. A stale tap cannot scan
  // the next reader or a different lane. Scanning does not move the runner.
@@ -678,7 +689,7 @@ class Rush{
    dz=(ESC.speed+(this.forward?ESC.walk:0))*dt;
   }else if(!this.forward||this.belt){dz=0}
   else if(this.ride)dz=(this.ride.belt?110:wants?119:56)*dt;
-  else if(this.focus)dz=113*dt;
+  else if(this.focus&&!wants)dz=113*dt;
   if(riders&&dz>0)for(const p of riders){
    const gap=p.z-this.z;
    if(gap>0&&Math.abs(p.x-this.x)<ESC.width){
@@ -914,7 +925,7 @@ class Practice extends Rush{
   this.gate.z=Infinity;
   for(const q of this.gate.qs)q.remaining=[];
  }
- get canSprint(){return this.lesson===2&&super.canSprint}
+ get canSprint(){return this.lesson<3&&super.canSprint}
  advance(){
   this.lesson++;
   if(this.lesson===3){
