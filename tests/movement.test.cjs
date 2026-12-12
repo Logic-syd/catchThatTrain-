@@ -22,7 +22,12 @@ function freeze(g, seconds, where) {
 }
 
 function guide(g, upstairs) {
-  if (g.focus) {
+  g.setHold(!g.focus && !g.block && g.energy > 5);
+  if (g.needs) {
+    const kind = g.needs;
+    assert.equal(g.interact(kind), true, 'tap ' + kind + ' at the front');
+    assert.equal(g.needs, '', 'the completed action disappears immediately');
+  } else if (g.focus) {
     const gate = g.gate;
     const lane = gate.kind === 'up' && upstairs === 'stairs' ? 1 :
       gate.kind === 'up' && upstairs === 'slow' ? 2 - gate.fast :
@@ -35,8 +40,6 @@ function guide(g, upstairs) {
       g.place([65, 102, 141, 180, 216, 260, 295].sort((a,b) => cost(a) - cost(b))[0]);
     }
   }
-  const action = g.needs ? !g.actionNeed : !g.focus && !g.block && g.energy > 5;
-  g.setHold(action);
 }
 
 // Stop on the first frame of the requested state. Simulated inputs update
@@ -121,38 +124,71 @@ test('release cancels leftover steering; stationary obstacles do not penalize th
   assert.deepEqual([h.passes, h.bump, h.stuck], [passes, bump, stuck]);
 });
 
-test('holding sprint into metro needs a fresh action; codes, ID and bag work without advancing', () => {
+test('being near a queue or waiting for it to clear cannot replace walking up to the reader', () => {
   const g = game();
-  seek(g, r => r.needs === 'metro', 'metro gate');
-  assert.equal(g.actionNeed, true, 'carried sprint should not prepare a code');
-  freeze(g, .6, 'unreleased sprint at metro');
-  assert.equal(g.gate.ready, false);
-  assert.equal(g.actionFill, 0);
+  for (const kind of ['metro', 'check']) {
+    seek(g, r => r.focus && r.gate.kind === kind, kind + ' queue');
+    const gate = g.gate;
+    const queue = gate.qs[g.lane];
+    assert.ok(queue.remaining.length > 0);
+    assert.equal(g.needs, '');
+    assert.equal(g.interact(kind), false, 'no early tap behind passengers');
+    const age = gate.age;
+    // Let every lane clear without approaching the reader.
+    const wait = Math.ceil(Math.max(...gate.qs.map(q => q.end)));
+    freeze(g, wait, kind + ' queue');
+    assert.ok(gate.age > age);
+    assert.equal(queue.remaining.length, 0);
+    assert.equal(g.needs, '');
+    assert.equal(g.interact(kind), false, 'still outside the reader range');
+    assert.equal(gate.ready, false);
+    seek(g, r => r.needs === kind, kind + ' reader');
+    assert.equal(gate.qs[g.lane].remaining.length, 0);
+    assert.equal(g.interact(kind), true);
+  }
+  passed(drive(g));
+});
+
+test('only the matching tap works at each stop, while sprint never performs actions', () => {
+  const g = game();
+  assert.equal(g.needs, '');
+  for (const kind of ['', 'metro', 'check', 'bag', 'end']) {
+    assert.equal(g.interact(kind), false, 'no target on open floor');
+  }
   for (const kind of ['metro', 'check', 'bag', 'end']) {
     seek(g, r => r.needs === kind, kind);
     g.setHold(false);
-    freeze(g, .1, kind + ' before action');
     g.setHold(true);
-    freeze(g, .2, kind + ' partial action');
-    assert.ok(g.actionFill > 0 && g.needs === kind, kind + ' should require sustained input');
-    freeze(g, .5, kind + ' complete action');
-    assert.ok(!g.needs);
+    tick(g, 1);
+    assert.equal(g.needs, kind, 'holding sprint and forward cannot act');
+    const { z, lane } = g;
+    tick(g, .25);
+    assert.equal(g.z, z, 'must stop until the correct tap');
+    freeze(g, .5, kind + ' with only sprint');
+    g.setHold(false);
+    for (const wrong of ['metro', 'check', 'bag', 'end', 'unknown']) {
+      if (wrong !== kind) assert.equal(g.interact(wrong), false);
+    }
+    assert.equal(g.needs, kind);
+    assert.equal(g.interact(kind), true);
+    assert.equal(g.needs, '');
+    assert.equal(g.interact(kind), false, 'ignore duplicate taps');
+    assert.equal(g.z, z, 'tap does not advance');
     if (kind === 'bag') {
       assert.equal(g.belt, false);
       assert.equal(g.stage, 3);
     } else {
       assert.equal(g.gate.ready, true);
       assert.equal(g.gate.entered, false);
+      g.place(g.gate.xs[(lane + 1) % g.gate.xs.length]);
+      g.step(lane === 0 ? 1 : -1);
     }
-    g.setHold(false);
-    freeze(g, .2, kind + ' ready');
-    if (kind === 'metro' || kind === 'check') {
-      const age = g.gate.age;
-      freeze(g, .5, kind + ' queue');
-      assert.ok(g.gate.age > age, 'queue should keep moving');
-    }
+    freeze(g, 1, kind + ' ready');
+    if (kind !== 'bag') assert.equal(g.lane, lane, 'the validated lane stays locked');
     if (kind === 'check') {
       seek(g, r => !!r.ride?.belt, 'security conveyor');
+      assert.equal(g.needs, '');
+      assert.equal(g.interact('bag'), false, 'the bag has not arrived');
       tick(g, .15);
       freeze(g, .5, 'security conveyor');
       g.setHold(true);
@@ -190,29 +226,41 @@ for (const path of ['stairs', 'fast', 'slow']) {
   });
 }
 
-test('no passage without action; wrong final gate cannot win by waiting', () => {
+test('wrong final gate has no action; switching to 12A still requires the correct tap', () => {
   const g = game();
   seek(g, r => r.needs === 'metro', 'metro');
   g.setHold(false);
   tick(g, 8);
   assert.ok(g.gate.kind === 'metro' && !g.gate.entered);
   assert.equal(g.needs, 'metro');
-  seek(g, r => r.needs === 'end', '12A');
+  seek(g, r => r.focus && r.gate.kind === 'end', 'approach 12A');
   const end = g.gate;
+  assert.equal(g.interact('end'), false, 'cannot validate from a distance');
   g.place(end.xs[1 - end.correct]);
-  g.setHold(false);
   g.setHold(true);
   tick(g, 5);
-  assert.ok(end.ready && !end.entered && !g.outcome);
+  assert.equal(g.lane, 1 - end.correct);
+  assert.equal(g.needs, '');
+  assert.equal(g.interact('end'), false);
+  assert.ok(!end.ready && !end.entered && !g.outcome);
   g.setForward(false);
   g.place(end.xs[end.correct]);
-  freeze(g, 1, 'aligned final gate');
+  g.tick(dt);
+  assert.equal(g.interact('end'), false, 'cannot tap while steering between gates');
+  seek(g, r => r.needs === 'end', 'aligned 12A reader');
+  freeze(g, 1, 'waiting at 12A');
+  assert.equal(g.lane, end.correct);
+  assert.equal(g.interact('end'), true);
+  g.place(end.xs[1 - end.correct]);
+  freeze(g, 1, 'validated final gate');
+  assert.equal(g.lane, end.correct);
   assert.equal(g.outcome, null);
   passed(drive(g));
   const { z, t } = g;
   tick(g, 2);
   assert.equal(g.z, z);
   assert.equal(g.t, t);
+  assert.equal(g.interact('end'), false);
 });
 
 test('exhaustion during a hall sprint and recovery while standing still', () => {
@@ -262,4 +310,22 @@ test('seeded complete runs in normal and tight modes', t => {
     t.diagnostic(limit + 's: ' + times.length + '/32 wins, successful runs ' +
       Math.min(...times).toFixed(2) + '–' + Math.max(...times).toFixed(2) + 's');
   }
+});
+
+test('a 12A scan just before cutoff still counts when the player releases the rail to tap', () => {
+  const g = game(501, 54);
+  seek(g, r => r.needs === 'end', '12A');
+  g.setForward(false);
+  tick(g, g.time - .1);
+  assert.ok(g.time > 0 && g.time < .11);
+  const validatedAt = g.t, z = g.z;
+  assert.equal(g.interact('end'), true);
+  tick(g, 1);
+  assert.equal(g.z, z);
+  assert.equal(g.outcome, null);
+  g.setForward(true);
+  tick(g, 1);
+  passed(g);
+  assert.equal(g.elapsed, validatedAt);
+  assert.equal(g.time, 54 - validatedAt);
 });

@@ -43,11 +43,23 @@ function reachGate(g) {
   g.setHold(true);
   until(g, () => g.lesson === 3, 'sprint to the metro gate');
 }
+function presentCode(g) {
+  until(g, () => g.needs === 'metro', 'reach the reader');
+  const { z } = g;
+  assert.equal(g.interact('metro'), true);
+  assert.equal(g.gate.ready, true);
+  assert.equal(g.needs, '');
+  assert.equal(g.interact('metro'), false, 'a duplicate tap must be ignored');
+  assert.equal(g.z, z, 'presenting the code must not move the player');
+  assert.equal(g.lesson, 3);
+}
 
 test('practice starts stationary, survives an extended idle, and remains playable', () => {
   const g = new Practice();
   assert.ok(g instanceof Rush);
   assert.equal(g.lesson, 0);
+  assert.equal(g.needs, '');
+  assert.equal(g.interact('metro'), false);
   stopped(g, 600);
   g.setHold(true);
   stopped(g, 2);
@@ -90,24 +102,31 @@ test('walking or holding sprint alone cannot skip the running exercise', () => {
   g.setForward(true);
   until(g, () => g.lesson === 3, 'sustained sprint');
   g.setHold(false);
-  g.setHold(true);
+  presentCode(g);
   until(g, () => g.outcome === 'lesson', 'complete even after a long walk');
 });
 
-test('sprint carried into the gate does not present the code, even after long waiting', () => {
+test('only a tap at the reader counts, not early taps or holding sprint at the gate', () => {
   const g = new Practice();
   reachGate(g);
+  assert.equal(g.needs, '', 'the gate is visible but out of reach');
+  assert.equal(g.interact('metro'), false);
+  assert.equal(g.gate.ready, false);
   advance(g, 120);
   assert.equal(g.lesson, 3);
   assert.equal(g.outcome, null);
   assert.equal(g.needs, 'metro');
-  assert.equal(g.actionNeed, true);
+  assert.equal(g.gate.ready, false);
   g.setHold(false);
-  advance(g, 1);
-  assert.equal(g.lesson, 3);
   g.setHold(true);
+  advance(g, 1);
+  assert.equal(g.gate.ready, false);
+  assert.equal(g.interact('check'), false);
+  assert.equal(g.needs, 'metro');
+  presentCode(g);
   until(g, () => g.lesson === 4, 'present code and pass the gate');
   assert.equal(g.outcome, 'lesson');
+  assert.equal(g.interact('metro'), false);
   const z = g.z;
   advance(g, 3);
   assert.equal(g.outcome, 'lesson');
@@ -115,15 +134,17 @@ test('sprint carried into the gate does not present the code, even after long wa
   assert.equal(g.z, z);
 });
 
-test('a fresh code action can finish while stationary, but passage requires forward', () => {
+test('a stationary tap works only within reach, and passage still requires forward', () => {
   const g = new Practice();
   reachGate(g);
   g.setHold(false);
-  g.setForward(false);
-  g.setHold(true);
   stopped(g, 3);
-  assert.equal(g.gate.ready, true);
-  g.setHold(false);
+  assert.equal(g.interact('metro'), false);
+  g.setForward(true);
+  until(g, () => g.needs === 'metro', 'approach from a stop');
+  stopped(g, 1);
+  assert.equal(g.needs, 'metro');
+  presentCode(g);
   stopped(g, 2);
   g.setForward(true);
   until(g, () => !!g.outcome, 'cross gate after preparing code');
@@ -152,7 +173,8 @@ test('Rush sprint estimate matches observed drain on flat ground and stairs', ()
   until(g, () => g.ride?.stairs, 'enter stairs', () => {
     if (g.focus) g.place(180);
     if (g.block) g.place(g.block.x < 180 ? 300 : 60);
-    g.setHold(!!g.needs && !g.actionNeed);
+    g.setHold(false);
+    if (g.needs) assert.equal(g.interact(g.needs), true);
   });
   checkForecast(g);
 });
@@ -163,7 +185,8 @@ test('Rush recovery estimate counts down to the actual return of sprint', () => 
   until(g, () => g.exhaust, 'exhaustion in hall', () => {
     if (g.focus) g.place(180);
     if (g.block) g.place(g.block.x < 180 ? 300 : 60);
-    g.setHold(g.needs ? !g.actionNeed : g.stage === 3);
+    g.setHold(g.stage === 3);
+    if (g.needs) assert.equal(g.interact(g.needs), true);
   });
   g.setForward(false);
   const { t, recoverSeconds } = g;

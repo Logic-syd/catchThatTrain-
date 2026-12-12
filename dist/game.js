@@ -5,9 +5,9 @@ function seeded(seed){
  let x=seed>>>0;
  return function(){x=(Math.imul(x,1664525)+1013904223)>>>0;return x/4294967296}
 }
-const END=5230, LIMIT=54;
+const END=5230, LIMIT=54, READER_GAP=58;
 const SPRINT={floor:19,stairs:29,recover:12,queue:14,blocked:9,unlock:32};
-const CHAPTERS=['地铁出站','上出发层','进站安检','候车大厅','检票口'];
+const CHAPTERS=['地铁出站','上出发层','进站安检','虹桥长廊','检票口'];
 const closest=(a,x)=>a.reduce((k,v,i)=>Math.abs(v-x)<Math.abs(a[k]-x)?i:k,0);
 function queues(rng,security){
  const variants=security?[
@@ -39,8 +39,10 @@ function makeGroups(rng){
  wave(1168,'case',rng()<.5?82:273,10,26);
  wave(1914,'case',159,35,18);wave(1955,'phone',260,10,18);wave(2073,'family',155,64,18);
  // Dense groups alternate with clear floor so a saved sprint can pay off.
- const flow=['case','family','phone','pair','cross','case','pair','family','cross','phone','pair','family','case','pair'];
- let z=2870;
+ // The long straight after security and the final run-up are clear enough
+ // for a sustained sprint. Only two knots of foot traffic break up the run.
+ const flow=['case','phone','pair','cross','family','case','pair'];
+ let z=3230;
  flow.forEach((v,i)=>{
   const left=rng()<.5;
   switch(v){
@@ -53,7 +55,7 @@ function makeGroups(rng){
    }
    default:wave(z,v,[102,179,258][Math.floor(rng()*3)],v==='case'?24:36,20);
   }
-  z+=130+Math.floor(rng()*18);
+  z+=(i===2?408:162)+Math.floor(rng()*18);
  });
  return waves
 }
@@ -66,7 +68,7 @@ class Rush{
   this.waves=makeGroups(rng);this.outcome=null;this.stage=0;
   this.events=[];this.passes=0;this.near=0;this.stuck=0;this.wait=0;this.bump=0;
   this.bestChain=0;this.chain=0;this.toast='';this.toastTime=0;
-  this.forward=false;this.holding=false;this.actionFill=0;this.actionNeed=false;
+  this.forward=false;this.holding=false;
   
   this.gates=[
    {z:748,kind:'metro',xs:[86,180,274],qs:queues(rng,false)},
@@ -77,19 +79,43 @@ class Rush{
   for(const g of this.gates){g.age=0;g.active=false;g.ready=false;g.entered=false;g.passed=false;g.chosen=-1}
   this.ride=null;this.belt=false;this.hallStart=0;this.lane=1;this.next=0;
  }
- get time(){return Math.max(0,this.limit-this.t)}
+ // A valid 12A scan beats the deadline, even if the player lifts their
+ // thumb and needs another moment to step through the open gate.
+ get elapsed(){return this.checkedInAt??this.t}
+ get time(){return Math.max(0,this.limit-this.elapsed)}
  get gate(){return this.gates[this.next]}
  get focus(){return this.gate?.active&&!this.ride&&!this.belt}
- get needs(){return this.belt?'bag':this.focus&&this.gate.kind!=='up'&&!this.gate.ready?this.gate.kind:''}
- get locked(){return !!(this.ride||this.belt)}
+ // The lit reader belongs to the lane the traveller actually reached.
+ get needs(){
+  if(this.outcome)return '';
+  if(this.belt)return 'bag';
+  if(!this.focus)return '';
+  const g=this.gate,x=g.xs[this.lane];
+  if(g.kind==='up'||g.ready||g.qs?.[this.lane].remaining.length)return '';
+  if(g.kind==='end'&&this.lane!==g.correct)return '';
+  if(Math.abs(this.x-x)>1||Math.abs(this.tx-x)>1||Math.abs(g.z-this.z-READER_GAP)>.1)return '';
+  return g.kind
+ }
+ get locked(){return !!(this.ride||this.belt||(this.focus&&this.gate.ready))}
  get left(){return Math.max(0,Math.ceil((END-this.z)/12))}
  get drainRate(){return this.ride?.stairs?SPRINT.stairs:SPRINT.floor}
  get recoveryRate(){return this.block?SPRINT.blocked:this.focus?SPRINT.queue:SPRINT.recover}
  get sprintSeconds(){return this.exhaust?0:this.energy/this.drainRate}
  get recoverSeconds(){return this.exhaust?Math.max(0,SPRINT.unlock-this.energy)/this.recoveryRate:0}
  get canSprint(){return !this.exhaust&&!this.focus&&(!this.ride||this.ride.stairs)&&!this.belt}
- get fill(){return this.needs?this.actionFill/this.required():this.energy/100}
- required(){return ({metro:.37,check:.54,bag:.42,end:.52})[this.needs]||1}
+ // Sprint never doubles as a station action. A stale tap cannot scan
+ // the next reader or a different lane. Scanning does not move the runner.
+ interact(kind){
+  if(!kind||kind!==this.needs)return false;
+  if(kind==='bag')this.takeBag();
+  else{
+   const g=this.gate;
+   g.ready=true;g.prepared=g.z-this.z;
+   if(kind==='end')this.checkedInAt=this.t;
+   this.tx=this.x=g.xs[this.lane];this.emit('scan');
+  }
+  return true
+ }
  emit(tag){this.notify(tag,this)}
  note(txt,sec=1.1){this.toast=txt;this.toastTime=sec}
  setForward(pressed){
@@ -103,10 +129,7 @@ class Rush{
    this.place(this.x);
   }
  }
- setHold(pressed){
-  this.holding=pressed;
-  if(!pressed)this.actionNeed=false;
- }
+ setHold(pressed){this.holding=pressed}
  place(x){
   if(this.locked)return;
   this.tx=this.focus?this.gate.xs[closest(this.gate.xs,x)]:clamp(x,50,310);
@@ -120,7 +143,6 @@ class Rush{
  }
  activate(g){
   g.active=true;
-  this.actionFill=0;this.actionNeed=this.holding&&g.kind!=='up';
   if(this.forward)this.place(this.x);
   this.lane=closest(g.xs,this.x);
   this.toastTime=0;this.emit('notice');
@@ -143,17 +165,17 @@ class Rush{
    this.note('身份证通过，等黄包出来',.84);
   }else{
    this.next++;this.stage=1;g.passed=true;
-   this.note('出站！往楼上跑',1);this.tx=this.x;
+   this.note('已出地铁，往铁路出发层跑',1.6);this.tx=this.x;
   }
  }
  takeBag(){
   this.belt=false;this.gate.passed=true;this.next=3;this.stage=3;
-  this.hallStart=this.t;this.record('bag');this.emit('hall');this.actionFill=0;
-  this.note('包拿到了！冲向 12A',1.35);
+  this.hallStart=this.t;this.record('bag');this.emit('hall');
+  this.note('杭州东正在检票！直奔 12A',1.9);
  }
  travel(dt){
   const g=this.gate;
-  if(!g.active&&this.z>=g.z-328)this.activate(g);
+  if(!g.active&&this.z>=g.z-(g.kind==='end'?160:328))this.activate(g);
   if(g.active){
    g.age+=dt;
    if(g.qs)for(const q of g.qs){
@@ -167,18 +189,7 @@ class Rush{
   this.face=toward(this.face,Math.sign(this.tx-this.x),dt*8);
   this.x=toward(this.x,this.tx,(this.focus?279:250)*dt);
   this.lane=closest(g.xs,this.x);
-  const doAction=this.needs;
-  if(doAction){
-   if(this.holding&&!this.actionNeed)this.actionFill+=dt;
-   else if(!this.holding)this.actionFill=Math.max(0,this.actionFill-dt*.72);
-   if(this.actionFill>=this.required()){
-    if(this.belt){this.takeBag();return}
-    g.ready=true;g.prepared=g.z-this.z;
-    this.emit('ready');this.actionFill=0;
-   }
-  }
-  // Passenger movement, queue service, card preparation and the deadline
-  // are independent of walking. Only a held forward input advances the route.
+  // Walking, the station clock and queue service are independent.
   const wants=this.forward&&this.holding&&this.canSprint;
   const hall=this.stage===3;
   let dz=(hall?(wants?184:100):(wants?154:84))*dt;
@@ -188,7 +199,7 @@ class Rush{
    dz=(ride.belt?110:ride.stairs?(wants?119:56):ride.fast?78:35)*dt;
    if(this.z+dz>=ride.exit){
     this.z=ride.exit;
-    if(ride.belt){this.belt=true;this.actionNeed=this.holding;this.actionFill=0;this.emit('notice')}
+    if(ride.belt){this.belt=true;this.speed=0;this.emit('notice')}
     else{this.stage=2;this.next=2;g.passed=true}
     this.ride=null;return
    }
@@ -196,10 +207,11 @@ class Rush{
    let q=g.qs?.[this.lane], c=g.xs[this.lane];
    let wait=q&&q.remaining.length;
    let wrong=g.kind==='end'&&this.lane!==g.correct;
-   let stop=!!wait||wrong||doAction||this.tx!==c||Math.abs(this.x-c)>4;
-   const dest=g.z-(stop?28:0)-(q?.tail||0);
+   const scan=g.kind!=='up'&&!g.ready;
+   let stop=!!wait||wrong||scan||this.tx!==c||Math.abs(this.x-c)>1;
+   const dest=g.z-(stop?(scan?READER_GAP:28):0)-(q?.tail||0);
    dz=clamp(dest-this.z,-180*dt,dt*113);
-   if(wait&&Math.abs(dz)<.1){this.wait+=dt;g.wait=(g.wait||0)+dt}
+   if(wait&&Math.abs(dest-this.z)<.1){this.wait+=dt;g.wait=(g.wait||0)+dt}
    if(!stop&&this.z+dz>=g.z-.02){this.x=c;this.tx=c;this.z=g.z;this.passage(g);return}
   }
   this.block=null;
@@ -235,36 +247,33 @@ class Rush{
   this.t=Math.min(this.limit,this.t+dt);
   this.toastTime=Math.max(0,this.toastTime-dt);
   this.travel(dt);
-  if(!this.outcome&&this.t>=this.limit)this.outcome='lose';
+  if(!this.outcome&&this.time<=0){this.missedAction=this.needs;this.outcome='lose'}
   if(this.outcome)this.emit(this.outcome);
  }
  hint(){
   const g=this.gate;
-  if(!this.forward&&!this.belt){
-   if(this.needs&&this.actionNeed)return '松开黄键，再按住完成操作';
-   if(this.needs)return '按住前进，黄键可提前'+({metro:'亮码',check:'取证',end:'刷证'})[this.needs];
-   if(this.focus&&this.gate.ready)return '准备好了，按住前进通过';
-   if(this.ride||this.focus)return '按住前进，松开就停';
-   return this.holding?'先按住蓝色滑轨，再按冲刺':'按住蓝色滑轨前进';
-  }
-  if(this.block)return this.block.type==='family'?'一家三口挡住了！从两侧绕':'被挡住了，左右滑动蓝色滑轨';
-  if(this.ride)return this.ride.belt?'继续按住前进，等黄包出来':this.ride.stairs?'按住冲刺，跑上楼梯':'保持按住前进，恢复体力';
-  if(this.belt)return this.actionNeed?'松开黄键，再按住拿包':'黄色背包到了！按住拿包';
+  if(this.needs)return ({metro:'点闸机上的「刷码」出站',check:'点读卡器刷身份证进站',bag:'点传送带上的黄包，再去 12A',end:'点 12A 读卡器，刷证上车！'})[this.needs];
+  if(this.checkedInAt!=null)return '检票成功！按住前进，去站台';
+  if(this.focus&&g.ready)return !this.forward?'闸门已开，按住蓝色滑轨通过':g.kind==='check'?'身份证已验，跟着黄包过安检':'闸门已开，继续往前跑！';
+  if(!this.forward)return this.holding?'按住蓝色滑轨才能往前跑':'按住蓝色滑轨前进';
+  if(this.block)return this.block.type==='family'?'一家三口挡住了！从两侧绕':'前面停住了，左右滑动绕过去';
+  if(this.ride)return this.ride.belt?'保持前进，等黄包出来':this.ride.stairs?'按住冲刺，跑上楼梯':'扶梯上行，保持按住前进';
   if(this.focus){
-   if(this.needs&&this.actionNeed)return '松开黄键，再按住'+({metro:'亮码',check:'取证',end:'刷证'})[this.needs];
-   let far=g.z-this.z>100;
-   if(g.kind==='end'&&g.ready)return this.lane===g.correct?'12A，就在前面！':g.z-this.z<88?'看错了！快去另一边':'找准头顶的 12A，冲过去！';
-   if(g.kind==='end')return '找准 12A，按住刷证！';
-   if(g.kind==='up')return '看人选扶梯，走中间可跑楼梯';
-   if(!g.ready&&!far)return g.kind==='metro'?'松开再按住，亮出乘车码':'松开再按住，取出身份证';
-   if(g.ready)return g.kind==='metro'?'码亮好了！选空闸机通过':'证件在手，可换到更快的一队';
-   return g.kind==='metro'?'看谁在翻手机，提前亮码':'看箱子选队，提前拿身份证'
+   if(g.kind==='end')return this.lane===g.correct?'到 12A 了，靠近闸机刷证':g.correct?'12A 在右边，向右滑！':'12A 在左边，向左滑！';
+   if(g.kind==='up')return '找空的扶梯，或走中间楼梯';
+   const q=g.qs[this.lane],first=q.remaining[0];
+   if(!first)return g.kind==='metro'?'这道空了，跑到闸机前刷码':'这道空了，到跟前刷身份证';
+   if(first.type==='phone')return '前面还在翻手机，看看旁边的队';
+   if(first.type==='case')return '大箱子过检慢，看看另一队';
+   return g.kind==='metro'?'左右滑动选队，轮到你再刷码':'先验身份证，背包多的队更快'
   }
   if(this.toastTime>0)return this.toast;
-  if(this.stage===0)return this.z<245?'在蓝色滑轨上左右滑，绕开旅客':'前面是地铁闸机，留意手机';
-  if(this.stage===1)return '别被堵住，提前找上楼的路';
+  if(this.stage===0)return this.z<245?'左右滑动，绕开堵在车门口的人':'前面是地铁出口，找空闸机';
+  if(this.stage===1)return '跟着「铁路出发」上楼';
   if(this.stage===2)return '上楼先验身份证，再过安检';
-  return this.left<=65?'快到了！看头顶的 12A':'直奔 12A，空地按住冲刺'
+  if(this.left<=55)return '快到了，看清检票口 12A！';
+  if(!this.running&&this.time<(END-160-this.z)/100+1.6)return '时间紧了，找空当冲刺！';
+  return '沿长廊直跑，找 12A 检票口'
  }
 }
 // A hands-on drill. The clock moves the scenery but has no deadline. The gate
@@ -303,7 +312,7 @@ class Practice extends Rush{
   else if(this.lesson===1&&this.waves[0].met&&this.z>=this.waves[0].z+32)this.advance();
   else if(this.lesson===2&&this.running){
    this.boostTime+=dt;
-   // Let the player see several segments drain before the key becomes a scanner.
+   // Let the player see several segments drain before the first gate appears.
    if(this.boostTime>=1.6)this.advance()
   }
  }

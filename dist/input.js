@@ -6,7 +6,7 @@ let mode='menu',game=null,limit=LIMIT,seed=1,prev=0,acc=0,anim=0,lastPaint=-1;
 let audio=null,sound=true,beat=-1,foot=-1,low=-1;
 // Keep each finger and physical key independent, including during simultaneous presses.
 const heldKeys=new Set();
-let started=false,learned=false;
+let started=false,learned=false,finishAt=0,shownReader=null;
 const isPractice=()=>game instanceof Practice;
 const touchDevice=navigator.maxTouchPoints>0;
 try{learned=localStorage.getItem('hq-lesson-v3')==='done'}catch{}
@@ -21,7 +21,7 @@ function size(){
  box.style.transform='scale('+ratio+')';box.style.height=tall+'px';
  box.classList.toggle('short',tall<653);
  world.height=tall-235;
- if(game)art.draw(world,game)
+ if(game){art.draw(world,game);syncReader(game)}
 }
 function renderSound(){
  let path=sound?'M15 7v3h2v4h-2v3h3v-2h1V9h-1V7z M20 4v4h1v8h-1v4h2v-3h1V7h-1V4z':'M15 8h2v2h2V8h2v3h-2v2h2v3h-2v-2h-2v2h-2v-3h2v-2h-2z';
@@ -48,6 +48,8 @@ function notify(tag){
  if(tag==='dodge')tone(560,.07,.018,0,'sine',900);
  if(tag==='notice'){tone(660,.16,.05);tone(494,.2,.05,.11)}
  if(tag==='ready')tone(880,.12,.08);
+ if(tag==='scan'){tone(1175,.085,.055,0,'sine');tone(1568,.11,.06,.085,'sine')}
+ if(tag==='call'){tone(659,.36,.065);tone(494,.46,.06,.27)}
  if(tag==='gate'){tone(1046,.12,.034,0,'sine');tone(1318,.15,.04,.08)}
  if(['win','lose','hall'].includes(tag)){
   const notes=tag==='win'?[523,659,784,1046,1318]:tag==='lose'?[440,349,294,220]:[392,523,659,784];
@@ -62,7 +64,7 @@ function sfx(){
   if(n!==beat){tone([196,294,392,294,220,330,440,330,174,262,349,262,165,247,330,247][n%16],.155,.026);beat=n}
  }
  const sec=Math.ceil(a.time);
- if(sec<=10&&sec!==low){tone(sec<4?880:587,.115,.055);low=sec}
+ if(sec<=10&&sec!==low){if(sec===10)notify('call');else tone(sec<4?880:587,.115,.055);low=sec}
 }
 function setText(e,t){if(e.textContent!==t)e.textContent=t}
 function showEnergy(a){
@@ -81,7 +83,7 @@ function guide(a){
   ['先往前跑',touchDevice?'按住蓝色滑轨中间，松开就停':'按住 W 键，松开就停','戴鸭舌帽、背黄包的就是你'],
   ['绕开看手机的人',touchDevice?'按着滑轨，往左或往右滑':'按住 W，用 A 或 D 横移','从旅客旁边跑过去'],
   ['试一次冲刺',touchDevice?'左手别松，右手同时按住黄键':'按住 W 的同时按住空格','留意下方蓄力条，松开'+right+'就能恢复'],
-  ['过地铁闸机',a.gate.ready?'码已亮好，继续前进过闸':a.actionNeed?'先松开'+right+'，再按住亮码':'按住'+right+'亮码，直到出现绿勾',a.gate.ready?'保持前进，跑过闸机':'到了闸机，冲刺键会变成亮码键']
+  ['刷码出地铁',a.gate.ready?'绿灯亮了，继续前进过闸':a.needs?(touchDevice?'点一下闸机上亮起的「刷码」':'点击闸机上的「刷码」或按 E'):'按住'+left+'，跑到闸机跟前',a.gate.ready?'按住'+left+'通过闸机':a.needs?'可以松开左手，再点闸机':'等你到了跟前，扫码器才会亮']
  ];
  const step=Math.min(3,a.lesson),[title,tip,footer]=messages[step];
  setText(el('lessonTitle'),title);
@@ -91,18 +93,41 @@ function guide(a){
  setText(el('meter'),'练习不计时');
  setText(el('stage'),'新手练习');
 }
-function actionLabel(a,action){
- if(action){
-  const name=({metro:'亮码',check:'取证',bag:'拿包',end:'刷证'})[action];
-  return a.actionNeed?['先松开','再按住'+name]:['按住'+name,'进度满后松开'];
- }
- if(a.ride?.belt)return ['安检中','等黄包出来'];
- if(a.ride&&!a.ride.stairs)return ['扶梯上行','恢复蓄力'];
- if(a.focus)return a.gate.kind==='up'?['选上楼路线','滑动蓝色滑轨']:[a.gate.kind==='metro'?'码已亮好':'证件就绪','保持前进'];
- if(a.exhaust)return ['恢复中','等到白线'];
+function sprintLabel(a){
+ if(a.focus)return ['冲刺',a.gate.kind==='up'?'正在选路':a.gate.kind==='end'?'检票口':'过闸后可用'];
+ if(a.belt||a.ride&&!a.ride.stairs)return ['冲刺',a.belt?'等你拿包':a.ride.belt?'安检中':'扶梯上行'];
+ if(a.exhaust)return ['冲刺','蓄力中'];
  if(a.running)return ['冲刺中','松开蓄力'];
  return ['按住冲刺',touchDevice?'松开蓄力':'空格键'];
 }
+// The same world coordinates drive the drawing and its single accessible
+// hit target. No global pointer handler is attached to the station.
+const reader=el('reader');
+function syncReader(a){
+ const spot=art.hotspot(a,world.height);
+ if(!spot){reader.hidden=true;shownReader=null;if(movePointer)movePointer.atReader=null;return}
+ // A few pixels of thumb wobble shouldn't make a lit reader disappear.
+ if(movePointer&&!movePointer.atReader)movePointer.atReader={target:movePointer.target,lane:a.x};
+ if(!shownReader||shownReader.x!==spot.x||shownReader.y!==spot.y||shownReader.kind!==spot.kind){
+  reader.style.left=spot.left+'px';reader.style.top=spot.top+'px';
+  reader.style.width=spot.w+'px';reader.style.height=spot.h+'px';
+  reader.setAttribute('aria-label',spot.name);
+  shownReader=spot;
+ }
+ reader.hidden=false;
+}
+function tapReader(){
+ if(mode!=='run'||!shownReader||reader.hidden)return;
+ const now=art.hotspot(game,world.height);
+ if(!now||now.x!==shownReader.x||now.y!==shownReader.y)return;
+ if(game.interact(shownReader.kind)){reader.blur();update()}
+}
+reader.addEventListener('pointerdown',e=>{
+ if(e.button>0)return;
+ e.preventDefault();tapReader()
+});
+reader.onclick=tapReader;
+function shownAction(kind){return ({metro:'刷码出站',check:'刷身份证',bag:'拿回黄包',end:'刷证检票'})[kind]}
 function update(){
  const a=game,action=a.needs,lesson=isPractice();
  const learnLeft=lesson&&a.lesson<2;
@@ -112,21 +137,21 @@ function update(){
  if(lesson)guide(a);
  else{
   setText(el('time'),(Math.ceil(a.time*10)/10).toFixed(1).padStart(4,'0')+'s');
-  setText(el('stage'),CHAPTERS[a.stage]);
-  setText(el('meter'),'12A · '+a.left+' 米');
-  setText(el('hint'),wait?(touchDevice?'按住下方蓝色滑轨，开始计时':'按住 W 或下方蓝色滑轨开始计时'):a.hint());
+  setText(el('clockLabel'),a.checkedInAt!=null?'检票成功':'距停检');
+  setText(el('stage'),'杭州东 · 12A');
+  setText(el('meter'),CHAPTERS[a.stage]+' · '+a.left+'米');
+  setText(el('hint'),wait?(touchDevice?'按住下方蓝色滑轨，开始计时':'按住 W 或下方蓝色滑轨开始计时'):(!touchDevice&&action?'点击亮起处或按 E '+shownAction(action):a.hint()));
  }
- setText(el('moveLabel'),a.locked?'保持按住':a.focus?'滑动选路':a.forward?'左右滑动':'按住前进');
+ setText(el('moveLabel'),!a.forward?'按住前进':a.locked?'保持按住':a.focus?'滑动选路':'左右滑动');
  const pos=movePointer&&!a.locked?movePointer.target:a.x;
  el('thumb').style.left=((pos-50)*100/260)+'%';
- const [label,sub]=learnLeft?['冲刺','第 3 步练习']:actionLabel(a,action);
+ const [label,sub]=learnLeft?['冲刺','第 3 步练习']:sprintLabel(a);
  setText(el('actLabel'),label);setText(el('actSub'),sub);
- el('act').classList.toggle('quiet',learnLeft||(!action&&!a.canSprint));
- el('act').classList.toggle('alert',!!action);
- el('forward').classList.toggle('guide',wait||(lesson&&(learnLeft||a.gate.ready||!a.forward)));
- el('act').classList.toggle('guide',lesson&&a.lesson>=2&&!a.gate.ready&&a.forward);
- el('progress').style.width=(action?clamp(a.fill,0,1)*100:0)+'%';
+ el('act').classList.toggle('quiet',learnLeft||!a.canSprint);
+ el('forward').classList.toggle('guide',wait||(lesson&&!action&&(learnLeft||a.gate.ready||!a.forward)));
+ el('act').classList.toggle('guide',lesson&&a.lesson===2&&a.forward);
  showEnergy(a);
+ syncReader(a);
  art.draw(world,a)
 }
 function controlsChanged(){
@@ -169,11 +194,11 @@ function showMenuControls(){
  el('choices').classList.toggle('mastered',learned);
  el('go').classList.toggle('primary',learned);
  el('practice').classList.toggle('primary',!learned);
- setText(el('practice'),learned?'再练一遍':'先练一遍');
+ setText(el('practice'),learned?'再练一遍':'先练一遍 · 不计时');
  setText(el('go'),(learned?'开始挑战':'直接挑战')+' · '+limit+' 秒');
  setText(el('level'),(limit===LIMIT?'普通':'压线')+' · '+limit+' 秒');
  setText(el('launch'),'开始挑战 · '+limit+' 秒');
- if(learned)setText(el('introText'),'按住蓝色滑轨前进，左右滑动绕人。前面空了，再按黄键冲刺。');
+ setText(el('introText'),'地铁门刚打开，离停检只剩 '+limit+' 秒。\n这周还能赶上回杭州的车吗？');
 }
 function title(){
  el('learned').hidden=true;showMenuControls();
@@ -189,37 +214,43 @@ function result(){
   el('coach').hidden=true;el('learned').hidden=false;
   showMenuControls();return
  }
- mode='result';
+ mode='result';finishAt=anim;
  el('name').hidden=true;el('cover').hidden=false;el('play').hidden=true;
  el('endcard').hidden=false;el('intro').hidden=true;
- const win=game.outcome==='win',k='hq-run-v1-'+limit;
+ const win=game.outcome==='win',k='hq-run-v4-'+limit;
  let best=0;
  try{best=Number(localStorage.getItem(k))||0;
-  if(win&&(!best||game.t<best)){best=game.t;localStorage.setItem(k,best.toFixed(2))}
+  if(win&&(!best||game.elapsed<best)){best=game.elapsed;localStorage.setItem(k,best.toFixed(2))}
  }catch{}
  setText(el('best'),best?'最快 '+best.toFixed(1)+' 秒':'限时 '+limit+' 秒');
  setText(el('finishTitle'),win?'赶上了！':'停止检票');
- let title=win?'提前 '+game.time.toFixed(1)+' 秒通过 12A':game.left>3?'还差 '+game.left+' 米…':'就差最后一次刷证！';
+ let title=win?'提前 '+(game.time<.1?game.time.toFixed(2):game.time.toFixed(1))+' 秒通过 12A':game.missedAction==='end'?'就差最后一次刷证！':'还差 '+game.left+' 米…';
  setText(el('score'),title);
  const idle=game.events.find(r=>r.name==='check');
- let tips=game.belt?'包到啦！看见黄包时，松开黄键再按住拿包。':game.stage===4?'先看清 12A 在哪边，按住刷证后直接过去。':game.block||game.stuck>4?'提前从侧面绕过人群，堵住就赶紧往旁边挪。':game.needs?'到了闸机，松开黄键，再按住把进度蓄满。':idle?.wait>2?'大箱子开包慢。下次试试背包多的那一队。':'按住前进，空地同时按住加速，别在闸机前松开前进。';
- setText(el('quip'),win?(game.time<2?'刚坐稳，妈妈的消息就来了。「赶上没？」你喘着气回了三个字。「稳得很。」':'妈妈发来消息「上车了吗？」你坐下来喘了口气，回了句「早就到了。」'):tips);
+ const tips=game.belt?'黄包还在传送带上！到跟前点一下黄包。':game.stage===4?'12A 的灯刚刚熄了。对准 12A，点亮起的读卡器刷证。':game.missedAction?'轮到你时，点闸机上亮起的读卡器就能通过。':game.block||game.stuck>4?'人群里堵了 '+game.stuck.toFixed(1)+' 秒。看到有人停下，提前往旁边绕。':idle?.wait>2?'安检队里等了 '+idle.wait.toFixed(1)+' 秒。大箱子过检慢，看看背包多的那队。':'下次把冲刺留给安检后的长廊。';
+ setText(el('quip'),win?(game.time<2?'刚坐稳，妈妈的消息就来了。「赶上没？」你喘着气回了三个字。「稳得很。」':'19:00，车开了。你给妈妈回了条消息，「上车啦，到杭州再给你打电话。」'):tips);
  const st=el('stats');st.replaceChildren();
  for(const val of ['受阻 '+game.bump+' 次','排队 '+game.wait.toFixed(1)+' 秒','险过 '+game.near+' 次']){
   const e=document.createElement('span');e.textContent=val;st.appendChild(e)
  }
- setText(el('fresh'),'换一批人');art.scene(poster,anim,game.outcome)
+ setText(el('fresh'),'换一批人');art.scene(poster,0,game.outcome)
 }
 // Only the blue rail starts movement. Its full travel maps to the playable
 // width. There is no second touch mapping on the scrolling illustration.
 const pad=el('forward');
+function aimRail(){
+ const {target,atReader}=movePointer;
+ const anchored=atReader&&Math.abs(target-atReader.target)<18;
+ if(!anchored)movePointer.atReader=null;
+ game.place(anchored?atReader.lane:target)
+}
 function steer(e){
  const p=movePointer;
  if(!p||e.pointerId!==p.id||mode!=='run')return;
  const track=el('rail').getBoundingClientRect();
  const ratio=clamp((e.clientX-track.left)/track.width,0,1);
  p.target=50+ratio*260;
- if(!game.locked)game.place(p.target);
+ if(!game.locked)aimRail();
 }
 pad.addEventListener('pointerdown',e=>{
  if(mode!=='run'||movePointer!==null||e.button>0)return;
@@ -235,7 +266,7 @@ for(const evt of ['pointerup','pointercancel','lostpointercapture']){
  })
 }
 el('act').addEventListener('pointerdown',e=>{
- if(mode!=='run'||actionPointer!==null||e.button>0||(isPractice()&&game.lesson<2))return;
+ if(mode!=='run'||actionPointer!==null||e.button>0||!game.canSprint)return;
  e.preventDefault();el('act').setPointerCapture(e.pointerId);
  actionPointer=e.pointerId;controlsChanged()
 });
@@ -252,6 +283,7 @@ function onKey(e){
   if(code==='Enter'&&document.activeElement?.tagName!=='BUTTON'){
    if(mode==='menu')start(newSeed(),!learned);else if(mode==='result')start(seed);else if(mode==='learned')start(newSeed());else if(mode==='paused')resume();return
   }
+  if(code==='KeyE'&&mode==='run'){e.preventDefault();tapReader();return}
   if(code==='KeyR'&&game){start(seed,isPractice());return}
  }
  if(mode==='run'&&isPractice()&&game.lesson<2&&code==='Space'&&down){e.preventDefault();return}
@@ -274,7 +306,7 @@ el('sound').onclick=()=>{sound=!sound;if(sound){wake();tone(800)}renderSound()};
 el('level').onclick=()=>{
  limit=limit===LIMIT?45:LIMIT;showMenuControls()
 };
-if(touchDevice)setText(el('device'),'左手按住蓝色滑轨前进，右手按黄键冲刺');
+if(touchDevice)setText(el('device'),'蓝色滑轨前进　黄键冲刺　到闸机前点刷码');
 el('threshold').style.left=SPRINT.unlock+'%';showMenuControls();
 function frame(ts){
  let elapsed=Math.max(0,(ts-prev)/1000);prev=ts;anim+=Math.min(.1,elapsed);
@@ -285,14 +317,14 @@ function frame(ts){
    acc+=elapsed;
    while(acc>=1/120&&!game.outcome){
     const axis=heldAxis();
-    if(movePointer&&!game.locked)game.place(movePointer.target);
+    if(movePointer&&!game.locked)aimRail();
     else if(axis&&game.t-pressAt>.19&&!game.focus&&!game.locked)game.place(game.x+axis*24);
     game.tick(1/120);acc-=1/120;
    }
    update();sfx();
    if(game.outcome)result()
   }
- }else if((mode==='menu'||mode==='result')&&ts-lastPaint>41){art.scene(poster,anim,game?.outcome);lastPaint=ts}
+ }else if((mode==='menu'||mode==='result')&&ts-lastPaint>41){art.scene(poster,mode==='result'?anim-finishAt:anim,game?.outcome);lastPaint=ts}
  requestAnimationFrame(frame)
 }
 window.addEventListener('resize',size);renderSound();size();requestAnimationFrame(frame)
