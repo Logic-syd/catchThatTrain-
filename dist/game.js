@@ -29,6 +29,7 @@ const STATION={
 };
 const SPRINT={floor:19,stairs:29,recover:12,queue:14,blocked:9,unlock:32};
 const FALL={land:.25,rise:.62,stand:1.55};
+const FAMILY={gap:66,back:48,reach:.36,release:.78};
 // Both escalators have the same motor. Travellers occupy actual treads.
 const ESC={length:154,pitch:10,speed:35,walk:43,side:20,space:74,back:46,width:37};
 function laneTarget(g,i){
@@ -268,6 +269,13 @@ function advanceIncident(p,game,dt,step,distance){
  }
 }
 function advanceTraveller(p,game,dt,step){
+ if(p.encounter){
+  if(p.state==='yield'){
+   p.encounter.reply+=dt;
+   if(p.encounter.reply>=1.65||game.z-p.z>110)p.state='gone'
+  }
+  return
+ }
  const distance=p.z-game.z;
  // Start on entry to the largest playfield. An activated traveller keeps
  // moving even if the runner stands still and loses sight of them.
@@ -372,7 +380,7 @@ class Rush{
   this.exhaust=false;this.running=false;this.speed=0;this.block=null;
   this.waves=makeGroups(rng,(seed%3-1)*22);this.outcome=null;this.stage=0;
   addIncidents(this.waves,seed);
-  this.slip=0;this.fall=null;
+  this.slip=0;this.fall=null;this.caught=null;
   this.events=[];this.passes=0;this.near=0;this.stuck=0;this.wait=0;this.bump=0;
   this.bestChain=0;this.chain=0;this.toast='';this.toastTime=0;
   this.forward=false;this.holding=false;
@@ -408,7 +416,7 @@ class Rush{
   const p=this.cleaner;
   return !!p&&this.stage===1&&Math.abs(this.z-p.z)<=51&&Math.abs(this.x-p.wetX)<=p.width/2
  }
- get canCheckGate(){return this.stage>=3&&this.gate.kind==='end'&&!this.ticketGate&&!this.outcome}
+ get canCheckGate(){return !this.caught&&this.stage>=3&&this.gate.kind==='end'&&!this.ticketGate&&!this.outcome}
  // Reading the ticket and using the physical scanner are separate actions.
  // Neither the lookup nor its feedback moves the runner or stops the clock.
  checkGate(){
@@ -421,6 +429,10 @@ class Rush{
  // The lit reader belongs to the lane the traveller actually reached.
  get needs(){
   if(this.outcome)return '';
+  if(this.caught){
+   const e=this.caught.encounter;
+   return e.age>=FAMILY.reach&&e.reply==null?'apology':''
+  }
   if(this.belt)return 'bag';
   if(!this.focus)return '';
   const g=this.gate,x=g.xs[this.lane];
@@ -431,7 +443,7 @@ class Rush{
   if(Math.abs(this.x-x)>tolerance||Math.abs(this.tx-x)>tolerance||Math.abs(g.z-this.z-READER_GAP)>.1)return '';
   return g.kind
  }
- get locked(){return !!(this.fall||this.ride||this.belt||(this.focus&&this.gate.ready))}
+ get locked(){return !!(this.caught||this.fall||this.ride||this.belt||(this.focus&&this.gate.ready))}
  get onEscalator(){return !!this.ride&&!this.ride.stairs&&!this.ride.belt}
  get left(){
   const extra=this.link?this.link.length-this.link.travelled:0;
@@ -455,12 +467,15 @@ class Rush{
  get recoveryRate(){return this.block?SPRINT.blocked:this.focus?SPRINT.queue:SPRINT.recover}
  get sprintSeconds(){return this.exhaust?0:this.energy/this.drainRate}
  get recoverSeconds(){return this.exhaust?Math.max(0,SPRINT.unlock-this.energy)/this.recoveryRate:0}
- get canSprint(){return !this.fall&&!this.wet&&!this.slip&&!this.exhaust&&!this.focus&&(!this.ride||this.ride.stairs)&&!this.belt}
+ get canSprint(){return !this.caught&&!this.fall&&!this.wet&&!this.slip&&!this.exhaust&&!this.focus&&(!this.ride||this.ride.stairs)&&!this.belt}
  // Sprint never doubles as a station action. A stale tap cannot scan
  // the next reader or a different lane. Scanning does not move the runner.
  interact(kind){
   if(!kind||kind!==this.needs)return false;
-  if(kind==='bag')this.takeBag();
+  if(kind==='apology'){
+   this.caught.encounter.reply=0;
+   this.emit('apology')
+  }else if(kind==='bag')this.takeBag();
   else{
    const g=this.gate;
    g.ready=true;g.prepared=g.z-this.z;
@@ -560,8 +575,35 @@ class Rush{
   if(before<FALL.land&&fall.age>=FALL.land)this.emit('land');
   if(fall.age>=FALL.stand-1e-9)this.fall=null
  }
+ catchFamily(p){
+  // The parents stop where the impact happened. Dad steps up to the
+  // nearest shoulder, while the other two make space for the runner.
+  const dadX=p.x+31+14*(p.hands||0);
+  const dad=this.x<85?1:this.x>275?-1:dadX>=this.x?1:-1;
+  const pair=this.x<115?1:this.x>245?-1:p.x-18>=this.x?1:-1;
+  p.encounter={age:0,reply:null,x:this.x,z:this.z,dad,pair};
+  p.state='stop';p.hit=p.stopped=true;
+  this.caught=this.block=p;this.bump++;this.chain=0;
+  this.tx=this.x;this.face=0;this.toastTime=0;
+  this.speed=0;this.running=false;
+  this.emit('bump')
+ }
+ waitForApology(dt){
+  const p=this.caught,e=p.encounter;
+  for(const other of this.waves)if(other!==p)advanceTraveller(other,this,dt,0);
+  this.stuck+=dt;this.applyMotion(0,false,dt);
+  e.age+=dt;
+  if(e.reply==null)return;
+  e.reply+=dt;
+  if(e.reply>=FAMILY.release){
+   if(!p.met)this.passes++;
+   p.state='yield';p.stopped=false;p.met=true;
+   this.caught=this.block=null
+  }
+ }
  travel(dt){
   advanceRiders(this,dt);
+  if(this.caught){this.waitForApology(dt);return}
   if(this.fall){this.recoverFall(dt);return}
   const g=this.gate;
   if(!g.active&&this.z>=g.z-(g.kind==='end'?160:328))this.activate(g);
@@ -576,6 +618,7 @@ class Rush{
    }
   }
   this.face=toward(this.face,Math.sign(this.tx-this.x),dt*8);
+  const prevX=this.x;
   let nextX=toward(this.x,this.tx,(this.focus?279:250)*dt);
   const up=this.gates[1],riders=up?.riders;
   if(riders)for(const p of riders){
@@ -638,8 +681,21 @@ class Rush{
    return
   }
   for(const a of this.waves){
+   const prevActorX=a.x;
    advanceTraveller(a,this,dt,dz);
    if(a.part>this.stage)continue;
+   if(a.type==='family'&&!a.encounter&&a.state!=='gone'){
+    const gap=a.z-this.z,width=a.half+17;
+    if(gap> -FAMILY.back&&gap<=FAMILY.gap+dz&&Math.abs(this.x-a.x)<width){
+     // Keep checking on the way alongside the whole row. A player
+     // who has passed their feet or is waiting should never be grabbed.
+     if(dz>0&&gap>=0){this.catchFamily(a);return}
+     const side=prevX<prevActorX?-1:1;
+     const edge=a.x+side*width;
+     this.x=clamp(edge,Math.min(this.x,prevX),Math.max(this.x,prevX));
+     a.x=this.x-side*width
+    }
+   }
    if(a.type==='coffee'&&a.state==='wet'&&!a.slipped&&dz>0){
     // Only the runner's shoes touch the spill. Walking across is safe.
     const width=46*clamp((a.age-.55)/.28,0,1);
@@ -666,7 +722,7 @@ class Rush{
    const across=(this.x-a.x)*a.dir;
    const contact=crossing
     ? !a.hit&&near>6&&across> -48&&across<25
-    : !a.alongside&&dx<a.half+14;
+    : a.type!=='family'&&!a.alongside&&dx<a.half+14;
    if(dz>0&&near>=0&&near<=dz+gap&&contact){
     this.block=a;dz=crossing?0:Math.min(dz,Math.max(0,near-gap));this.stuck+=dt;
     this.chain=0;
@@ -681,7 +737,7 @@ class Rush{
      this.emit('bump')
     }
    }
-   if(!crossing&&dz>0&&near-dz<gap-3)a.alongside=true;
+   if(!crossing&&a.type!=='family'&&dz>0&&near-dz<gap-3)a.alongside=true;
    if(near<=dz){
     a.met=true;this.passes++;
     if(!a.hit&&!a.slipped&&dx<a.half+31){this.near++;this.chain++;this.bestChain=Math.max(this.bestChain,this.chain);this.emit('dodge');this.note('擦肩而过'+(this.chain>1?' ×'+this.chain:''),.56)}
@@ -711,6 +767,11 @@ class Rush{
  }
  hint(touch=true){
   const g=this.gate;
+  if(this.caught){
+   if(this.caught.encounter.reply!=null)return this.forward?'等爸爸松手，接着跑！':'等爸爸松手，按住前进';
+   if(!this.needs)return '哎，爸爸揪住了你的书包！';
+   return touch?'点「对不起！」向他们道歉':'点「对不起！」或按 E 道歉'
+  }
   if(this.fall){
    if(this.fall.age<FALL.rise)return '撞倒了！';
    return this.forward?'正在爬起来，按住就能接着跑':'正在爬起来，站稳后按住前进'

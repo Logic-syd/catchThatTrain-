@@ -113,7 +113,9 @@ test('the family takes hands progressively and blocks a wider path only upstairs
   assert.ok(p.half > middle);
   runUntil(g, () => g.block === p, 'centre blocked');
   g.place(70);
-  runUntil(g, () => p.met, 'go around the family');
+  runUntil(g, () => g.needs === 'apology', 'dad grabs the backpack');
+  assert.equal(g.interact('apology'), true);
+  runUntil(g, () => p.met, 'family lets the runner pass');
 });
 
 test('the untimed tutorial still has only the phone encounter', () => {

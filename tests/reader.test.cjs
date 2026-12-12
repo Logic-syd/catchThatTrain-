@@ -8,6 +8,20 @@ const vm = require('node:vm');
 const { Rush } = require('../dist/game.js');
 const { hotspot } = vm.runInNewContext(fs.readFileSync(require.resolve('../dist/render.js'), 'utf8') + '\nart');
 
+test('the apology button sits below the runner, even at either edge on a small phone', () => {
+  for (const height of [383, 468, 591]) {
+    for (const x of [50, 180, 310]) {
+      const spot = hotspot({ x, needs: 'apology' }, height);
+      assert.equal(spot.kind, 'apology');
+      assert.equal(spot.name, '对不起！');
+      assert.ok(spot.left >= 0 && spot.left + spot.w <= 360);
+      assert.ok(spot.top > height - 85 && spot.top + spot.h <= height);
+      assert.ok(x > spot.left && x < spot.left + spot.w);
+      assert.ok(spot.h >= 54);
+    }
+  }
+});
+
 function approach(kind, lane) {
   const g = new Rush(501);
   g.next = kind === 'metro' ? 0 : kind === 'end' ? 3 : 2;

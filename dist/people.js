@@ -84,6 +84,8 @@ var person = (() => {
   function sprite(type,mode,frame,turn) {
     const can=document.createElement('canvas');
     const down=mode===3;
+    const facing=mode===4, bow=mode===5?frame:0;
+    if(facing||bow)mode=0;
     can.width=down?64:52;can.height=down?56:50;
     let c=can.getContext('2d');
     c.translate(down?32:25,46);
@@ -159,7 +161,7 @@ var person = (() => {
     }
     const [coat,pants]=sets[type];
     const swing=mode?[0,1,2,1,0,-1,-2,-1][frame]:0;
-    const bob=mode?([0,-1,-1,0][frame%4]*(mode===2?2:1)):frame;
+    const bob=mode?([0,-1,-1,0][frame%4]*(mode===2?2:1)):facing?0:bow?Math.floor(bow/2):frame;
     const tilt=mode?turn:0, top=hero?-25:-22;
     const w=hero?9:8;
     // Grounding shadows are fixed even on the airborne running frames.
@@ -188,8 +190,8 @@ var person = (() => {
     box(-w-2,top+2,2*w+4,6,'k',2);
     // Arms move opposite their corresponding legs.
     for(const side of [-1,1]){
-      if((travel&&side===1)||(phone&&side===-1))continue;
-      const arm=-12+Math.round(side*swing*(mode===2?1.8:1));
+      if((travel&&side===1)||(phone&&side===-1)||(facing&&side===-1&&!frame))continue;
+      const arm=-12+Math.round(side*swing*(mode===2?1.8:1))+Math.min(3,bow);
       const x=side*(w+1)-3+(side*swing>1?side:0), y=top+3;
       box(x,arm-3,5,6,'k');r(x+1,arm-2,3,4,'i');r(x+1,arm-2,2,3,'a');
       box(x,y,6,Math.max(5,arm-y),'k',2);
@@ -230,7 +232,7 @@ var person = (() => {
       for(let i=0;i<11;i++){const y=-21+Math.floor(i*.55)+drift;r(-5-i,y,2,4,'k');r(-4-i,y+1,2,2,'D')}
     }
     if(kid){r(-7,-17,14,2,'w');r(-7,-14,13,1,'r')}
-    c.translate(tilt,phone?3:0);
+    c.translate(tilt,phone?3:bow);
     // Head, two ears and an asymmetric highlight cluster.
     const bun=type==='mom', auburn=bun||travel||kid;
     const dark=auburn?'d':'n', mid=auburn?'b':'v', shine=auburn?'o':'z';
@@ -252,6 +254,23 @@ var person = (() => {
       }
     }
     if(type==='dad'||suit){r(-9,-28,3,2,'k');r(6,-28,3,2,'k');r(-7,-27,1,2,'z');r(6,-27,1,2,'z')}
+    if(facing){
+      // Same parted hair, sling bag and glasses as the northbound sprite.
+      box(-8,-31,16,13,'k',3);box(-7,-30,14,11,'i',3);
+      box(-7,-30,13,10,'a',3);r(-7,-31,6,2,'n');r(2,-30,5,2,'n');
+      r(-2,-30,5,1,'k');r(-7,-29,2,2,'k');r(6,-29,1,3,'k');
+      for(const x of [-7,1]){
+        box(x,-27,6,5,'k');r(x+1,-26,4,3,'w');r(x+1,-26,3,1,'s');
+        r(x+2,frame?-25:-26,2,frame?1:3,'k');
+        r(x+1,-22,3,1,'i')
+      }
+      r(-1,-26,2,1,'k');
+      if(frame){r(-2,-21,1,1,'d');r(1,-21,1,1,'d');r(-1,-20,2,1,'d')}
+      else{
+        r(-6,-29,3,1,'k');r(-4,-28,2,1,'k');r(3,-29,3,1,'k');r(2,-28,2,1,'k');
+        r(-2,-22,4,2,'d');r(-1,-21,2,1,'r')
+      }
+    }
     if(phone&&!mode){
       // Head pivots towards the raised screen when the commuter stops.
       box(-11,-31,10,10,'k',2);box(-10,-30,8,8,'a',1);
@@ -266,12 +285,17 @@ var person = (() => {
       box(-3,-37,6,5,'k');r(-2,-36,4,3,'y');
     }
     if(hero){
-      c.save();c.translate(0,-34);cap();c.restore();
+      c.save();c.translate(0,-34+Math.floor(bow/2));cap();
+      if(bow>1){
+        // The cap tips forward, hiding the opening at the nape.
+        box(-6,2,12,4,'j');r(-5,2,10,2,'g');r(-1,2,2,3,'j')
+      }
+      c.restore();
     }
     c.restore();
     // Packs sit above the swinging shoulders but below the back of the cap.
     if(type==='hero'||type==='bag'){
-      const x=tilt+(swing>1?1:swing<-1?-1:0), y=bob+(hero?-24:-21);
+      const x=tilt+(swing>1?1:swing<-1?-1:0), y=bob+(hero?-24:-21)-Math.floor(bow/2);
       c.save();c.translate(x,y);
       pack();
       c.restore();
@@ -300,10 +324,10 @@ var person = (() => {
     }
     return can;
   }
-  function person(ctx,x,y,type,t,move=1,dir=0,scale=1){
+  function person(ctx,x,y,type,t,move=1,dir=0,scale=1,pose=0){
     if(!Object.prototype.hasOwnProperty.call(sets,type))type='bag';
-    const mode=move<=0?0:move>=1.5?2:1;
-    const frame=mode?Math.floor(t*(mode===2?22:14))&7:Math.floor(t*1.6)&1;
+    const mode=pose?type==='dad'?4:5:move<=0?0:move>=1.5?2:1;
+    const frame=pose?mode===4?pose-1:pose:mode?Math.floor(t*(mode===2?22:14))&7:Math.floor(t*1.6)&1;
     const turn=dir>.3?1:dir<-.3?-1:0;
     const key=type+':'+mode+':'+frame+':'+turn;
     let art=cache.get(key);

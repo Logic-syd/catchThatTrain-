@@ -71,6 +71,10 @@ function notify(tag,run){
   }
  }
  if(tag==='bump')tone(140,.15,.07,0,'triangle',60);
+ if(tag==='apology'){
+  tone(528,.14,.037,0,'sine',395);
+  tone(660,.1,.036,.31,'triangle',710);tone(880,.16,.03,.40,'sine')
+ }
  if(tag==='land'){
   tone(155,.24,.105,0,'triangle',42);
   tone(485,.09,.028,.05,'triangle',98);
@@ -131,6 +135,7 @@ function guide(a){
  setText(el('stage'),'新手练习');
 }
 function sprintLabel(a){
+ if(a.caught)return ['冲刺',a.caught.encounter.reply==null?'被拉住了':'等一下'];
  if(a.fall)return ['冲刺',a.fall.age<FALL.rise?'摔倒了':'起身中'];
  if(a.wet)return ['慢行','地面湿滑'];
  if(a.slip)return ['冲刺','脚下打滑'];
@@ -147,7 +152,7 @@ function syncReader(a){
  const spot=art.hotspot(a,world.height);
  if(!spot){reader.hidden=true;shownReader=null;if(movePointer)movePointer.atReader=null;return}
  // A few pixels of thumb wobble shouldn't make a lit reader disappear.
- if(movePointer&&!movePointer.atReader)movePointer.atReader={target:movePointer.target,lane:a.x};
+ if(spot.kind!=='apology'&&movePointer&&!movePointer.atReader)movePointer.atReader={target:movePointer.target,lane:a.x};
  if(!shownReader||shownReader.x!==spot.x||shownReader.y!==spot.y||shownReader.kind!==spot.kind){
   reader.style.left=spot.left+'px';reader.style.top=spot.top+'px';
   reader.style.width=spot.w+'px';reader.style.height=spot.h+'px';
@@ -195,13 +200,13 @@ function update(){
   setText(el('clockLabel'),a.checkedInAt!=null?'检票成功':STATION.clock(0,true)+' 停检');
   setText(el('stage'),a.ticketGate?'杭州东 · '+a.ticketGate:'去杭州东');
   setText(el('meter'),a.landmark+' · '+a.left+'米');
-  const prompt=!touchDevice&&action&&!(action==='metro'&&a.lane!==a.gate.direct)?'点击亮起处或按 E '+shownAction(action):a.hint(touchDevice);
+  const prompt=!touchDevice&&action&&!a.caught&&!(action==='metro'&&a.lane!==a.gate.direct)?'点击亮起处或按 E '+shownAction(action):a.hint(touchDevice);
   setText(el('hint'),wait?(touchDevice?'按住蓝色滑轨下车，站内时间会加快':'按住 W 或蓝色滑轨下车，站内时间会加快'):prompt);
  }
  const target=el('opening');
  target.hidden=!a.precision;
  if(a.precision)target.style.left=((a.gate.xs[a.gate.direct]-50)*100/260)+'%';
- setText(el('moveLabel'),a.onEscalator?(a.ride.walking?'向上走':'随梯上行'):!a.forward?'按住前进':a.locked?'保持按住':a.precision?'对准绿线':a.focus?'滑动选路':'左右滑动');
+ setText(el('moveLabel'),a.caught?(a.caught.encounter.reply==null?'先道歉':'鞠躬中'):a.onEscalator?(a.ride.walking?'向上走':'随梯上行'):!a.forward?'按住前进':a.locked?'保持按住':a.precision?'对准绿线':a.focus?'滑动选路':'左右滑动');
  const pos=movePointer&&!a.locked?movePointer.target:a.x;
  el('thumb').style.left=((pos-50)*100/260)+'%';
  const [label,sub]=learnLeft?['冲刺','第 3 步练习']:sprintLabel(a);
@@ -306,7 +311,7 @@ function result(){
  const title=win?STATION.clock(game.time)+' 通过 '+game.ticketGate:game.missedAction==='end'?'就差最后一次刷证！':'还差 '+game.left+' 米…';
  setText(el('score'),title);
  const idle=game.events.find(r=>r.name==='check');
- const tips=game.stage>=3&&!game.ticketGate?'拿回黄包后，点冲刺键上方的「查看检票口」，再按号码选闸机。':game.belt?'黄包还在传送带上！到跟前点一下黄包。':game.stage===4?game.ticketGate+' 的灯刚刚熄了。到正确的闸机前，点亮起的读卡器刷证。':game.missedAction?'轮到你时，点闸机上亮起的读卡器就能通过。':game.block||game.stuck>4?'人群里堵了 '+STATION.duration(game.stuck)+'。看到有人停下，提前往旁边绕。':idle?.wait>2?'安检队里等了 '+STATION.duration(idle.wait)+'。大箱子过检慢，看看背包多的那队。':'下次把冲刺留给安检后的长廊。';
+ const tips=game.caught?'看到一家三口牵手，提前从两侧绕开。撞到了就点「对不起！」。':game.stage>=3&&!game.ticketGate?'拿回黄包后，点冲刺键上方的「查看检票口」，再按号码选闸机。':game.belt?'黄包还在传送带上！到跟前点一下黄包。':game.stage===4?game.ticketGate+' 的灯刚刚熄了。到正确的闸机前，点亮起的读卡器刷证。':game.missedAction?'轮到你时，点闸机上亮起的读卡器就能通过。':game.block||game.stuck>4?'人群里堵了 '+STATION.duration(game.stuck)+'。看到有人停下，提前往旁边绕。':idle?.wait>2?'安检队里等了 '+STATION.duration(idle.wait)+'。大箱子过检慢，看看背包多的那队。':'下次把冲刺留给安检后的长廊。';
  setText(el('quip'),win?(game.time<2?'刚坐稳，妈妈的消息就来了。「赶上没？」你喘着气回了三个字。「稳得很。」':STATION.departure+'，车开了。你给妈妈回了条消息，「上车啦，到杭州再给你打电话。」'):tips);
  const st=el('stats');st.replaceChildren();
  for(const val of ['受阻 '+game.bump+' 次','排队 '+STATION.duration(game.wait),game.link?'绕路 '+Math.ceil(game.link.travelled/12)+' 米':'险过 '+game.near+' 次']){

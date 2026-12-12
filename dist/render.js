@@ -173,7 +173,36 @@ const art=(()=>{
    if(g.exits)exitSigns(a,g,y)
   }
  }
+ // All offsets are measured from the runner's shoes at impact.
+ function familyPose(p){
+  const e=p.encounter,reply=e.reply??0;
+  const reach=smooth(e.age/FAMILY.reach),leave=smooth((reply-.22)/.56);
+  const drift=224*Math.max(0,reply-.64),sep=31+14*(p.hands||0);
+  const mix=(from,to)=>from+(to-from)*reach;
+  const pair=e.pair*(73+48*leave+drift);
+  return {
+   dadX:mix(p.x+sep-e.x,e.dad*(39+49*leave+drift)),
+   dadY:mix(e.z-p.z,-19-8*leave),
+   momX:mix(p.x-sep-e.x,pair-21),kidX:mix(p.x-e.x,pair+21),
+   pairY:mix(e.z-p.z,-127-12*leave),
+   grip:smooth((e.age-.14)/.22)*(1-smooth(reply/.18)),
+   walking:reach<1||reply>.22,turned:e.age>=.14&&reply<.48
+  }
+ }
+ function stoppedFamily(p,y){
+  const e=p.encounter,f=familyPose(p),dir=e.dad;
+  const base=y+p.z-e.z,walk=f.walking?1:0;
+  const mx=e.x+f.momX,kx=e.x+f.kidX,my=base+f.pairY;
+  // Mum keeps hold of the child when Dad lets go to turn around.
+  r(mx+10,my-23,kx-mx-20,7,ink);r(mx+10,my-21,kx-mx-20,3,'#ffb879');
+  person(c,mx,my,'mom',t,walk,e.pair,1.43);
+  person(c,kx,my+2,'kid',t+.21,walk,e.pair,1.5);
+  c.save();c.translate(Math.round(e.x+f.dadX),Math.round(base+f.dadY));c.scale(dir,1);
+  person(c,0,0,'dad',t,f.turned?0:1,1,1.52,f.turned?(e.reply>=.18?2:1):0);
+  c.restore()
+ }
  function family(p,y){
+  if(p.encounter){stoppedFamily(p,y);return}
   const x=p.x,ph=p.age*clamp(p.pace/30,.55,.88)+p.phase,join=p.hands||0,sep=31+14*join;
   const lag=12*(1-join);
   if(join>.12){
@@ -187,6 +216,54 @@ const art=(()=>{
   person(c,x-sep,y,'mom',ph,.83,-.4,1.43);
   person(c,x+sep,y,'dad',ph+.22,.95,.4,1.46);
   person(c,x,y+lag,'kid',ph+.21,1,0,1.5)
+ }
+ function grabPack(x,hy,p){
+  const e=p.encounter,f=familyPose(p);
+  if(!f.turned||e.reply>=.18)return;
+  c.save();c.translate(Math.round(x),hy);c.scale(e.dad,1);
+  const ax=Math.abs(f.dadX)-12,ay=f.dadY-28;
+  const gx=Math.round(ax+(11-ax)*f.grip),gy=Math.round(ay+14+(-36-ay-14)*f.grip);
+  // A bent sleeve and a closed hand reach over the visible yellow strap.
+  for(const [w,col] of [[6,ink],[4,'#355799'],[3,'#3385c6']]){
+   for(let i=0;i<=12;i++){
+    const u=i/12;
+    r(ax+(gx-ax)*u-w,ay+(gy-ay)*u+Math.sin(u*Math.PI)*5-w,w*2,w*2,col)
+   }
+  }
+  plate(gx-6,gy-5,12,11,'#eb905e');r(gx-4,gy-4,7,6,'#ffd199');
+  r(gx-5,gy-2,5,2,'#fff2bb');r(gx-4,gy+1,4,1,'#b55a42');
+  if(e.age>.29&&e.age<.57)for(let i=0;i<3;i++)r(gx-2+6*i,gy-16+2*i,3,6,gold);
+  c.restore()
+ }
+ function familyTalk(a,x,hy){
+  const e=a.caught.encounter,f=familyPose(a.caught),said=e.reply!=null;
+  if(e.age<.32)return;
+  const dx=x+f.dadX,reply=said&&e.reply>.22;
+  const line=reply?'没事，慢点啊！':'哎！撞到人啦！';
+  const cx=clamp(Math.round(dx-45*e.pair),74,286);
+  const tail=clamp(Math.round(dx),cx-54,cx+54);
+  const cy=hy-108,bg=reply?'#e1fff2':'#fff8df';
+  if(!said||e.reply<.71){
+   plate(cx-68,cy-18,136,36,bg);
+   for(let j=0;j<10;j++)r(tail-9+j,cy+17+j,19-2*j,1,ink);
+   for(let j=0;j<8;j++)r(tail-7+j,cy+15+j,15-2*j,1,bg);
+   text(line,cx,cy,ink,17)
+  }
+  if(said){
+   if(e.reply<.59)sign('对不起！',clamp(x,60,300),hy+40,92,green,17);
+   return
+  }
+  const s=hotspot(a,c.canvas.height);
+  if(!s)return;
+  const bx=s.x,by=s.y,pointer=clamp(Math.round(x),bx-55,bx+55);
+  // A reply bubble at thumb height. Its hit area never moves or pulses.
+  plate(bx-71,by-26,142,54,'#cd7029');
+  plate(bx-71,by-28,142,51,'#ffc549');r(bx-67,by-25,134,3,'#ffeda1');
+  for(let j=0;j<8;j++)r(pointer-j,by-35+j,2*j+1,1,ink);
+  for(let j=0;j<8;j++)r(pointer-j,by-31+j,2*j+1,1,'#ffc549');
+  plate(bx-55,by-13,25,18,white);r(bx-51,by+3,6,6,ink);r(bx-49,by+2,3,4,white);
+  for(let j=0;j<3;j++)r(bx-51+j*6,by-6,4,4,ink);
+  text(s.name,bx+20,by-2,ink,20)
  }
  function passengerDoor(p,y,dir){
   if(y<-20||y>c.canvas.height+92)return;
@@ -327,6 +404,10 @@ const art=(()=>{
  function hotspot(a,h){
   const kind=a.needs;
   if(!kind)return null;
+  if(kind==='apology'){
+   const x=Math.round(Math.max(86,Math.min(274,a.x))),y=h-34;
+   return {x,y,left:x-74,top:y-30,w:148,h:60,kind,name:'对不起！'}
+  }
   const bag=kind==='bag',g=a.gate;
   const x=g.xs[a.lane]+(bag?23:27);
   const y=Math.round(h-85+a.z-g.z-(bag?228:41));
@@ -443,6 +524,9 @@ const art=(()=>{
    const p=a.waves[i],y=(p.part?farScroll:nearScroll)-p.z;
    if(p.part>a.stage&&!(p.part===1&&approachingStreet)||y>h+70||y<-1)continue;
    c.save();c.translate(passengerX(p.z),0);
+   if(p.type==='family'||p.part>=2&&p.state==='leave'){
+    c.beginPath();c.rect(34,0,292,h);c.clip()
+   }
    npc(p,y);c.restore()
   }
   const x=a.x+runnerOffset;
@@ -454,9 +538,11 @@ const art=(()=>{
   }
   // Warm player marker keeps the cap readable amid commuters.
   const lean=!lesson&&a.speed>0&&!a.focus?stationRoute.heading(a.z):0;
-  plate(x-23,hy+6,46,7,gold);
-  for(let k=0;k<7;k++)r(x-7+k,hy+13+k,15-2*k,1,ink);
-  for(let k=0;k<5;k++)r(x-5+k,hy+11+k,11-2*k,1,gold);
+  if(!a.caught){
+   plate(x-23,hy+6,46,7,gold);
+   for(let k=0;k<7;k++)r(x-7+k,hy+13+k,15-2*k,1,ink);
+   for(let k=0;k<5;k++)r(x-5+k,hy+11+k,11-2*k,1,gold)
+  }
   if(a.slip>0){
    // Feet remain anchored even when the runner is steadying their upper body.
    const k=1-a.slip/.68;
@@ -470,13 +556,16 @@ const art=(()=>{
   if(a.fall)knockdown(x,hy,a.fall);
   else{
    const still=a.speed<5||a.belt||a.ride?.belt||a.onEscalator&&!a.ride.walking;
-   person(c,x,hy,a.belt||a.ride?.belt?'unpacked':'hero',t,still?0:a.running?2:1,Math.abs(a.face)>.3?a.face:lean*1.6,1.64)
+   const reply=a.caught?.encounter.reply??0;
+   const bow=Math.round(5*smooth(reply/.21)*(1-smooth((reply-.29)/.28)));
+   person(c,x,hy,a.belt||a.ride?.belt?'unpacked':'hero',t,still?0:a.running?2:1,Math.abs(a.face)>.3?a.face:lean*1.6,1.64,bow)
   }
+  if(a.caught){grabPack(x,hy,a.caught);familyTalk(a,x,hy)}
   if(a.slip>0)c.restore();
   if(a.gate?.ready&&a.focus){
    c.save();c.translate(9,-9);plate(x+14,hy-45,17,16,green);r(x+18,hy-37,2,2,white);r(x+20,hy-35,3,2,white);r(x+22,hy-37,2,2,white);r(x+24,hy-39,2,2,white);r(x+26,hy-41,2,2,white);c.restore();
   }
-  if(a.needs)scanner(hotspot(a,h));
+  if(a.needs&&!a.caught)scanner(hotspot(a,h));
   if(a.block&&!a.fall){
    const b=a.block;
    if(b.reaction>0){
