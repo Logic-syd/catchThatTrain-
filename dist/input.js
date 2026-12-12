@@ -185,8 +185,8 @@ function update(){
   setText(el('time'),STATION.clock(a.time));
   setText(el('clockLabel'),a.checkedInAt!=null?'检票成功':STATION.clock(0,true)+' 停检');
   setText(el('stage'),a.ticketGate?'杭州东 · '+a.ticketGate:'去杭州东');
-  setText(el('meter'),CHAPTERS[a.stage]+' · '+a.left+'米');
-  setText(el('hint'),wait?(touchDevice?'按住蓝色滑轨出发，站内时间会加快':'按住 W 或蓝色滑轨出发，站内时间会加快'):(!touchDevice&&action?'点击亮起处或按 E '+shownAction(action):a.hint(touchDevice)));
+  setText(el('meter'),a.landmark+' · '+a.left+'米');
+  setText(el('hint'),wait?(touchDevice?'按住蓝色滑轨下车，站内时间会加快':'按住 W 或蓝色滑轨下车，站内时间会加快'):(!touchDevice&&action?'点击亮起处或按 E '+shownAction(action):a.hint(touchDevice)));
  }
  setText(el('moveLabel'),!a.forward?'按住前进':a.locked?'保持按住':a.focus?'滑动选路':'左右滑动');
  const pos=movePointer&&!a.locked?movePointer.target:a.x;

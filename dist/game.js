@@ -28,7 +28,6 @@ const STATION={
  }
 };
 const SPRINT={floor:19,stairs:29,recover:12,queue:14,blocked:9,unlock:32};
-const CHAPTERS=['地铁出站','上出发层','进站安检','虹桥长廊','检票口'];
 const closest=(a,x)=>a.reduce((k,v,i)=>Math.abs(v-x)<Math.abs(a[k]-x)?i:k,0);
 function queues(rng,security){
  const variants=security?[
@@ -294,6 +293,13 @@ class Rush{
  }
  get locked(){return !!(this.ride||this.belt||(this.focus&&this.gate.ready))}
  get left(){return Math.max(0,Math.ceil((END-this.z)/12))}
+ get landmark(){
+  if(this.stage===0)return this.z<78?'地铁车厢':'地铁出站';
+  if(this.stage===1)return this.focus||this.ride?'上出发层':'商业街';
+  if(this.stage===2)return this.belt||this.ride?'取行李':'进站安检';
+  if(this.stage===3)return this.z<3060?'候车大厅':'虹桥长廊';
+  return '检票口'
+ }
  get drainRate(){return this.ride?.stairs?SPRINT.stairs:SPRINT.floor}
  get recoveryRate(){return this.block?SPRINT.blocked:this.focus?SPRINT.queue:SPRINT.recover}
  get sprintSeconds(){return this.exhaust?0:this.energy/this.drainRate}
@@ -361,7 +367,7 @@ class Rush{
    this.note('身份证通过，等黄包出来',.84);
   }else{
    this.next++;this.stage=1;g.passed=true;
-   this.note('已出地铁，往铁路出发层跑',1.6);this.tx=this.x;
+   this.note('穿过商业街，跟着「铁路出发」走',1.8);this.tx=this.x;
   }
  }
  takeBag(){
@@ -384,6 +390,12 @@ class Rush{
   }
   this.face=toward(this.face,Math.sign(this.tx-this.x),dt*8);
   this.x=toward(this.x,this.tx,(this.focus?279:250)*dt);
+  // Steer inside the doorway first. Keep the requested lane so a held
+  // swipe continues naturally once the runner clears the two door posts.
+  if(this.z<90){
+   const reach=68+62*smooth((this.z-72)/18);
+   this.x=clamp(this.x,180-reach,180+reach)
+  }
   this.lane=closest(g.xs,this.x);
   // Walking, the station clock and queue service are independent.
   const wants=this.forward&&this.holding&&this.canSprint;
@@ -498,8 +510,8 @@ class Rush{
   }
   if(this.toastTime>0)return this.toast;
   if(this.waves.some(p=>p.type==='cross'&&!p.met&&p.state!=='hidden'))return '有人横穿！松一下，或者绕到箱子后面';
-  if(this.stage===0)return this.z<245?'左右滑动，绕开堵在车门口的人':'前面是地铁出口，找空闸机';
-  if(this.stage===1)return '跟着「铁路出发」上楼';
+  if(this.stage===0)return this.z<72?'往前跑出车厢，注意门口的人':this.z<245?'左右滑动，绕开堵在车门口的人':'前面是地铁出口，找空闸机';
+  if(this.stage===1)return '沿商业街转弯，找上楼的扶梯';
   if(this.stage===2)return '上楼先验身份证，再过安检';
   if(this.canCheckGate)return '去杭州东，记得先查检票口！';
   if(this.left<=55)return '看清牌子，左右滑到 '+this.ticketGate;

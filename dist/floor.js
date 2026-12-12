@@ -13,7 +13,7 @@ function drawFloor(ctx, w, h, scroll, zone, t) {
     // Stone, grout, reflected light, lane inlay, enamel, enamel in light, rim, glass
     const [stone,joint,shine,inlay,enamel,light,rim,glass] = ({
       metro:['#c9e6db','#a8cec4','#f2fff1','#76b9ac','#1a807c','#46c4ae','#6796a1','#8ed7cf'],
-      up:   ['#cee4ed','#a9c7d7','#f9ffff','#78aed0','#216799','#46add7','#6286a2','#81c9e0'],
+      up:   ['#f3d9b6','#d9b091','#fff8d9','#c68662','#a5523b','#f2a549','#9c7561','#82c8bc'],
       check:['#b8d5d3','#96bfbe','#e3f8f2','#599e9e','#155864','#209494','#5a8791','#73b4be'],
       hall: ['#f1e4c8','#d7c6ae','#fffbe1','#d1a776','#a5543c','#e58b4f','#8b8b8c','#9dc6cb']
     })[zone] || ['#c9e6db','#a8cec4','#f2fff1','#76b9ac','#1a807c','#46c4ae','#6796a1','#8ed7cf'];
@@ -70,7 +70,7 @@ function drawFloor(ctx, w, h, scroll, zone, t) {
       }
       g.restore();
     }
-    for(let y=56;y<H;y+=240) {
+    if(zone==='practice')for(let y=56;y<H;y+=240) {
       // Direction is a low contrast stencil to stay behind moving luggage.
       const paint = enamel + (check?'59':hall?'50':'54');
       for(let i=0;i<8;i++)r(178-i*2,y+2*i,4+4*i,2,paint);

@@ -90,7 +90,7 @@ const art=(()=>{
    sign('铁路出发   2F',180,y-183,142,deep,16)
   }else{
    if(check&&!g.entered)sign('先验身份证  再安检',180,y-181,190,ink,16);
-   if(last&&!g.entered)departureBoard(y-157,a);
+   if(last&&!g.entered)departureBoard(y-157+clamp(464-c.canvas.height,0,14),a);
    if(check&&a.belt)sign('安检出口',180,y-263,110,green,16);
    if(g.kind==='metro'&&!g.entered)sign('地铁出站',180,y-100,114,green,16);
    for(let i=0;i<g.xs.length;i++){
@@ -213,14 +213,19 @@ const art=(()=>{
   for(let k=0;k<6;k++)r(tail-5+k,cy+12+k,11-2*k,1,bg);
   text(line,x,cy,ink,16)
  }
- function platform(y,t){
-  r(34,y+10,292,14,'#dc9e36');r(34,y+10,292,10,'#ffda57');
-  for(let x=36;x<323;x+=7)r(x,y+14,4,4,'#d5942d');
-  r(0,y+26,360,87,ink);r(0,y+29,360,74,deep);r(0,y+77,360,23,'#72929c');
-  for(let x of [-9,253]){
-   plate(x,y+29,116,76,white);r(x+2,y+65,112,7,green);r(x+15,y+35,85,27,deep);
-   r(x+18,y+37,79,12,'#64879c')
-  }
+ // Hanging wayfinding panels stay upright as the concourse changes direction.
+ function direction(y,label,dir,colour){
+  const x=180,w=label.length*17+65;
+  plate(x-w/2+2,y-14,w,36,'#1c344b43');
+  plate(x-w/2,y-18,w,35,colour);
+  r(x-w/2+2,y+12,w-4,3,gold);
+  const ax=x-w/2+21;
+  r(ax-11,y-13,23,22,white);
+  c.save();c.translate(ax,y-2);c.rotate(dir*Math.PI/4);
+  r(-2,-6,4,14,ink);
+  for(let n=0;n<6;n++)r(-2-n,-8+n,4+2*n,2,ink);
+  c.restore();
+  text(label,x+15,y-2,white,17)
  }
  function departureBoard(y,a){
   if(y<-24||y>c.canvas.height+24)return;
@@ -230,16 +235,17 @@ const art=(()=>{
   text(a.ticketGate||'--',216,y-2,a.ticketGate?gold:mist,20);
   text(a.checkedInAt!=null?'检票成功':a.closingSoon?'即将停检':'正在检票',283,y-2,a.closingSoon?'#ff8570':mint,16)
  }
- function hallSigns(a,hy){
+ function hallSigns(a,hy,project){
   // Number the earlier gates in order along the same concourse.
   const first=parseInt(a.gate.labels[0],10)-4;
   for(let n=0;n<4;n++){
-   const y=hy+a.z-(3090+490*n);
-   if(y<-38||y>hy-58)continue;
-   const side=n%2===0,x=side?0:304;
+   const z=3090+490*n,y=hy+a.z-z;
+   if(y<(a.z<3040?50:-38)||y>hy-58)continue;
+   const side=n%2===0,shift=project(z);
+   const x=clamp((side?0:304)+shift,0,304);
    plate(x,y,56,35,ink);r(x+3,y+30,50,3,gold);
    text((first+n)+'A',x+28,y+15,white,18);
-   for(let v of [0,1,2])hintArrow(180,y+v*13,'#c39663');
+   if(n>=2)for(let v=0;v<3;v++)hintArrow(180+shift,y+v*13,'#c39663');
   }
   if(a.running){
    for(let i=0;i<12;i++){
@@ -295,30 +301,45 @@ const art=(()=>{
   c=canvas.getContext('2d',{alpha:false});c.imageSmoothingEnabled=false;
   t=a.t;
   let h=canvas.height,hy=h-(a.running?83:85);
-  let zone=a.stage>=3?'hall':['metro','up','check'][a.stage];
-  drawFloor(c,360,h,hy+a.z,zone,t);
-  // Keep the decorative bays quieter than the travellers in the aisle.
-  for(const edge of [0,326])r(edge,0,34,h,'#d7e3df5c');
-  if(a.z<120)platform(hy+a.z,t);
+  const lesson=a.lesson!==undefined;
+  const scroll=hy+a.z,cam=lesson?0:stationRoute.camera(a.z);
+  const project=z=>lesson?0:Math.round(stationRoute.centre(z))-cam;
+  // Close encounters line up at the runner's stopping distance so a
+  // sidestep on a bend has the same clearance as one on a straight.
+  const runnerOffset=project(a.z);
+  const passengerX=z=>runnerOffset+Math.round((project(z)-runnerOffset)*smooth((Math.abs(z-a.z)-73)/98));
+  if(lesson)drawFloor(c,360,h,scroll,'practice',t);
+  else stationRoute.paint(c,scroll,cam,h);
+  if(a.z<212)drawCarriage(c,scroll,smooth(.10+t/.4));
   for(const p of a.waves)if(p.type==='cross'||p.type==='child'||p.incident&&p.part===0){
-   passengerDoor(p,hy+a.z-p.z0,p.dir);
-   passengerDoor(p,hy+a.z-p.z0-10,-p.dir)
+   const dx=project(p.z0);
+   c.save();c.translate(dx,0);
+   passengerDoor(p,scroll-p.z0,p.dir);
+   passengerDoor(p,scroll-p.z0-10,-p.dir);
+   c.restore()
   }
-  if(a.stage===3)hallSigns(a,hy);
-  for(const g of a.gates)paintGate(a,g,hy+a.z-g.z);
+  if(a.stage===3)hallSigns(a,hy,project);
+  if(a.stage>=3)drawTracks(c,scroll-END,t,a.checkedInAt!=null);
+  for(const g of a.gates){
+   if(g.kind==='end'&&a.stage<3)continue;
+   c.save();c.translate(project(g.z),0);
+   paintGate(a,g,scroll-g.z);c.restore()
+  }
   for(let i=a.waves.length-1;i>=0;i--){
-   const p=a.waves[i],y=hy+a.z-p.z;
+   const p=a.waves[i],y=scroll-p.z;
    if(p.part>a.stage||y>h+70||y<-1)continue;
-   npc(p,y)
+   c.save();c.translate(passengerX(p.z),0);
+   npc(p,y);c.restore()
   }
+  const x=a.x+runnerOffset;
   if(a.running){
    for(let i=0;i<7;i++){
-    const k=(i%2?1:-1),x=a.x+k*(7+i*2);
-    r(x,hy+(Math.floor(t*106+7*i)%37),i%2+1,7+i%4,i%2?white:'#ffdc56');
+    const k=(i%2?1:-1),trail=x+k*(7+i*2);
+    r(trail,hy+(Math.floor(t*106+7*i)%37),i%2+1,7+i%4,i%2?white:'#ffdc56');
    }
   }
   // Warm player marker keeps the cap readable amid commuters.
-  let x=a.x;
+  const lean=!lesson&&a.speed>0&&!a.focus?stationRoute.heading(a.z):0;
   plate(x-23,hy+6,46,7,gold);
   for(let k=0;k<7;k++)r(x-7+k,hy+13+k,15-2*k,1,ink);
   for(let k=0;k<5;k++)r(x-5+k,hy+11+k,11-2*k,1,gold);
@@ -332,7 +353,7 @@ const art=(()=>{
    }
    c.save();c.translate(x,hy);c.rotate(Math.sin(3*Math.PI*k)*(1-k)*.38);c.translate(-x,-hy)
   }
-  person(c,x,hy,a.belt||a.ride?.belt?'unpacked':'hero',t,a.speed<5||a.belt||a.ride&&!a.ride.stairs?0:a.running?2:1,a.face,1.64);
+  person(c,x,hy,a.belt||a.ride?.belt?'unpacked':'hero',t,a.speed<5||a.belt||a.ride&&!a.ride.stairs?0:a.running?2:1,Math.abs(a.face)>.3?a.face:lean*1.6,1.64);
   if(a.slip>0)c.restore();
   if(a.gate?.ready&&a.focus){
    c.save();c.translate(9,-9);plate(x+14,hy-45,17,16,green);r(x+18,hy-37,2,2,white);r(x+20,hy-35,3,2,white);r(x+22,hy-37,2,2,white);r(x+24,hy-39,2,2,white);r(x+26,hy-41,2,2,white);c.restore();
@@ -351,7 +372,11 @@ const art=(()=>{
     for(let i=0;i<6;i++)r(x+d*(41-i+Math.sin(t*12)*3),hy-25-i,4,2*i+2,i===5?white:'#d4472d')
    }
   }
-  if(!a.focus&&!a.locked)for(const p of a.waves)dialogue(p,hy+a.z-p.z,a);
+  if(!a.focus&&!a.locked)for(const p of a.waves){
+   if(p.part>a.stage||p.met||p.z-a.z>205)continue;
+   c.save();c.translate(passengerX(p.z),0);
+   dialogue(p,scroll-p.z,a);c.restore()
+  }
   if((a.t===0||a.lesson===0)&&a.z<62){
    plate(x-15,hy-109,30,24,ink);
    text('你',x,hy-98,gold,16);
@@ -364,7 +389,12 @@ const art=(()=>{
     hintArrow(lane,y+2+4*Math.sin(t*5),green);
    }
   }
-  if(a.lesson===undefined&&a.t===0)departureBoard(28,a);
+  if(!lesson){
+   if(a.z<110)direction(29,'铁路出发',1,'#166456');
+   if(a.z>640&&a.z<910)direction(29,'虹桥商业街',-1,'#694030');
+   if(a.z>=1060&&a.z<1252)direction(29,'铁路出发',1,'#24496b');
+   if(a.z>=1734&&a.z<1940)direction(29,'进站安检',-1,'#145e60');
+  }
   if(a.stage===3&&a.z<3040&&a.hallStart)departureBoard(29,a);
   if(a.stage===3&&a.closingSoon&&a.z>=3040){
    const left=STATION.remaining(a.time);
