@@ -2,7 +2,7 @@
 // Run with node --test tests/movement.test.cjs. Only the public controls drive the simulation.
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { Rush } = require('../dist/game.js');
+const { Rush, nextChallenge } = require('../dist/game.js');
 const hz = 120, dt = 1 / hz;
 const game = (seed = 501, limit = 130) => new Rush(seed, () => {}, limit);
 
@@ -22,6 +22,7 @@ function freeze(g, seconds, where) {
 }
 
 function guide(g, upstairs) {
+  if (g.stage >= 3 && !g.ticketGate) assert.equal(g.checkGate(), true);
   g.setHold(!g.focus && !g.block && g.energy > 5);
   if (g.needs) {
     const kind = g.needs;
@@ -31,7 +32,8 @@ function guide(g, upstairs) {
     const gate = g.gate;
     const lane = gate.kind === 'up' && upstairs === 'stairs' ? 1 :
       gate.kind === 'up' && upstairs === 'slow' ? 2 - gate.fast :
-      gate.correct ?? gate.fast ?? gate.qs.reduce((best, q, i) => q.end < gate.qs[best].end ? i : best, 0);
+      gate.kind === 'end' ? gate.labels.indexOf(g.ticketGate) :
+      gate.fast ?? gate.qs.reduce((best, q, i) => q.end < gate.qs[best].end ? i : best, 0);
     g.place(gate.xs[lane]);
   } else if (!g.locked) {
     const near = g.waves.filter(a => !a.met && a.z - g.z < 141);
@@ -61,6 +63,7 @@ function passed(g) {
   assert.equal(g.outcome, 'win', 'seed ' + g.seed + ' at z=' + g.z);
   assert.deepEqual(g.events.map(e => e.name), ['metro', 'up', 'check', 'bag', 'end']);
   assert.equal(g.events.at(-1).lane, g.gates.at(-1).correct);
+  assert.equal(g.ticketGate, g.gates[3].labels[g.gates[3].correct]);
   assert.ok(g.time >= 0);
 }
 
@@ -226,20 +229,61 @@ for (const path of ['stairs', 'fast', 'slow']) {
   });
 }
 
-test('wrong final gate has no action; switching to 12A still requires the correct tap', () => {
+test('checking the ticket unlocks only after collecting the bag and never interrupts a run', () => {
+  const g = game();
+  for (const kind of ['metro', 'check', 'bag']) {
+    seek(g, r => r.needs === kind, kind);
+    assert.equal(g.ticketGate, '');
+    assert.equal(g.checkGate(), false, 'too early at ' + kind);
+    assert.equal(g.ticketGate, '');
+    assert.equal(g.needs, kind);
+    assert.equal(g.interact(kind), true);
+  }
+  assert.equal(g.stage, 3);
+  assert.equal(g.ticketGate, '');
+  const { x, z, t, time, forward } = g;
+  assert.equal(forward, true);
+  const end = g.gates[3];
+  assert.equal(g.checkGate(), true);
+  assert.match(g.ticketGate, /^\d+[A-Z]$/);
+  assert.equal(g.ticketGate, end.labels[end.correct]);
+  assert.notEqual(g.ticketGate, end.labels[1 - end.correct]);
+  assert.equal(g.checkGate(), false, 'duplicate lookup');
+  assert.equal(g.ticketGate, end.labels[end.correct]);
+  assert.deepEqual([g.x, g.z, g.t, g.time, g.forward], [x, z, t, time, forward]);
+  assert.deepEqual(g.events.map(e => e.name), ['metro', 'up', 'check', 'bag']);
+  tick(g, .1);
+  assert.ok(g.z > z && g.time < time, 'the runner and clock keep moving');
+  passed(drive(g));
+});
+
+test('consecutive challenges change the ticket destination, not just its side', () => {
+  const target = g => g.gates[3].labels[g.gates[3].correct];
+  let g = game();
+  for (let i = 0; i < 1000; i++) {
+    const next = nextChallenge(g.seed);
+    assert.equal(next.ticketGate, '');
+    assert.notEqual(target(next), target(g), 'same destination after seed ' + g.seed);
+    g = next;
+  }
+});
+
+test('wrong final gate has no action; switching to the ticketed gate still requires the correct tap', () => {
   const g = game();
   seek(g, r => r.needs === 'metro', 'metro');
   g.setHold(false);
   tick(g, 8);
   assert.ok(g.gate.kind === 'metro' && !g.gate.entered);
   assert.equal(g.needs, 'metro');
-  seek(g, r => r.focus && r.gate.kind === 'end', 'approach 12A');
+  seek(g, r => r.focus && r.gate.kind === 'end', 'approach the final gates');
   const end = g.gate;
+  assert.equal(g.ticketGate, end.labels[end.correct]);
   assert.equal(g.interact('end'), false, 'cannot validate from a distance');
   g.place(end.xs[1 - end.correct]);
   g.setHold(true);
   tick(g, 5);
   assert.equal(g.lane, 1 - end.correct);
+  assert.notEqual(end.labels[g.lane], g.ticketGate);
   assert.equal(g.needs, '');
   assert.equal(g.interact('end'), false);
   assert.ok(!end.ready && !end.entered && !g.outcome);
@@ -247,8 +291,8 @@ test('wrong final gate has no action; switching to 12A still requires the correc
   g.place(end.xs[end.correct]);
   g.tick(dt);
   assert.equal(g.interact('end'), false, 'cannot tap while steering between gates');
-  seek(g, r => r.needs === 'end', 'aligned 12A reader');
-  freeze(g, 1, 'waiting at 12A');
+  seek(g, r => r.needs === 'end', 'aligned ticketed reader');
+  freeze(g, 1, 'waiting at ' + g.ticketGate);
   assert.equal(g.lane, end.correct);
   assert.equal(g.interact('end'), true);
   g.place(end.xs[1 - end.correct]);
@@ -312,9 +356,9 @@ test('seeded complete runs in normal and tight modes', t => {
   }
 });
 
-test('a 12A scan just before cutoff still counts when the player releases the rail to tap', () => {
+test('a ticketed scan just before cutoff still counts when the player releases the rail to tap', () => {
   const g = game(501, 54);
-  seek(g, r => r.needs === 'end', '12A');
+  seek(g, r => r.needs === 'end', 'ticketed reader');
   g.setForward(false);
   tick(g, g.time - .1);
   assert.ok(g.time > 0 && g.time < .11);

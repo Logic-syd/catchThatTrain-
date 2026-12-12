@@ -8,7 +8,7 @@ const vm = require('node:vm');
 const { Rush } = require('../dist/game.js');
 const { hotspot } = vm.runInNewContext(fs.readFileSync(require.resolve('../dist/render.js'), 'utf8') + '\nart');
 
-function reach(kind, lane) {
+function approach(kind, lane) {
   const g = new Rush(501);
   g.next = kind === 'metro' ? 0 : kind === 'end' ? 3 : 2;
   const gate = g.gate;
@@ -19,6 +19,12 @@ function reach(kind, lane) {
   if (kind === 'end') gate.correct = lane;
   g.x = g.tx = gate.xs[lane];
   g.setForward(true);
+  return g;
+}
+
+function reach(kind, lane) {
+  const g = approach(kind, lane);
+  if (kind === 'end') assert.equal(g.checkGate(), true);
   for (let i = 0; i < 540 && g.needs !== kind; ++i) {
     if (g.needs === 'check' && kind === 'bag') g.interact('check');
     g.tick(1 / 120);
@@ -26,6 +32,40 @@ function reach(kind, lane) {
   assert.equal(g.needs, kind);
   return g;
 }
+
+test('guessing the correct lane cannot bypass the lookup, which still works at the reader', () => {
+  for (const lane of [0, 1]) {
+    const g = approach('end', lane);
+    const gate = g.gate;
+    for (let i = 0; i < 240; i++) g.tick(1 / 120);
+    assert.equal(g.stage, 4);
+    assert.equal(g.ticketGate, '');
+    assert.equal(g.lane, gate.correct);
+    const { z, x, time } = g;
+    for (let i = 0; i < 120; i++) g.tick(1 / 120);
+    assert.equal(g.z, z, 'held forward cannot walk through');
+    assert.ok(g.time < time, 'the deadline still approaches');
+    assert.equal(g.needs, '');
+    assert.equal(hotspot(g, 383), null);
+    assert.equal(g.interact('end'), false);
+    assert.ok(!gate.ready && !gate.entered && !g.outcome);
+    g.setForward(false);
+    assert.equal(g.checkGate(), true);
+    assert.equal(g.ticketGate, gate.labels[lane]);
+    assert.equal(g.checkGate(), false);
+    assert.deepEqual([g.x, g.z, g.events.length], [x, z, 0]);
+    assert.equal(g.needs, 'end');
+    assert.equal(hotspot(g, 383).kind, 'end');
+    assert.ok(!gate.ready && !gate.entered, 'looking up the gate is not a scan');
+    assert.equal(g.interact('end'), true);
+    g.tick(1 / 120);
+    assert.equal(g.outcome, null, 'the runner still has to walk through');
+    g.setForward(true);
+    for (let i = 0; i < 120; i++) g.tick(1 / 120);
+    assert.equal(g.outcome, 'win');
+    assert.deepEqual(g.events.map(e => e.name), ['end']);
+  }
+});
 
 for (const kind of ['metro', 'check', 'bag', 'end']) {
   test(kind + ' touch area stays on the visible object in every lane, including on short screens', () => {

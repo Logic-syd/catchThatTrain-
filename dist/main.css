@@ -31,6 +31,7 @@ h2{font-size:23px;margin:3px 0;font-weight:400;line-height:1.32}
 .ticket{display:flex;align-items:center;background:#dcebed;border:2px solid #426279;border-radius:4px;padding:8px 0}
 .ticket>div:first-child{width:84px;display:grid;place-items:center;border-right:2px dashed #7e9a9d;margin-right:17px}
 .ticket strong{font-size:28px;color:#143f6b;font-weight:400}
+.ticket .pending{font-size:21px;margin-top:3px;color:#425368}
 .ticket h2{display:flex;align-items:center;gap:12px;line-height:1.12}
 .ticket em{color:var(--green);font-size:15px;font-style:normal}
 .ticket span{font-size:15px}
@@ -82,7 +83,23 @@ small{font-size:14px}
 #box.short .aim p{font-size:15px;line-height:1.4}
 footer{height:166px;flex-shrink:0;padding:0 10px 12px;background:var(--ink);color:var(--paper);position:relative}
 #hint{font-size:16px;line-height:35px;height:35px;text-align:center;white-space:nowrap;letter-spacing:-.3px}
-#energy{display:grid;grid-template-columns:66px 1fr 46px;align-items:center;gap:8px;height:34px;margin-bottom:9px;padding:0 7px;background:#273c58;border-radius:4px;font-size:15px}
+#statusRow{height:43px;display:flex;align-items:flex-start;gap:10px}
+#lookup,#stub{flex:0 0 128px;height:40px;margin-top:-3px;display:flex;justify-content:center;align-items:center;gap:7px;white-space:nowrap;line-height:1;color:var(--ink);border-radius:5px}
+#lookup{background:#ffdf88;box-shadow:inset 0 3px #fff1bd,inset 0 -4px #d79132;font-size:16px;outline:2px solid #fff4cf;outline-offset:1px}
+#lookup i{display:block;width:17px;height:13px;border:2px solid currentColor;border-radius:2px;transform:rotate(-12deg);position:relative}
+#lookup i:before{content:'';position:absolute;left:3px;top:0;height:9px;border-left:2px dashed currentColor}
+#lookup i:after{content:'';position:absolute;left:7px;top:3px;background:currentColor;width:5px;height:2px}
+#lookup:before{content:'';position:absolute;inset:-4px 0}
+#lookup:active{transform:translateY(2px)}
+#stub{background:var(--paper);box-shadow:inset 0 -4px #e6c497}
+#stub small{color:#485674;border-right:2px dashed #b29d7e;padding:5px 8px 5px 0}
+#gateNumber{font-size:26px;font-weight:400;color:#075b56}
+@media(prefers-reduced-motion:no-preference){
+ #stub{animation:unfold .2s ease-out}
+ #lookup{animation:callout 1.2s ease-in-out infinite}
+}
+@keyframes unfold{from{transform:scaleY(.5)}to{transform:scaleY(1)}}
+#energy{flex:1;display:grid;grid-template-columns:66px 1fr 46px;align-items:center;gap:8px;height:34px;padding:0 7px;background:#273c58;border-radius:4px;font-size:15px}
 #energyState{color:#ffe49e}
 #charge{text-align:right;font-size:15px}
 #cells{position:relative;height:18px;background:#101b30;border:2px solid #101b30}

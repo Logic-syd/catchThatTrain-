@@ -61,7 +61,9 @@ function boot(seed, localStorage) {
     assert.equal(win.inspect().mode, 'result');
     assert.equal(win.inspect().game.outcome, 'lose');
   }
-  return { click, key, down, up, tick, finish, text, labels, inspect: win.inspect, drawNext: n => { candidate = n; } };
+  const hidden = id => elements[id].hidden;
+  const tap = id => elements[id].send('pointerdown');
+  return { click, key, down, up, tick, finish, text, labels, hidden, tap, inspect: win.inspect, drawNext: n => { candidate = n; } };
 }
 
 const types = game => Array.from(game.waves.filter(p => p.incident), p => p.type);
@@ -252,14 +254,31 @@ test('practice keeps the step counter through idle time and launches with a fres
   assert.equal(ui.text('time'), '18:46:00');
 });
 
-for (const late of [false,true]) test(late ? 'a last-second scan holds at 18:54:59' : 'results show the scan time at 12A', () => {
+for (const late of [false,true]) test(late ? 'a last-second scan holds at 18:54:59' : 'results show the time and chosen gate after a mobile lookup', () => {
   const ui = boot(501);
   ui.click('go');
   const g = ui.inspect().game;
   let scannedAt;
+  assert.ok(ui.hidden('lookup') && ui.hidden('stub'));
+  ui.key('KeyQ');
+  assert.equal(g.ticketGate, '');
   ui.down('KeyW');
   ui.down('Space');
   for (let n = 0; n < 600 && !g.outcome; n++) {
+    if (g.canCheckGate) {
+      assert.equal(ui.hidden('lookup'), false);
+      assert.equal(ui.hidden('stub'), true);
+      assert.doesNotMatch(ui.labels(), /1[2-5]A/);
+      ui.key('KeyE');
+      assert.equal(g.ticketGate, '');
+      if (late) ui.key('KeyQ');
+      else ui.tap('lookup');
+      assert.match(g.ticketGate, /^1[2-5]A$/);
+      assert.ok(g.forward && g.holding);
+      assert.equal(ui.text('gateNumber'), g.ticketGate);
+      assert.equal(ui.hidden('lookup'), true);
+      assert.equal(ui.hidden('stub'), false);
+    }
     if (g.needs) {
       if (g.needs === 'end') {
         ui.up('KeyW');
@@ -278,8 +297,8 @@ for (const late of [false,true]) test(late ? 'a last-second scan holds at 18:54:
         ui.down('KeyW');
       }
     } else if (g.focus) {
-      const { correct, fast, qs, xs } = g.gate;
-      const lane = correct ?? fast ?? qs.reduce((best, q, i) => q.end < qs[best].end ? i : best, 0);
+      const { labels, fast, qs, xs } = g.gate;
+      const lane = labels ? labels.indexOf(ui.text('gateNumber')) : fast ?? qs.reduce((best, q, i) => q.end < qs[best].end ? i : best, 0);
       g.place(xs[lane]);
     } else if (g.block) g.place(g.block.x < 180 ? 290 : 70);
     ui.tick(100);
@@ -288,8 +307,12 @@ for (const late of [false,true]) test(late ? 'a last-second scan holds at 18:54:
   assert.equal(ui.inspect().mode, 'result');
   assert.match(scannedAt, /^18:(?:4[6-9]|5[0-4]):[0-5]\d$/);
   assert.ok(ui.text('score').includes(scannedAt));
+  assert.ok(ui.text('score').includes(g.ticketGate));
   assert.ok(ui.text('best').includes(scannedAt));
   assert.doesNotMatch(ui.labels(), oldDuration);
+  ui.click('again');
+  assert.ok(ui.hidden('lookup') && ui.hidden('stub'));
+  assert.equal(ui.text('gateNumber'), '');
 });
 
 test('the run expires exactly at 18:55:00 in both modes', () => {

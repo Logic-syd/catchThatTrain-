@@ -5,16 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#162239">
 <title>虹桥狂奔 · 我一定会赶上这趟车</title>
-<meta name="description" content="一名戴鸭舌帽的大学生，一趟回杭州的列车。穿过人流，赶在停检前到达 12A。">
+<meta name="description" content="一名戴鸭舌帽的大学生，一趟回杭州的列车。穿过人流，过安检、查检票口，赶在停检前刷证上车。">
 <link rel="preload" href="arrival.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="main.css?v=8">
+<link rel="stylesheet" href="main.css?v=9">
 </head>
 <body>
 <main id="box">
 <div id="play" hidden>
 <header>
 <div class="clock"><small id="clockLabel">18:55 停检</small><span id="time" role="timer">18:46:00</span></div>
-<div class="stage"><strong id="stage">地铁出站</strong><small id="meter">12A</small></div>
+<div class="stage"><strong id="stage">地铁出站</strong><small id="meter">杭州东</small></div>
 <button id="skip" hidden>跳过练习</button>
 <button class="mini" id="sound" aria-label="关闭声音"></button>
 <button class="mini" id="pause" aria-label="暂停游戏"><i class="bars"></i></button>
@@ -27,12 +27,16 @@
 <div id="coach" hidden role="status"><b id="lessonTitle"></b><span id="lessonHint"></span></div>
 <footer>
 <div id="hint" role="status">按住前进，左右滑动绕人</div>
+<div id="statusRow">
 <div id="energy">
 <span id="energyState">冲刺蓄力</span>
 <div id="cells" role="meter" aria-label="冲刺能量" aria-valuemin="0" aria-valuemax="100">
  <div id="bar"></div><i id="threshold"></i>
 </div>
 <span id="charge">100%</span>
+</div>
+<button id="lookup" hidden aria-keyshortcuts="Q"><i aria-hidden="true"></i>查看检票口</button>
+<div id="stub" hidden role="status"><small>检票口</small><strong id="gateNumber"></strong></div>
 </div>
 <div class="controls">
 <button class="key" id="forward" aria-keyshortcuts="W ArrowUp" aria-pressed="false">
@@ -47,7 +51,7 @@
 <div id="name"><span>我一定会赶上这趟车</span><h1>虹桥狂奔</h1></div></div>
 <div class="paper" id="intro">
 <div class="row"><strong>大学生篇 · 周五</strong><button id="level" aria-label="切换到压线模式">普通模式</button></div>
-<div class="aim"><div class="ticket"><div><small>检票口</small><strong>12A</strong></div><div><h2>杭州东 <em>正在检票</em></h2><span>18:55 停检　19:00 开车</span></div></div>
+<div class="aim"><div class="ticket"><div><small>检票口</small><strong class="pending">待查</strong></div><div><h2>杭州东 <em>正在检票</em></h2><span>18:55 停检　19:00 开车</span></div></div>
 <p id="introText">18:46，地铁门终于开了。<br>还有 9 分钟停检，得赶上回杭州的车！</p></div>
 <div id="choices">
 <button id="practice" class="key primary">先练一遍</button>
@@ -66,20 +70,20 @@
 <div id="learned" hidden><div class="paper">
 <div class="row"><strong>练习完成</strong><span>上海虹桥站</span></div>
 <h2>闸门开了，去赶车吧！</h2>
-<p>刷证、拿包也一样，跑到跟前点一下。按住前进后，站内时钟就会加速。</p>
+<p>刷证、拿包都要到跟前点一下。拿到包后，点「查看检票口」，对照指示牌选对闸机。</p>
 <button id="launch" class="key primary">去赶车</button>
 <div class="links"><button id="repeat" class="minor">再练一次</button><button id="home" class="minor">回到首页</button></div>
 </div></div>
 <div id="sleep" hidden><div class="paper">
 <h2>暂停一下</h2>
-<p>按住蓝色滑轨前进，左右滑动转向。<br>黄键只管冲刺。到闸机或传送带前，点亮起的读卡器或黄包。</p>
+<p>按住蓝色滑轨前进，左右滑动转向。<br>点亮起的读卡器刷证、点黄包取包。拿回包后，点「查看检票口」，按号码选闸机。</p>
 <button id="resume" class="key primary">继续赶车</button>
 <button id="retry" class="minor">重来</button>
 <button id="menu" class="minor">回到标题</button>
 </div></div>
 </main>
-<script src="game.js?v=8"></script><script src="people.js?v=6"></script><script src="floor.js"></script>
+<script src="game.js?v=9"></script><script src="people.js?v=6"></script><script src="floor.js"></script>
 <script src="cross.js?v=6"></script><script src="elders.js?v=6"></script>
 <script src="child.js?v=6"></script><script src="suitcase.js?v=6"></script><script src="coffee.js?v=6"></script>
-<script src="skyline.js"></script><script src="kid.js"></script><script src="train.js?v=6"></script><script src="render.js?v=8"></script><script src="input.js?v=8"></script>
+<script src="skyline.js"></script><script src="kid.js"></script><script src="train.js?v=9"></script><script src="render.js?v=9"></script><script src="input.js?v=9"></script>
 </body></html>

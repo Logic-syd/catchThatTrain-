@@ -72,6 +72,7 @@ function notify(tag,run){
  if(tag==='dodge')tone(560,.07,.018,0,'sine',900);
  if(tag==='notice'){tone(660,.16,.05);tone(494,.2,.05,.11)}
  if(tag==='ready')tone(880,.12,.08);
+ if(tag==='ticket'){tone(784,.09,.05);tone(1046,.15,.06,.09)}
  if(tag==='scan'){tone(1175,.085,.055,0,'sine');tone(1568,.11,.06,.085,'sine')}
  if(tag==='call'){tone(659,.36,.065);tone(494,.46,.06,.27)}
  if(tag==='gate'){tone(1046,.12,.034,0,'sine');tone(1318,.15,.04,.08)}
@@ -157,20 +158,35 @@ reader.addEventListener('pointerdown',e=>{
  e.preventDefault();tapReader()
 });
 reader.onclick=tapReader;
+// A second finger can check the ticket while the first steers. Never make
+// the same tap also operate the newly lit scanner, even at the gate.
+const lookup=el('lookup');
+function readTicket(){
+ if(mode!=='run'||!game.checkGate())return;
+ lookup.blur();update()
+}
+lookup.addEventListener('pointerdown',e=>{
+ if(e.button>0)return;
+ e.preventDefault();readTicket()
+});
+lookup.onclick=readTicket;
 function shownAction(kind){return ({metro:'刷码出站',check:'刷身份证',bag:'拿回黄包',end:'刷证检票'})[kind]}
 function update(){
  const a=game,action=a.needs,lesson=isPractice();
  const learnLeft=lesson&&a.lesson<2;
  const wait=!lesson&&!started;
+ lookup.hidden=!a.canCheckGate;
+ el('stub').hidden=!a.ticketGate;
+ setText(el('gateNumber'),a.ticketGate);
  el('time').parentElement.classList.toggle('red',!lesson&&a.closingSoon);
  el('covered').style.width=(lesson?25*Math.min(4,a.lesson):100*a.z/END)+'%';
  if(lesson)guide(a);
  else{
   setText(el('time'),STATION.clock(a.time));
   setText(el('clockLabel'),a.checkedInAt!=null?'检票成功':STATION.clock(0,true)+' 停检');
-  setText(el('stage'),'杭州东 · 12A');
+  setText(el('stage'),a.ticketGate?'杭州东 · '+a.ticketGate:'去杭州东');
   setText(el('meter'),CHAPTERS[a.stage]+' · '+a.left+'米');
-  setText(el('hint'),wait?(touchDevice?'按住蓝色滑轨出发，站内时间会加快':'按住 W 或蓝色滑轨出发，站内时间会加快'):(!touchDevice&&action?'点击亮起处或按 E '+shownAction(action):a.hint()));
+  setText(el('hint'),wait?(touchDevice?'按住蓝色滑轨出发，站内时间会加快':'按住 W 或蓝色滑轨出发，站内时间会加快'):(!touchDevice&&action?'点击亮起处或按 E '+shownAction(action):a.hint(touchDevice)));
  }
  setText(el('moveLabel'),!a.forward?'按住前进':a.locked?'保持按住':a.focus?'滑动选路':'左右滑动');
  const pos=movePointer&&!a.locked?movePointer.target:a.x;
@@ -270,16 +286,16 @@ function result(){
  }
  setText(el('best'),best?'最早检票 '+STATION.clock(game.limit-best):STATION.departure+' 开车');
  setText(el('finishTitle'),win?'赶上了！':STATION.clock(0,true)+' 已停检');
- const title=win?STATION.clock(game.time)+' 通过 12A':game.missedAction==='end'?'就差最后一次刷证！':'还差 '+game.left+' 米…';
+ const title=win?STATION.clock(game.time)+' 通过 '+game.ticketGate:game.missedAction==='end'?'就差最后一次刷证！':'还差 '+game.left+' 米…';
  setText(el('score'),title);
  const idle=game.events.find(r=>r.name==='check');
- const tips=game.belt?'黄包还在传送带上！到跟前点一下黄包。':game.stage===4?'12A 的灯刚刚熄了。对准 12A，点亮起的读卡器刷证。':game.missedAction?'轮到你时，点闸机上亮起的读卡器就能通过。':game.block||game.stuck>4?'人群里堵了 '+STATION.duration(game.stuck)+'。看到有人停下，提前往旁边绕。':idle?.wait>2?'安检队里等了 '+STATION.duration(idle.wait)+'。大箱子过检慢，看看背包多的那队。':'下次把冲刺留给安检后的长廊。';
+ const tips=game.stage>=3&&!game.ticketGate?'拿回黄包后，点冲刺键上方的「查看检票口」，再按号码选闸机。':game.belt?'黄包还在传送带上！到跟前点一下黄包。':game.stage===4?game.ticketGate+' 的灯刚刚熄了。到正确的闸机前，点亮起的读卡器刷证。':game.missedAction?'轮到你时，点闸机上亮起的读卡器就能通过。':game.block||game.stuck>4?'人群里堵了 '+STATION.duration(game.stuck)+'。看到有人停下，提前往旁边绕。':idle?.wait>2?'安检队里等了 '+STATION.duration(idle.wait)+'。大箱子过检慢，看看背包多的那队。':'下次把冲刺留给安检后的长廊。';
  setText(el('quip'),win?(game.time<2?'刚坐稳，妈妈的消息就来了。「赶上没？」你喘着气回了三个字。「稳得很。」':STATION.departure+'，车开了。你给妈妈回了条消息，「上车啦，到杭州再给你打电话。」'):tips);
  const st=el('stats');st.replaceChildren();
  for(const val of ['受阻 '+game.bump+' 次','排队 '+STATION.duration(game.wait),'险过 '+game.near+' 次']){
   const e=document.createElement('span');e.textContent=val;st.appendChild(e)
  }
- art.scene(poster,0,game.outcome)
+ art.scene(poster,0,game.outcome,game.ticketGate)
 }
 // Only the blue rail starts movement. Its full travel maps to the playable
 // width. There is no second touch mapping on the scrolling illustration.
@@ -329,6 +345,7 @@ function onKey(e){
   if(code==='Enter'&&document.activeElement?.tagName!=='BUTTON'){
    if(mode==='menu')start(!learned);else if(mode==='result'||mode==='learned')start();else if(mode==='paused')resume();return
   }
+  if(code==='KeyQ'&&mode==='run'){e.preventDefault();readTicket();return}
   if(code==='KeyE'&&mode==='run'){e.preventDefault();tapReader();return}
   if(code==='KeyR'&&game){start(isPractice());return}
  }
@@ -370,7 +387,7 @@ function frame(ts){
    update();sfx();
    if(game.outcome)result()
   }
- }else if((mode==='menu'||mode==='result')&&ts-lastPaint>41){art.scene(poster,mode==='result'?anim-finishAt:anim,game?.outcome);lastPaint=ts}
+ }else if((mode==='menu'||mode==='result')&&ts-lastPaint>41){art.scene(poster,mode==='result'?anim-finishAt:anim,game?.outcome,game?.ticketGate);lastPaint=ts}
  requestAnimationFrame(frame)
 }
 window.addEventListener('resize',size);renderSound();size();requestAnimationFrame(frame)

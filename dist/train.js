@@ -1,5 +1,5 @@
-// Final shot on platform 12. All signage and reflections live on the same pixel grid.
-function drawDeparture(c, seconds, win) {
+// Final shot on the departure platform. All signage and reflections live on the same pixel grid.
+function drawDeparture(c, seconds, win, ticketGate) {
   c.save();
   c.imageSmoothingEnabled=false;
   c.beginPath();c.rect(0,0,360,236);c.clip();
@@ -28,12 +28,14 @@ function drawDeparture(c, seconds, win) {
       '杭':[0x108,0x104,0x13f,0x7c0,0x11c,0x194,0x354,0x314,0x514,0x125,0x147],
       '州':[0x101,0x111,0x111,0x111,0x555,0x533,0x533,0x111,0x111,0x211,0x411],
       '东':[0x040,0x080,0x7ff,0x120,0x220,0x3fe,0x020,0x128,0x224,0x422,0x0e0],
-      '1':[4,12,4,4,4,4,14],'2':[14,17,1,6,8,16,31],'A':[14,17,17,31,17,17,17]
+      '1':[4,12,4,4,4,4,14],'2':[14,17,1,6,8,16,31],'A':[14,17,17,31,17,17,17],
+      '3':[30,1,1,14,1,1,30],'4':[2,6,10,18,31,2,2],'5':[31,16,16,30,1,1,30],
+      '-':[0,0,0,14,0,0,0]
     }[key];
     mask.forEach((bits,j)=>{for(let i=0;i<mask.length;i++) if(bits&(1<<(mask.length-(mask.length===7?3:1)-i)))r(x+i*scale,y+j*scale,scale,scale,color)});
   }
   const route=(x,y,k)=>Array.from('杭州东').forEach((q,i)=>glyph(x+i*25,y,q,k));
-  const gate=(x,y,k,s=2)=>Array.from('12A').forEach((q,i)=>glyph(x+i*6*s,y,q,k,s));
+  const gate=(x,y,k,s=2)=>Array.from(ticketGate||'---').forEach((q,i)=>glyph(x+i*6*s,y,q,k,s));
   const star=(x,y)=>{r(x-3,y,7,1,white);r(x,y-3,1,7,white);r(x-1,y-1,3,3,white)};
   if(win){
     // Reflected sunset runs along the roof; warm lighting and seat backs behind the glass.
