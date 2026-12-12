@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#162239">
+<title>虹桥狂奔 · 我一定会赶上这趟车</title>
+<meta name="description" content="一名戴鸭舌帽的大学生，一趟回杭州的列车。穿过人流，赶在停检前到达 12A。">
+<link rel="preload" href="arrival.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="main.css">
+</head>
+<body>
+<main id="box">
+<div id="play" hidden>
+<header>
+<div class="clock"><small>距停检</small><span id="time">54.0s</span></div>
+<div class="stage"><strong id="stage">地铁出站</strong><small id="meter">12A</small></div>
+<button class="mini" id="sound" aria-label="关闭声音"></button>
+<button class="mini" id="pause" aria-label="暂停游戏"><i class="bars"></i></button>
+</header>
+<div id="track"><div id="covered"></div><i style="left:14%"></i><i style="left:33%"></i><i style="left:51%"></i><i style="left:99%"></i></div>
+<canvas id="world" width="360" height="468" aria-label="虹桥站内，可拖动人物或点击地面走位"></canvas>
+<footer>
+<div id="hint" role="status">左右绕人，看到空位按住冲刺</div>
+<div id="energy"><span>体力</span><div><div id="bar"></div></div></div>
+<div class="controls">
+<button class="key" id="left" aria-label="向左移动">左</button>
+<button class="key" id="right" aria-label="向右移动">右</button>
+<button class="key primary" id="act"><i></i><span id="actLabel">按住冲刺</span></button>
+</div>
+</footer></div>
+<div id="cover">
+<div class="rail"><span><i class="train"></i> 上海虹桥 <b>至</b> 杭州东</span><span class="amber">12A 检票</span></div>
+<div id="land"><canvas width="360" height="236" id="poster"></canvas>
+<div id="name"><span>我一定会赶上这趟车</span><h1>虹桥狂奔</h1></div></div>
+<div class="paper" id="intro">
+<div class="row"><strong>大学生篇</strong><button id="level" aria-label="切换 54 秒或 45 秒模式">周五返杭</button></div>
+<h2>还有 <em id="seconds">54 秒</em> 停止检票！</h2>
+<ul>
+<li><i>跑</i>自动前进，左右绕人，空地按住冲刺</li>
+<li><i>看</i>闸机看手机，安检看行李，左右选队</li>
+<li><i>拿</i>看黄键提示，松开再按住亮码、取证</li>
+</ul>
+<button id="go" class="key primary">开门就跑</button>
+<p class="footnote" id="device">键盘 A / D 移动　空格操作　P 暂停</p>
+</div>
+<div id="endcard" class="paper" hidden>
+<div class="row"><strong id="finishTitle"></strong><span id="best"></span></div>
+<h2 id="score"></h2>
+<p id="quip"></p>
+<div id="stats"></div>
+<button id="again" class="key primary">再跑同一局</button>
+<button id="fresh" class="minor">换一批人</button>
+</div></div>
+<div id="sleep" hidden><div class="paper">
+<h2>暂停一下</h2>
+<p>倒计时已停。左右走位，黄键冲刺。<br>遇到闸机时，松开再按住黄键。</p>
+<button id="resume" class="key primary">继续赶车</button>
+<button id="retry" class="minor">重跑这一局</button>
+<button id="menu" class="minor">回到标题</button>
+</div></div>
+</main>
+<script src="game.js"></script><script src="people.js"></script><script src="floor.js"></script>
+<script src="skyline.js"></script><script src="kid.js"></script><script src="render.js"></script><script src="input.js"></script>
+</body></html>

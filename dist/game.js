@@ -1,0 +1,243 @@
+/* The playable slice uses real seconds throughout. Positions are in logical stage pixels. */
+const clamp=(v,l,h)=>Math.max(l,Math.min(v,h));
+const toward=(v,target,d)=>v+clamp(target-v,-d,d);
+function seeded(seed){
+ let x=seed>>>0;
+ return function(){x=(Math.imul(x,1664525)+1013904223)>>>0;return x/4294967296}
+}
+const END=5230, LIMIT=54;
+const CHAPTERS=['地铁出站','上出发层','进站安检','候车大厅','检票口'];
+const closest=(a,x)=>a.reduce((k,v,i)=>Math.abs(v-x)<Math.abs(a[k]-x)?i:k,0);
+function queues(rng,security){
+ const variants=security?[
+  ['ccc','bbbbob'],['ocbc','obobo'],['coc','bbobb'],['bcb','obbcbb'],['ccc','bbbbbc'],['cboc','obobo'],['ob','bbccb'],['cco','boobbb']
+ ]:[['pp','obb','bop'],['po','bobo','bpo'],['pbp','pp','obb'],['boob','op','ppb'],['pob','po','obb']];
+ const types={p:'phone',c:'case',o:'office',b:'bag'};
+ const set=variants[Math.floor(rng()*variants.length)].slice();
+ for(let i=set.length-1;i>0;i--){let j=Math.floor(rng()*(i+1));[set[i],set[j]]=[set[j],set[i]]}
+ return set.map((s,i)=>{
+  let end=0;
+  let people=Array.from(s,(key,j)=>{
+   const fee=security?{b:.65,c:2.08,o:.72}[key]:{p:2.36,o:.63,b:.72}[key];
+   const start=end;end+=fee*(.94+.14*rng());
+   return {type:types[key],start,end,i:j};
+  });
+  return {x:(security?[105,255]:[86,180,274])[i],people,end,remaining:people.slice(),tail:0}
+ })
+}
+function makeGroups(rng){
+ let waves=[];
+ function wave(z,type,x,amp=8,drift=0,phase=rng()*6){
+  const half=type==='family'?49:type==='case'?19:13;
+  waves.push({z0:z,z,x0:x,x,amp,drift,phase,half,type,age:0,met:false,stopped:false,close:false,emote:0})
+ }
+ // The first traveller steps off the train and stops short to read their phone.
+ wave(100,'phone',180,0,45);wave(132,'bag',81,8,27);wave(225,'case',279,7,18);
+ wave(309,'family',rng()<.5?128:226,30,17);
+ wave(925,'office',97,28,21);wave(943,'phone',215,17,26);wave(1085,'family',186,66,21);
+ wave(1168,'case',rng()<.5?82:273,10,26);
+ wave(1914,'case',159,35,18);wave(1955,'phone',260,10,18);wave(2073,'family',155,64,18);
+ // Dense groups alternate with clear floor so a saved sprint can pay off.
+ const flow=['case','family','phone','pair','cross','case','pair','family','cross','phone','pair','family','case','pair'];
+ let z=2870;
+ flow.forEach((v,i)=>{
+  const left=rng()<.5;
+  switch(v){
+   case 'family':wave(z,v,180,69,20,rng()<.5?0:3.14);break;
+   case 'cross':wave(z,'friend',180,110,12,left?1.57:4.71);break;
+   case 'pair':{
+    let gap=i===3?1:Math.floor(rng()*3);
+    for(let k=0;k<3;k++)if(k!==gap)wave(z+(k===1?10:0),k===1?'case':'bag',[70,180,290][k],8,25);
+    break
+   }
+   default:wave(z,v,[102,179,258][Math.floor(rng()*3)],v==='case'?24:36,20);
+  }
+  z+=130+Math.floor(rng()*18);
+ });
+ return waves
+}
+class Rush{
+ constructor(seed,notify=()=>{},limit=LIMIT){
+  const rng=seeded(seed);
+  this.seed=seed;this.notify=notify;this.limit=limit;
+  this.z=0;this.x=180;this.tx=180;this.t=0;this.face=0;this.energy=100;
+  this.exhaust=false;this.running=false;this.speed=0;this.block=null;
+  this.waves=makeGroups(rng);this.outcome=null;this.stage=0;
+  this.events=[];this.passes=0;this.near=0;this.stuck=0;this.wait=0;this.bump=0;
+  this.bestChain=0;this.chain=0;this.toast='';this.toastTime=0;
+  this.holding=false;this.actionFill=0;this.actionNeed=false;
+  
+  this.gates=[
+   {z:748,kind:'metro',xs:[86,180,274],qs:queues(rng,false)},
+   {z:1580,kind:'up',xs:[86,180,274],fast:rng()<.5?0:2},
+   {z:2510,kind:'check',xs:[105,255],qs:queues(rng,true)},
+   {z:END,kind:'end',xs:[105,255],correct:rng()<.5?1:0}
+  ];
+  for(const g of this.gates){g.age=0;g.active=false;g.ready=false;g.entered=false;g.passed=false;g.chosen=-1}
+  this.ride=null;this.belt=false;this.hallStart=0;this.lane=1;this.next=0;
+ }
+ get time(){return Math.max(0,this.limit-this.t)}
+ get gate(){return this.gates[this.next]}
+ get focus(){return this.gate?.active&&!this.ride&&!this.belt}
+ get needs(){return this.belt?'bag':this.focus&&this.gate.kind!=='up'&&!this.gate.ready?this.gate.kind:''}
+ get locked(){return !!(this.ride||this.belt)}
+ get left(){return Math.max(0,Math.ceil((END-this.z)/12))}
+ get fill(){return this.needs?this.actionFill/this.required():this.energy/100}
+ required(){return ({metro:.37,check:.54,bag:.42,end:.52})[this.needs]||1}
+ emit(tag){this.notify(tag,this)}
+ note(txt,sec=1.1){this.toast=txt;this.toastTime=sec}
+ setHold(pressed){
+  this.holding=pressed;
+  if(!pressed)this.actionNeed=false;
+ }
+ place(x){
+  if(this.locked)return;
+  this.tx=this.focus?this.gate.xs[closest(this.gate.xs,x)]:clamp(x,50,310);
+ }
+ step(dir){
+  if(this.locked)return;
+  if(this.focus){
+   let xs=this.gate.xs;
+   this.tx=xs[clamp(closest(xs,this.tx)+dir,0,xs.length-1)]
+  } else this.place(this.x+dir*62);
+ }
+ activate(g){
+  g.active=true;
+  this.actionFill=0;this.actionNeed=this.holding&&g.kind!=='up';
+  this.place(this.x);this.lane=closest(g.xs,this.x);
+  this.toastTime=0;this.emit('notice');
+  if(g.kind==='end')this.stage=4;
+ }
+ record(name,info={}){
+  this.events.push({name,at:this.t,...info})
+ }
+ passage(g){
+  g.chosen=this.lane;g.entered=true;
+  const lane=this.lane;
+  this.record(g.kind,{lane,ready:g.prepared||0,wait:g.wait||0});
+  this.emit('gate');
+  if(g.kind==='end'){this.outcome='win';return}
+  if(g.kind==='up'){
+   this.ride={stairs:lane===1,fast:lane===g.fast,exit:g.z+154,lane};
+   this.note(this.ride.stairs?'走楼梯！按住快跑':this.ride.fast?'这边通畅！':'前面并排站满了',1.25)
+  }else if(g.kind==='check'){
+   g.startBelt=g.age;this.ride={belt:true,exit:g.z+136,lane};
+   this.note('身份证通过，等黄包出来',.84);
+  }else{
+   this.next++;this.stage=1;g.passed=true;
+   this.note('出站！往楼上跑',1);this.tx=this.x;
+  }
+ }
+ takeBag(){
+  this.belt=false;this.gate.passed=true;this.next=3;this.stage=3;
+  this.hallStart=this.t;this.record('bag');this.emit('hall');this.actionFill=0;
+  this.note('包拿到了！冲向 12A',1.35);
+ }
+ travel(dt){
+  const g=this.gate;
+  if(!g.active&&this.z>=g.z-328)this.activate(g);
+  if(g.active){
+   g.age+=dt;
+   if(g.qs)for(const q of g.qs){
+    if(q.remaining.length&&q.remaining[0].end<=g.age)q.remaining.shift();
+    const front=q.remaining[0];
+    const advance=front?clamp((g.age-front.end+.28)/.28,0,1):0;
+    q.advance=advance;
+    q.tail=(q.remaining.length-advance)*32;
+   }
+  }
+  this.face=toward(this.face,Math.sign(this.tx-this.x),dt*8);
+  this.x=toward(this.x,this.tx,(this.focus?279:250)*dt);
+  this.lane=closest(g.xs,this.x);
+  const doAction=this.needs;
+  if(doAction){
+   if(this.holding&&!this.actionNeed)this.actionFill+=dt;
+   else if(!this.holding)this.actionFill=Math.max(0,this.actionFill-dt*.72);
+   if(this.actionFill>=this.required()){
+    if(this.belt){this.takeBag();return}
+    g.ready=true;g.prepared=g.z-this.z;
+    this.emit('ready');this.actionFill=0;
+   }
+  }
+  const wants=this.holding&&!this.exhaust&&!this.focus&&(!this.ride||this.ride.stairs)&&!this.belt;
+  const hall=this.stage===3;
+  let dz=(hall?(wants?184:100):(wants?154:84))*dt;
+  if(this.belt){dz=0}
+  else if(this.ride){
+   const ride=this.ride;
+   dz=(ride.belt?110:ride.stairs?(wants?119:56):ride.fast?78:35)*dt;
+   if(this.z+dz>=ride.exit){
+    this.z=ride.exit;
+    if(ride.belt){this.belt=true;this.actionNeed=this.holding;this.actionFill=0;this.emit('notice')}
+    else{this.stage=2;this.next=2;g.passed=true}
+    this.ride=null;return
+   }
+  } else if(this.focus){
+   let q=g.qs?.[this.lane], c=g.xs[this.lane];
+   let wait=q&&q.remaining.length;
+   let wrong=g.kind==='end'&&this.lane!==g.correct;
+   let stop=!!wait||wrong||doAction||this.tx!==c||Math.abs(this.x-c)>4;
+   const dest=g.z-(stop?28:0)-(q?.tail||0);
+   dz=clamp(dest-this.z,-180*dt,dt*113);
+   if(wait&&Math.abs(dz)<.1){this.wait+=dt;g.wait=(g.wait||0)+dt}
+   if(!stop&&this.z+dz>=g.z-.02){this.x=c;this.tx=c;this.z=g.z;this.passage(g);return}
+  }
+  this.block=null;
+  for(const a of this.waves){
+   if(a.met||a.z-this.z>338)continue;
+   a.age+=dt;
+   if(a.type==='phone'&&a.age>.51){
+    if(!a.stopped){a.stopped=true;a.emote=.85}
+   }else if(a.z-a.z0<74)a.z+=a.drift*dt;
+   a.emote=Math.max(0,a.emote-dt);
+   const v=a.type==='friend'?1.25:a.type==='family'?.91:.78;
+   a.x=clamp(a.x0+a.amp*Math.sin(v*a.age+a.phase),42+a.half,318-a.half);
+   const buffer=a.type==='case'?26:19;
+   const near=a.z-this.z,dx=Math.abs(this.x-(a.x+(a.type==='case'?5:0)));
+   if(near>=0&&near<=dz+buffer&&dx<a.half+10){
+    this.block=a;dz=Math.min(dz,Math.max(0,near-buffer));this.stuck+=dt;
+    this.chain=0;
+    if(!a.hit){this.bump++;a.hit=true;this.emit('bump')}
+   }
+   if(near<=dz){
+    a.met=true;this.passes++;
+    if(!a.hit&&dx<a.half+27){this.near++;this.chain++;this.bestChain=Math.max(this.bestChain,this.chain);this.emit('dodge');this.note('擦肩而过'+(this.chain>1?' ×'+this.chain:''),.56)}
+   }
+  }
+  this.z+=dz;this.speed=Math.max(0,dz/dt);
+  this.running=!!(wants&&!this.block&&this.speed>83);
+  this.energy=clamp(this.energy+dt*(this.running?-(this.ride?29:19):(this.block?9:this.focus?14:12)),0,100);
+  if(this.energy<.001&&!this.exhaust){this.exhaust=true;this.note('喘口气，体力正在恢复',1)}
+  if(this.energy>=32)this.exhaust=false;
+ }
+ tick(dt){
+  if(this.outcome)return;
+  this.t=Math.min(this.limit,this.t+dt);
+  this.toastTime=Math.max(0,this.toastTime-dt);
+  this.travel(dt);
+  if(!this.outcome&&this.t>=this.limit)this.outcome='lose';
+  if(this.outcome)this.emit(this.outcome);
+ }
+ hint(){
+  const g=this.gate;
+  if(this.block)return this.block.type==='family'?'一家三口挡住了！从两侧绕':'前面停住了！左右绕开';
+  if(this.ride)return this.ride.belt?'等黄包上来，再按住拿包':this.ride.stairs?'按住冲刺，跑上楼梯':'扶梯上歇一歇，恢复体力';
+  if(this.belt)return this.actionNeed?'松开黄键，再按住拿包':'黄色背包到了！按住拿包';
+  if(this.focus){
+   if(this.needs&&this.actionNeed)return '松开黄键，再按住'+({metro:'亮码',check:'取证',end:'刷证'})[this.needs];
+   let far=g.z-this.z>100;
+   if(g.kind==='end'&&g.ready)return this.lane===g.correct?'12A，就在前面！':g.z-this.z<88?'看错了！快去另一边':'找准头顶的 12A，冲过去！';
+   if(g.kind==='end')return '找准 12A，按住刷证！';
+   if(g.kind==='up')return '看人选扶梯，走中间可跑楼梯';
+   if(!g.ready&&!far)return g.kind==='metro'?'松开再按住，亮出乘车码':'松开再按住，取出身份证';
+   if(g.ready)return g.kind==='metro'?'码亮好了！选空闸机通过':'证件在手，可换到更快的一队';
+   return g.kind==='metro'?'看谁在翻手机，提前亮码':'看箱子选队，提前拿身份证'
+  }
+  if(this.toastTime>0)return this.toast;
+  if(this.stage===0)return this.z<245?'左右绕人，看到空位按住冲刺':'前面是地铁闸机，留意手机';
+  if(this.stage===1)return '别被堵住，提前找上楼的路';
+  if(this.stage===2)return '上楼先验身份证，再过安检';
+  return this.left<=65?'快到了！看头顶的 12A':'直奔 12A，别跟着人流跑偏'
+ }
+}
+if(typeof module!=='undefined'&&module.exports)module.exports={Rush};
