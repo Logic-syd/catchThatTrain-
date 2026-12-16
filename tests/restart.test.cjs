@@ -319,10 +319,17 @@ function checkDashboard(ui){
   assert.ok(ui.hidden('phone'));
   assert.doesNotMatch(ui.labels('time','clockLabel','stage','meter','hint','sender','preview','phoneLabel','gateNumber'),/\d{1,2}:\d{2}/);
 }
+function clearOffer(ui){
+  if(ui.hidden('offer'))return;
+  assert.equal(ui.text('phoneTime'),'');
+  ui.tap('dismiss');
+  assert.ok(ui.hidden('offer') && !ui.hidden('phone'));
+}
 function checkTime(ui,expected){
   checkDashboard(ui);
   ui.key('KeyQ');
   assert.equal(ui.hidden('phone'),false);
+  clearOffer(ui);
   assert.equal(ui.text('phoneTime'),expected);
   ui.key('KeyQ');
   checkDashboard(ui);
@@ -419,6 +426,7 @@ test('checking the phone starts only the clock, handles a reply once and remembe
   assert.equal(ui.text('trainNumber'),'G7395');
   assert.equal(ui.text('cutoff'),'18:55');
   assert.equal(ui.text('departure'),'19:00');
+  clearOffer(ui);
   ui.tick(1000);
   assert.equal(ui.text('phoneTime'),'18:46:10');
   assert.equal(g.z,0);
@@ -483,6 +491,7 @@ test('leaving the ticket open cannot delay the last call or the cutoff', () => {
   const ui = boot(202);
   ui.click('go');
   ui.key('KeyQ');
+  clearOffer(ui);
   for(let i=0;i<43;i++) ui.tick(1000);
   assert.match(ui.text('railNotice'),/即将停检/);
   assert.equal(ui.text('phoneTime'),'18:53:10');
@@ -577,6 +586,7 @@ test('notifications open their sender without moving the runner or reading other
   const ui = boot(81);
   ui.click('go');
   ui.key('KeyQ');
+  clearOffer(ui);
   ui.tap('pocket');
   for(let i=0;i<5;i++)ui.tick(1000);
   checkDashboard(ui);
@@ -588,6 +598,7 @@ test('notifications open their sender without moving the runner or reading other
   assert.match(ui.text('sender'),/^微信 · (朋友|辅导员)$/);
   ui.tap('banner');
   assert.equal(ui.hidden('phone'),false);
+  assert.ok(ui.hidden('offer'));
   assert.equal(ui.text('phoneTime'),'18:46:50');
   assert.ok(ui.labels('messages').includes(preview));
   assert.equal(ui.elements[first].attrs['aria-pressed'],'true');
@@ -646,4 +657,97 @@ test('both difficulties get recurring messages for every sender, even with no re
     assert.ok(chats.unread>0);
     assert.equal(chats.current.unread,0);
   }
+});
+
+test('ads cover only the clock and closing one neither pauses nor fires a station action', () => {
+  for(const key of [true,false]){
+    const ui=boot(3);
+    ui.click('go');
+    const g=ui.inspect().game;
+    ui.touch('forward','down',1);
+    ui.touch('lookup','down',2);
+    assert.ok(!ui.hidden('offer') && !ui.hidden('phone'));
+    assert.equal(ui.text('phoneTime'),'');
+    assert.equal(ui.elements.journey.attrs['aria-hidden'],'true');
+    assert.match(ui.text('offerShop'),/广告/);
+    assert.match(ui.labels('messages'),/到哪儿啦/);
+    assert.equal(ui.text('phoneGate'),g.ticketGate);
+    ui.tick(550);
+    assert.ok(g.forward && g.z>0 && g.time<g.limit);
+    assert.equal(ui.text('phoneTime'),'');
+    if(key)ui.key('Escape');
+    else ui.touch('dismiss','down',3);
+    assert.equal(ui.inspect().mode,'run');
+    assert.ok(ui.hidden('offer') && !ui.hidden('phone'));
+    assert.equal(ui.elements.journey.attrs['aria-hidden'],'false');
+    assert.equal(ui.text('phoneTime'),'18:46:05');
+    assert.equal(g.events.length,0);
+    ui.tap('pocket');
+    ui.tap('lookup');
+    assert.ok(ui.hidden('offer'));
+  }
+});
+
+test('low priority banners can be ignored or dismissed without touching important messages', () => {
+  const ui=boot(501);
+  ui.click('go');
+  ui.key('KeyW');
+  let dismissed=false,expired=false,chatAfter=false;
+  for(let n=0;n<360;n++){
+    const count=ui.text('unread');
+    ui.tick(100);
+    if(ui.hidden('banner'))continue;
+    if(!ui.elements.banner.classList.contains('minorNotice')){
+      if(dismissed)chatAfter=true;
+      assert.match(ui.text('sender'),/^微信/);
+      continue;
+    }
+    assert.equal(ui.text('unread'),count);
+    assert.ok(ui.hidden('phone'));
+    if(!dismissed){
+      ui.tap('banner');
+      assert.ok(ui.hidden('banner') && ui.hidden('phone'));
+      assert.equal(ui.text('unread'),count);
+      assert.equal(ui.inspect().game.ticketGate,'');
+      dismissed=true;
+    }else{
+      const text=ui.text('preview');
+      ui.tick(900);ui.tick(900);
+      assert.ok(ui.hidden('banner')||ui.text('preview')!==text);
+      expired=true;
+      break;
+    }
+  }
+  assert.ok(dismissed && expired && chatAfter);
+  ui.click('pause');ui.click('retry');
+  assert.ok(ui.hidden('banner') && ui.hidden('offer'));
+  assert.equal(ui.text('unread'),'1');
+});
+
+test('phone offers vary, respect chat and reader priority, and stop after two different ads', () => {
+  const {RunNotices}=require('../dist/wechat.js');
+  const first=new Set();
+  for(const sample of [0,.99]){
+    const app=new RunNotices(()=>sample);
+    const a={t:0,time:54,needs:''};
+    app.open(a,true);
+    assert.equal(app.offer,null);
+    a.needs='metro';app.open(a,false);
+    assert.equal(app.offer,null);
+    a.needs='';
+    const ads=[];
+    for(let i=0;i<54;i++){
+      a.t=i;a.time=54-i;
+      app.open(a,false);
+      if(app.offer){
+        ads.push([i,app.offer[1]]);
+        app.offer=null;
+      }
+    }
+    assert.equal(ads.length,2);
+    assert.ok(ads[1][0]-ads[0][0]>=12);
+    assert.notEqual(ads[0][1],ads[1][1]);
+    first.add(ads[0][0]);
+  }
+  assert.deepEqual([...first],[0,1]);
 });

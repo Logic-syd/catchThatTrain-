@@ -206,6 +206,7 @@ function togglePhone(sender){
  if(phone.open){
   startClock();
   game.checkGate();
+  phone.notices.open(game,!!sender);
   phone.chats.select(sender);phone.rendered=null
  }
  lookup.blur();update()
@@ -222,8 +223,15 @@ function phoneTap(id,fn){
 }
 phoneTap('lookup',togglePhone);
 phoneTap('pocket',()=>{if(phone.open)togglePhone()});
+function dismissOffer(){
+ if(mode!=='run'||!phone.open||!phone.notices.offer)return;
+ phone.notices.offer=null;update()
+}
+phoneTap('dismiss',dismissOffer);
 phoneTap('banner',()=>{
- if(!el('banner').hidden&&!phone.open)togglePhone(phone.chats.alert.id)
+ if(mode!=='run'||el('banner').hidden||phone.open)return;
+ if(phone.notices.banner){phone.notices.banner=null;update();return}
+ togglePhone(phone.chats.alert.id)
 });
 for(const id of Object.keys(contacts))phoneTap(id,()=>{
  if(mode!=='run'||!phone.open)return;
@@ -258,9 +266,36 @@ function showThread(a){
  el('reply').disabled=!reply;
  setText(el('reply'),reply?'回复「'+reply+'」':thread.history.at(-1)?.mine?'已回复':'暂无待回复消息')
 }
+function syncNotices(a){
+ const {chats,notices}=phone;
+ const alert=chats.alert,banner=el('banner'),offer=notices.offer;
+ const allowed=mode==='run'&&a.canUsePhone&&!phone.open&&!a.needs;
+ const important=alert&&alert.at>0&&a.t-alert.at<=2.1&&chats.threads[alert.id].unread;
+ // Leave the banner clear for the next incoming chat, even in a short gap.
+ const quietGap=notices.banner||!chats.queue.length||chats.queue[0].at-a.t>=1.2;
+ if(notices.tick(a,allowed&&!important&&quietGap))tone(635,.11,.025,0,'sine',510);
+ const minor=notices.banner;
+ banner.hidden=!allowed||(!important&&!minor);
+ if(!banner.hidden){
+  banner.classList.toggle('minorNotice',!!minor);
+  el('senderIcon').className='avatar '+(minor?'notice':alert.id);
+  setText(el('sender'),minor?minor.sender:'微信 · '+contacts[alert.id]);
+  setText(el('preview'),minor?minor.text:alert.text)
+ }
+ el('offer').hidden=!offer;
+ el('journey').classList.toggle('covered',!!offer);
+ el('journey').setAttribute('aria-hidden',String(!!offer));
+ if(offer){
+  el('offer').classList.toggle('burger',offer===offers[1]);
+  setText(el('offerShop'),offer[0]);
+  setText(el('offerTitle'),offer[1]);
+  setText(el('offerNote'),offer[2])
+ }
+}
 function syncPhone(a){
  const available=a.canUsePhone,lesson=isPractice(),chats=phone.chats;
  if(!available)phone.open=false;
+ if(!phone.open)phone.notices.offer=null;
  if(mode==='run'&&!lesson&&!a.outcome&&a.checkedInAt==null&&chats.tick(a.t)){
   tone(980,.1,.036,0,'sine');tone(1340,.17,.036,.12,'sine')
  }
@@ -270,15 +305,7 @@ function syncPhone(a){
  lookup.setAttribute('aria-expanded',String(phone.open));
  lookup.classList.toggle('urgent',a.stage>=3&&!a.ticketGate);
  if(phone.open)showThread(a);
- const alert=chats.alert;
- const banner=el('banner');
- banner.hidden=!available||mode!=='run'||phone.open||!alert||alert.at===0||
-  a.t-alert.at>2.1||!chats.threads[alert.id].unread||!!a.needs;
- if(!banner.hidden){
-  el('senderIcon').className='avatar '+alert.id;
-  setText(el('sender'),'微信 · '+contacts[alert.id]);
-  setText(el('preview'),alert.text)
- }
+ syncNotices(a);
  const unread=chats.unread;
  el('unread').hidden=phone.open||!unread;
  setText(el('unread'),String(unread));
@@ -288,7 +315,7 @@ function syncPhone(a){
  const label=phone.open?'收起手机':a.ticketGate?'打开手机，检票口 '+a.ticketGate:'手机看时间、查票';
  lookup.setAttribute('aria-label',label+(unread?'，'+unread+' 条未读微信':''));
  if(!phone.open)return;
- setText(el('phoneTime'),STATION.clock(a.time));
+ setText(el('phoneTime'),phone.notices.offer?'':STATION.clock(a.time));
  el('phoneTime').classList.toggle('urgent',a.closingSoon);
  setText(el('trainNumber'),STATION.train);
  setText(el('phoneGate'),a.ticketGate);
@@ -300,6 +327,7 @@ function syncPhone(a){
 function phoneHint(a,touch){
  if(phone.open){
   if(a.needs)return '收起手机，再'+shownAction(a.needs);
+  if(phone.notices.offer)return touch?'点广告右上角的 × 看时间':'点 × 或按 Esc 关闭广告';
   if(a.block)return '前面被挡住了！收起手机看路';
   if(a.focus&&a.gate.kind==='end')return '收起手机，找 '+a.ticketGate+' 检票口';
   return a.forward&&a.speed>0?'还在往前跑，记得看路！':'看手机时也在走表，点收起继续'
@@ -372,7 +400,8 @@ function freshChallenge(){
 }
 function start(lesson=false){
  wake();release();game=lesson?new Practice(notify):freshChallenge();
- phone={open:false,chats:new RunChats(seeded(game.seed^0x31415926),lesson?0:game.limit)};
+ phone={open:false,chats:new RunChats(seeded(game.seed^0x31415926),lesson?0:game.limit),
+  notices:new RunNotices(seeded(game.seed^0x6821a23f))};
  el('messages').replaceChildren();
  for(const id of ['phoneGate','phoneTime','reply','railNotice','sender','preview'])setText(el(id),'');
  started=false;mode='run';prev=performance.now();acc=0;
@@ -489,6 +518,7 @@ for(const evt of ['pointerup','pointercancel','lostpointercapture']){
 function onKey(e){
  const code=e.code,down=e.type==='keydown';
  if(down&&!e.repeat){
+  if(code==='Escape'&&mode==='run'&&phone.notices.offer){e.preventDefault();dismissOffer();return}
   if(code==='Escape'||code==='KeyP'){mode==='paused'?resume():pause();return}
   if(code==='Enter'&&document.activeElement?.tagName!=='BUTTON'){
    if(mode==='menu')start(!learned);else if(mode==='result'||mode==='learned')start();else if(mode==='paused')resume();return

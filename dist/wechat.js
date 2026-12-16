@@ -94,4 +94,48 @@ class RunChats{
   return true
  }
 }
-if(typeof module!=='undefined')module.exports={RunChats};
+// Local, fictional app notifications. They have their own random stream,
+// never become chat messages and never open links.
+const notices=[
+ ['外卖红包','满 50 减 2，别忘了领！'],
+ ['校园运动','你又被室友超越了！'],
+ ['相册回忆','去年的今天，你也在虹桥'],
+ ['校园集市','有人收藏了你的高数书'],
+ ['周末特惠','你有一张奶茶券待领取'],
+ ['校园热帖','食堂阿姨又出新菜了']
+];
+const offers=[
+ ['广告 · 虹桥茶铺','第二杯半价','珍珠奶茶加料免费'],
+ ['广告 · 站前汉堡','学生价 9.9','凭学生证送薯条']
+];
+class RunNotices{
+ constructor(random){
+  this.random=random;
+  this.pool=notices.slice();
+  this.nextAt=5.5+random()*2;
+  this.banner=null;
+  this.offer=null;
+  this.order=random()<.5?[0,1]:[1,0];
+  this.opensUntilOffer=random()<.55?1:2;
+  this.eligibleAt=0
+ }
+ open(a,fromChat){
+  this.banner=null;
+  if(fromChat||a.needs||a.time<=4||!this.order.length||a.t<this.eligibleAt)return;
+  if(--this.opensUntilOffer>0)return;
+  this.offer=offers[this.order.shift()];
+  this.eligibleAt=a.t+12;
+  this.opensUntilOffer=this.random()<.5?1:2
+ }
+ tick(a,canShow){
+  if(!canShow||a.time<=4){this.banner=null;return false}
+  if(this.banner&&a.t>=this.banner.until)this.banner=null;
+  if(!this.pool.length||a.t<this.nextAt)return false;
+  const index=Math.floor(this.random()*this.pool.length);
+  const [sender,text]=this.pool.splice(index,1)[0];
+  this.banner={sender,text,until:a.t+1.6};
+  this.nextAt=a.t+8+this.random()*4;
+  return true
+ }
+}
+if(typeof module!=='undefined')module.exports={RunChats,RunNotices};

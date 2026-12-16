@@ -7,7 +7,7 @@
 <title>虹桥狂奔 · 我一定会赶上这趟车</title>
 <meta name="description" content="一名戴鸭舌帽的大学生，一趟回杭州的列车。从地铁车厢跑出来，穿过商业街，过安检、查检票口，赶在停检前刷证上车。">
 <link rel="preload" href="arrival.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="main.css?v=21">
+<link rel="stylesheet" href="main.css?v=22">
 </head>
 <body>
 <main id="box">
@@ -30,7 +30,32 @@
 <section id="phone" hidden aria-label="我的手机">
  <div class="glass">
   <div class="signals"><span>行程 · 微信</span><i></i><svg width="37" height="12" viewBox="0 0 37 12" fill="currentColor" aria-hidden="true"><path d="M0 7h3v4H0zM5 4h3v7H5zM10 1h3v10h-3zM18 1h16v10H18zM35 4h2v4h-2z"/><path fill="#215772" d="M20 3h12v6H20z"/><path fill="#b4e8bd" d="M20 3h9v6h-9z"/></svg></div>
-  <div class="journey"><span id="phoneTime" role="timer" aria-label="现在的时间"></span><button id="pocket" aria-label="收起手机">收起 ↓</button></div>
+  <div class="journey" id="journey"><span id="phoneTime" role="timer" aria-label="现在的时间"></span><button id="pocket" aria-label="收起手机">收起 ↓</button></div>
+  <div id="offer" hidden role="group" aria-label="游戏内广告">
+   <svg width="66" height="66" viewBox="0 0 32 32" shape-rendering="crispEdges" aria-hidden="true">
+    <path fill="#fff5bf" d="M3 4h1v2h2v1H4v2H3V7H1V6h2zM27 21h1v2h2v1h-2v2h-1v-2h-2v-1h2z"/>
+    <path fill="#351e37" opacity=".22" d="M6 28h20v2H6z"/>
+    <g class="teaArt">
+     <path fill="#492943" d="M15 10V1h9v3h-5v6h7v5h-2v6h-1v8H9v-8H8v-6H6v-5h2V8h2V6h3v4z"/>
+     <path fill="#ff776a" d="M16 11V2h7v1h-5v8z"/>
+     <path fill="#fffae4" d="M9 10h2V8h2V7h2v4h4V8h2v2h2v1H9zM8 12h16v2H8zM10 15h12v5h-1v7H11v-7h-1z"/>
+     <path fill="#d97839" d="M11 17h10v10H11z"/>
+     <path fill="#ffbf63" d="M11 17h9v7h-9z"/>
+     <path fill="#4a2336" d="M11 24h2v2h-2zM14 25h2v2h-2zM16 22h2v2h-2zM19 24h2v2h-2zM13 21h2v2h-2z"/>
+     <path fill="#fff4dd" d="M12 17h2v3h-2z"/>
+    </g>
+    <g class="burgerArt">
+     <path fill="#48243b" d="M3 12h2V9h3V7h4V6h8v1h4v2h3v3h2v13h-2v2H5v-2H3z"/>
+     <path fill="#ffa53b" d="M5 12h2v-2h2V9h4V8h6v1h4v1h2v2h2v3H5zM5 23h22v2H5z"/>
+     <path fill="#fff0b0" d="M9 11h2v1H9zM15 10h2v1h-2zM20 12h2v1h-2z"/>
+     <path fill="#8ad958" d="M4 16h24v2H4zM7 18h4v1H7zM20 18h4v1h-4z"/>
+     <path fill="#b64532" d="M5 20h22v2H5z"/>
+     <path fill="#ffe057" d="M11 19h9v1h-2v1h-2v1h-2v-1h-1v-1h-2z"/>
+    </g>
+   </svg>
+   <div role="status"><small id="offerShop"></small><strong id="offerTitle"></strong><span id="offerNote"></span></div>
+   <button id="dismiss" aria-label="关闭广告，查看时间" aria-keyshortcuts="Escape">×</button>
+  </div>
   <div class="pass">
    <div class="trip">上海虹桥<span id="trainNumber"></span>杭州东</div>
    <div class="passDetails">
@@ -115,5 +140,5 @@
 <script src="concourse.js?v=10"></script><script src="route.js?v=12"></script>
 <script src="cross.js?v=6"></script><script src="elders.js?v=6"></script>
 <script src="child.js?v=6"></script><script src="suitcase.js?v=6"></script><script src="coffee.js?v=6"></script>
-<script src="skyline.js"></script><script src="kid.js"></script><script src="train.js?v=9"></script><script src="render.js?v=21"></script><script src="wechat.js?v=21"></script><script src="input.js?v=21"></script>
+<script src="skyline.js"></script><script src="kid.js"></script><script src="train.js?v=9"></script><script src="render.js?v=21"></script><script src="wechat.js?v=22"></script><script src="input.js?v=22"></script>
 </body></html>
