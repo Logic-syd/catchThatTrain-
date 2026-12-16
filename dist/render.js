@@ -431,10 +431,10 @@ const art=(()=>{
  function departureBoard(y,a){
   if(y<-24||y>c.canvas.height+24)return;
   plate(13,y-19,334,39,ink);r(16,y+16,328,2,gold);
-  for(const x of [79,143,215,265])r(x,y-14,2,25,deep);
-  text(STATION.train,47,y-2,white,16);text(STATION.departure,111,y-2,white,16);
-  text('杭州东',179,y-2,gold,17);
-  text(a.ticketGate||'--',240,y-2,a.ticketGate?gold:mist,19);
+  for(const x of [100,207,265])r(x,y-14,2,25,deep);
+  text(STATION.train,57,y-2,white,19);
+  text('杭州东',153,y-2,gold,19);
+  text(a.ticketGate||'--',236,y-2,a.ticketGate?gold:mist,19);
   text(a.checkedInAt!=null?'检票成功':a.closingSoon?'即将停检':'正在检票',305,y-2,a.closingSoon?'#ff8570':mint,16)
  }
  function hallSigns(a,hy,project){

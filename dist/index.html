@@ -7,14 +7,18 @@
 <title>虹桥狂奔 · 我一定会赶上这趟车</title>
 <meta name="description" content="一名戴鸭舌帽的大学生，一趟回杭州的列车。从地铁车厢跑出来，穿过商业街，过安检、查检票口，赶在停检前刷证上车。">
 <link rel="preload" href="arrival.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="main.css?v=20">
+<link rel="stylesheet" href="main.css?v=21">
 </head>
 <body>
 <main id="box">
 <div id="play" hidden>
 <header>
-<div class="clock"><small id="clockLabel">18:55 停检</small><span id="time" role="timer">18:46:00</span></div>
+<div class="clock"><small id="clockLabel">正在检票</small><span id="time">G7395</span></div>
 <div class="stage"><strong id="stage">地铁出站</strong><small id="meter">杭州东</small></div>
+<button id="banner" hidden aria-controls="phone">
+ <i class="avatar" id="senderIcon" aria-hidden="true"></i>
+ <span role="status"><small id="sender"></small><span id="preview"></span></span>
+</button>
 <button id="skip" hidden>跳过练习</button>
 <button class="mini" id="sound" aria-label="关闭声音"></button>
 <button class="mini" id="pause" aria-label="暂停游戏"><i class="bars"></i></button>
@@ -25,8 +29,8 @@
 <button id="reader" hidden aria-keyshortcuts="E" aria-label="刷码"></button>
 <section id="phone" hidden aria-label="我的手机">
  <div class="glass">
-  <div class="signals"><span id="phoneTime"></span><i></i><svg width="37" height="12" viewBox="0 0 37 12" fill="currentColor" aria-hidden="true"><path d="M0 7h3v4H0zM5 4h3v7H5zM10 1h3v10h-3zM18 1h16v10H18zM35 4h2v4h-2z"/><path fill="#215772" d="M20 3h12v6H20z"/><path fill="#b4e8bd" d="M20 3h9v6h-9z"/></svg></div>
-  <div class="journey"><i class="train" aria-hidden="true"></i>我的行程<button id="pocket" aria-label="收起手机">收起 ↓</button></div>
+  <div class="signals"><span>行程 · 微信</span><i></i><svg width="37" height="12" viewBox="0 0 37 12" fill="currentColor" aria-hidden="true"><path d="M0 7h3v4H0zM5 4h3v7H5zM10 1h3v10h-3zM18 1h16v10H18zM35 4h2v4h-2z"/><path fill="#215772" d="M20 3h12v6H20z"/><path fill="#b4e8bd" d="M20 3h9v6h-9z"/></svg></div>
+  <div class="journey"><span id="phoneTime" role="timer" aria-label="现在的时间"></span><button id="pocket" aria-label="收起手机">收起 ↓</button></div>
   <div class="pass">
    <div class="trip">上海虹桥<span id="trainNumber"></span>杭州东</div>
    <div class="passDetails">
@@ -36,13 +40,14 @@
    </div>
    <div id="railNotice" role="status"></div>
   </div>
-  <div class="chat">
-   <div class="chatLine">
-    <svg width="34" height="34" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><rect width="16" height="16" fill="#ffe4aa"/><path fill="#29785e" d="M7 8h2v8H7zM3 10h3v1h2v3H5v-1H3zM9 10h2V9h3v3h-2v1H9z"/><path fill="#e65451" d="M6 1h4v2h3v4h-3v2H6V7H3V3h3z"/><path fill="#ffd247" d="M6 4h4v3H6z"/></svg>
-    <div><small>妈妈</small><span id="momText" aria-live="polite"></span></div>
+  <div class="chat" role="group" aria-label="微信消息">
+   <div class="contacts">
+    <button id="mom"><i aria-hidden="true" class="avatar mom"></i>妈妈<b id="momCount" hidden></b></button>
+    <button id="friend"><i aria-hidden="true" class="avatar friend"></i>朋友<b id="friendCount" hidden></b></button>
+    <button id="advisor"><i aria-hidden="true" class="avatar advisor"></i>辅导员<b id="advisorCount" hidden></b></button>
    </div>
+   <div id="messages" role="log" tabindex="0"></div>
    <button id="reply"></button>
-   <div id="sent" hidden></div>
   </div>
  </div>
 </section>
@@ -68,13 +73,13 @@
 </div>
 </footer></div>
 <div id="cover">
-<div class="rail"><span><i class="train"></i> 上海虹桥 <b>至</b> 杭州东</span><span class="amber">19:00 开</span></div>
+<div class="rail"><span><i class="train"></i> 上海虹桥 <b>至</b> 杭州东</span><span class="amber">G7395</span></div>
 <div id="land"><canvas width="360" height="236" id="poster"></canvas>
 <div id="name"><span>我一定会赶上这趟车</span><h1>虹桥狂奔</h1></div></div>
 <div class="paper" id="intro">
 <div class="row"><strong>大学生篇 · 周五</strong><button id="level" aria-label="切换到压线模式">普通模式</button></div>
-<div class="aim"><div class="ticket"><div><small>检票口</small><strong class="pending">待查</strong></div><div><h2>杭州东 <em>正在检票</em></h2><span>18:55 停检　19:00 开车</span></div></div>
-<p><span id="introText">18:46，离停检还有 9 分钟！</span><br><span id="street"></span></p></div>
+<div class="aim"><div class="ticket"><div><small>检票口</small><strong class="pending">待查</strong></div><div><h2>杭州东 <em>正在检票</em></h2><span>看手机查时间和检票口</span></div></div>
+<p><span id="introText">下地铁了，别错过检票！</span><br><span id="street"></span></p></div>
 <div id="choices">
 <button id="practice" class="key primary">先练一遍</button>
 <button id="go" class="key">直接赶车</button>
@@ -92,23 +97,23 @@
 <div id="learned" hidden><div class="paper">
 <div class="row"><strong>练习完成</strong><span>上海虹桥站</span></div>
 <h2>闸门开了，去赶车吧！</h2>
-<p>刷证、拿包都要到跟前点一下。排队时点「手机查票」看检票口，收起手机再刷证。看手机时也在走表。</p>
+<p>刷证、拿包都要到跟前点一下。排队时点手机看时间、查票或回微信。收起手机再刷证，记得留意停检时间。</p>
 <button id="launch" class="key primary">去赶车</button>
 <div class="links"><button id="repeat" class="minor">再练一次</button><button id="home" class="minor">回到首页</button></div>
 </div></div>
 <div id="sleep" hidden><div class="paper">
 <h2>暂停一下</h2>
-<p>按住蓝色滑轨前进，左右滑动转向。<br>点冲刺键上方的手机查票，再点一次收起。收起后点亮起的读卡器刷证、点黄包取包。</p>
+<p>按住蓝色滑轨前进，左右滑动转向。<br>点手机看时间、查票和回微信，再点一次收起。收起后点亮起的读卡器刷证、点黄包取包。</p>
 <button id="resume" class="key primary">继续赶车</button>
 <button id="retry" class="minor">重来</button>
 <button id="menu" class="minor">回到标题</button>
 </div></div>
 </main>
-<script src="game.js?v=20"></script><script src="people.js?v=18"></script><script src="floor.js?v=10"></script>
+<script src="game.js?v=21"></script><script src="people.js?v=18"></script><script src="floor.js?v=10"></script>
 <script src="exit-link.js?v=11"></script><script src="cleaning.js?v=11"></script><script src="delivery.js?v=11"></script>
 <script src="carriage.js?v=10"></script><script src="shops.js?v=10"></script>
 <script src="concourse.js?v=10"></script><script src="route.js?v=12"></script>
 <script src="cross.js?v=6"></script><script src="elders.js?v=6"></script>
 <script src="child.js?v=6"></script><script src="suitcase.js?v=6"></script><script src="coffee.js?v=6"></script>
-<script src="skyline.js"></script><script src="kid.js"></script><script src="train.js?v=9"></script><script src="render.js?v=20"></script><script src="input.js?v=20"></script>
+<script src="skyline.js"></script><script src="kid.js"></script><script src="train.js?v=9"></script><script src="render.js?v=21"></script><script src="wechat.js?v=21"></script><script src="input.js?v=21"></script>
 </body></html>

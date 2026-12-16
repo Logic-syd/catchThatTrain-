@@ -90,12 +90,28 @@ footer{height:166px;flex-shrink:0;padding:0 10px 12px;background:var(--ink);colo
 #lookup i:after{content:'';position:absolute;left:4px;bottom:1px;width:2px;height:2px;background:currentColor}
 #lookup[aria-expanded=true]{background:var(--paper);box-shadow:inset 0 -4px #e6c497}
 #lookup:active,#reply:active,#pocket:active{transform:translateY(2px)}
-#unread{position:absolute;right:4px;top:3px;width:10px;height:10px;background:#e83f37;border-radius:50%;box-shadow:0 0 0 2px #fff8df}
+#unread,.contacts b{position:absolute;right:-3px;top:-5px;min-width:17px;padding:0 4px;line-height:17px;text-align:center;background:#cc3433;color:white;font:normal 12px/17px Arrival,system-ui,sans-serif;border-radius:10px;box-shadow:0 0 0 2px var(--ink)}
+#banner{position:absolute;top:5px;left:8px;width:251px;height:52px;display:flex;align-items:center;text-align:left;gap:14px;padding:4px 8px 4px 16px;border-radius:7px;background:#edfaf0;color:#142d30;box-shadow:inset 4px 0 #50cf87,inset 0 -3px #a4c7bb}
+#banner>span{display:block;min-width:0}
+#sender{color:#14744f;display:block;margin-bottom:2px}
+#preview{display:block;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.avatar{position:relative;display:inline-block;flex:none;width:20px;height:20px;border-radius:4px}
+#senderIcon{transform:scale(1.55)}
+.avatar:before,.avatar:after{content:'';position:absolute}
+.mom{background:#ffdf99}
+.mom:before{left:9px;top:10px;width:2px;height:10px;background:#43875b;box-shadow:-3px 4px #43875b,3px 2px #43875b}
+.mom:after{left:8px;top:5px;background:#ffdd54;width:4px;height:4px;box-shadow:-4px 0 #e95853,4px 0 #e95853,0 -3px #e95853,0 3px #e95853}
+.friend{background:#93d9ed}
+.friend:before{left:4px;top:5px;width:12px;height:11px;background:#faf3df;box-shadow:-2px 2px #536688}
+.friend:after{top:3px;left:4px;width:3px;height:3px;background:#faf3df;box-shadow:9px 0 #faf3df,2px 6px #283356,7px 6px #283356}
+.advisor{background:#b3bdef}
+.advisor:before{left:4px;top:3px;width:12px;height:14px;background:#374367;box-shadow:inset 2px 0 #6075ba,inset 0 -2px #fff3da}
+.advisor:after{left:8px;top:6px;width:6px;height:2px;background:#ffda8b}
 #gateNumber{font-size:22px;font-weight:400;color:#075b56}
 #phone{width:272px;position:absolute;top:max(9px,calc(50% - 232px));left:44px;transform-origin:top center;background:var(--ink);border:3px solid #0e162a;border-radius:23px;padding:5px 5px 12px;box-shadow:inset 0 2px #677595,inset 0 -3px #364965,0 6px #10192f61,0 15px 34px #0e162a40;line-height:1.15;white-space:nowrap}
 #phone:after{content:'';position:absolute;bottom:5px;left:50%;margin-left:-34px;width:68px;height:3px;background:#a5bbd2;border-radius:3px}
 .glass{border-radius:15px;overflow:hidden;padding:0 10px 10px;background:linear-gradient(#215772 0 37%,#c6dedb 37%)}
-.signals,.journey,.trip,.passDetails,.chatLine{display:flex;align-items:center}
+.signals,.journey,.trip,.passDetails{display:flex;align-items:center}
 .signals{height:23px;justify-content:space-between;padding:1px 5px 0;color:#e1f6ec;font-size:13px}
 .signals i{width:56px;height:10px;border-radius:6px;background:#111b30;position:absolute;left:50%;margin-left:-28px}
 .journey{height:37px;padding-left:4px;color:#fffbdf;font-size:17px}
@@ -114,18 +130,25 @@ footer{height:166px;flex-shrink:0;padding:0 10px 12px;background:var(--ink);colo
 .passDetails strong{font-size:28px;color:#075b56;background:#ffdc79;border-radius:4px;margin:0 7px}
 #railNotice{background:#166358;color:#fff8df;font-size:14px;text-align:center;line-height:28px}
 #railNotice.urgent{background:#a3372b}
-.chat{margin-top:10px;background:#f6faf3;padding:8px}
-.chatLine{gap:9px;font-size:15px}
-.chatLine svg{border-radius:5px}
-.chatLine small{display:block;color:#276961;margin-bottom:2px}
-#reply,#sent{display:block;background:#b8e8ce;color:#104938;width:100%;text-align:center;line-height:37px;font-size:15px;margin-top:8px;border-radius:5px}
-#reply{box-shadow:inset 0 -3px #73b593}
-#sent{background:#e2f2eb;text-align:right;padding-right:6px}
-#sent:before{content:'我  ';color:#327568}
+#phoneTime{font-size:27px;font-variant-numeric:tabular-nums;letter-spacing:1px;color:#fff4cd}
+#phoneTime.urgent{background:#a3372b;border-radius:4px;padding:0 3px}
+.chat{margin-top:8px;background:#eff5f1;padding:6px;white-space:normal}
+.contacts{display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:3px}
+.contacts button{height:38px;display:flex;gap:4px;justify-content:center;align-items:center;border-radius:5px;background:#d5e4e0;color:#33505a;font-size:14px}
+.contacts button[aria-pressed=true]{background:#166358;color:white}
+.contacts b{right:-2px;box-shadow:0 0 0 1px #eff5f1;z-index:1}
+#messages{height:65px;padding:4px 1px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;font-size:14px;line-height:19px;color:#4d6567}
+#messages,#messages *{touch-action:pan-y}
+#messages div{width:fit-content;max-width:100%;margin-bottom:3px;padding:4px 6px;color:#102b33;background:#fff;border-radius:2px 7px 7px 7px}
+#messages .outgoing{margin-left:auto;background:#a0e690;border-radius:7px 2px 7px 7px}
+#reply{display:block;background:#b8e8ce;color:#104938;width:100%;text-align:center;line-height:37px;font-size:14px;white-space:nowrap;margin-top:3px;border-radius:5px;box-shadow:inset 0 -3px #73b593}
+#reply:disabled{background:#dde7e3;box-shadow:none;opacity:1;color:#4d6567;cursor:default}
 @media(prefers-reduced-motion:no-preference){
+ #banner{animation:incoming .18s ease-out}
  #phone{animation:raisePhone .16s ease-out}
  #lookup.urgent{animation:callout 1.2s ease-in-out infinite;outline:2px solid var(--gold)}
 }
+@keyframes incoming{from{transform:translateY(-56px)}}
 @keyframes raisePhone{from{translate:0 36px;opacity:.2}}
 #box.short #phone{top:6px;transform:scale(.92)}
 #box.short .trip{height:36px;font-size:18px}
@@ -133,7 +156,7 @@ footer{height:166px;flex-shrink:0;padding:0 10px 12px;background:var(--ink);colo
 #box.short .journey{height:33px}
 #box.short .chat{padding:5px;margin-top:6px}
 #box.short .glass{padding-bottom:6px}
-#box.short #reply,#box.short #sent{margin-top:5px}
+#box.short #messages{height:60px}
 #energy{flex:1;display:grid;grid-template-columns:66px 1fr 46px;align-items:center;gap:8px;height:34px;padding:0 7px;background:#273c58;border-radius:4px;font-size:15px}
 #energyState{color:#ffe49e}
 #charge{text-align:right;font-size:15px}

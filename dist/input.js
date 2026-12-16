@@ -200,13 +200,13 @@ function quickReply(a){
  if(a.stage===1)return a.detouring?'走岔了，正绕回来！':a.ride?'正上楼呢！':'到商业街啦！';
  return a.focus?'在出站口呢！':a.z===0?'刚到虹桥！':'刚下地铁！'
 }
-function togglePhone(){
+function togglePhone(sender){
  if(mode!=='run'||!game.canUsePhone)return;
  phone.open=!phone.open;
  if(phone.open){
   startClock();
   game.checkGate();
-  phone.unread=false
+  phone.chats.select(sender);phone.rendered=null
  }
  lookup.blur();update()
 }
@@ -222,48 +222,80 @@ function phoneTap(id,fn){
 }
 phoneTap('lookup',togglePhone);
 phoneTap('pocket',()=>{if(phone.open)togglePhone()});
+phoneTap('banner',()=>{
+ if(!el('banner').hidden&&!phone.open)togglePhone(phone.chats.alert.id)
+});
+for(const id of Object.keys(contacts))phoneTap(id,()=>{
+ if(mode!=='run'||!phone.open)return;
+ phone.chats.select(id);update()
+});
 phoneTap('reply',()=>{
- if(mode!=='run'||!phone.open||phone.sent)return;
- phone.sent=quickReply(game);phone.replyAt=game.t+1.8;
+ if(mode!=='run'||!phone.open||!phone.chats.send(game.t,quickReply(game)))return;
  tone(850,.12,.038,0,'sine',1350);update()
 });
-function messageAlert(a){
- phone.unread=!phone.open;phone.alertAt=a.t;
- tone(980,.1,.036,0,'sine');tone(1340,.17,.036,.12,'sine')
+function showThread(a){
+ const chats=phone.chats,thread=chats.current;
+ thread.unread=0;
+ for(const id of Object.keys(contacts)){
+  const badge=el(id+'Count'),count=chats.threads[id].unread;
+  badge.hidden=!count;setText(badge,String(count));
+  el(id).setAttribute('aria-pressed',String(id===chats.active))
+ }
+ const log=el('messages');
+ if(phone.rendered!==thread||phone.lines!==thread.history.length){
+  phone.rendered=thread;phone.lines=thread.history.length;
+  log.setAttribute('aria-label','微信 · '+contacts[chats.active]);
+  log.replaceChildren();
+  for(const item of thread.history){
+   const bubble=document.createElement('div');
+   bubble.className=item.mine?'outgoing':'incoming';
+   bubble.textContent=item.text;log.appendChild(bubble)
+  }
+  if(!thread.history.length)setText(log,'还没有新消息');
+  log.scrollTop=log.scrollHeight
+ }
+ const reply=chats.response(quickReply(a));
+ el('reply').disabled=!reply;
+ setText(el('reply'),reply?'回复「'+reply+'」':thread.history.at(-1)?.mine?'已回复':'暂无待回复消息')
 }
 function syncPhone(a){
- const available=a.canUsePhone;
+ const available=a.canUsePhone,lesson=isPractice(),chats=phone.chats;
  if(!available)phone.open=false;
- if(available&&!phone.reminded&&!a.ticketGate&&a.focus&&a.gate.kind==='metro'&&a.gate.age>.6){
-  phone.reminded=true;messageAlert(a)
- }
- if(available&&phone.sent&&!phone.answered&&a.t>=phone.replyAt){
-  phone.answered=true;messageAlert(a)
+ if(mode==='run'&&!lesson&&!a.outcome&&a.checkedInAt==null&&chats.tick(a.t)){
+  tone(980,.1,.036,0,'sine');tone(1340,.17,.036,.12,'sine')
  }
  el('phone').hidden=!phone.open;
- lookup.hidden=isPractice()||a.checkedInAt!=null;
+ lookup.hidden=lesson||a.checkedInAt!=null;
  lookup.disabled=!available;
  lookup.setAttribute('aria-expanded',String(phone.open));
  lookup.classList.toggle('urgent',a.stage>=3&&!a.ticketGate);
- el('unread').hidden=!phone.unread;
+ if(phone.open)showThread(a);
+ const alert=chats.alert;
+ const banner=el('banner');
+ banner.hidden=!available||mode!=='run'||phone.open||!alert||alert.at===0||
+  a.t-alert.at>2.1||!chats.threads[alert.id].unread||!!a.needs;
+ if(!banner.hidden){
+  el('senderIcon').className='avatar '+alert.id;
+  setText(el('sender'),'微信 · '+contacts[alert.id]);
+  setText(el('preview'),alert.text)
+ }
+ const unread=chats.unread;
+ el('unread').hidden=phone.open||!unread;
+ setText(el('unread'),String(unread));
  el('gateNumber').hidden=phone.open||!a.ticketGate;
  setText(el('gateNumber'),a.ticketGate);
- setText(el('phoneLabel'),phone.open?'收起手机':a.ticketGate?'检票口':'手机查票');
- const label=phone.open?'收起手机':a.ticketGate?'打开手机，检票口 '+a.ticketGate:'手机查票';
- lookup.setAttribute('aria-label',label+(phone.unread?'，妈妈有新消息':''));
+ setText(el('phoneLabel'),phone.open?'收起手机':a.ticketGate?'手机':'手机查票');
+ const label=phone.open?'收起手机':a.ticketGate?'打开手机，检票口 '+a.ticketGate:'手机看时间、查票';
+ lookup.setAttribute('aria-label',label+(unread?'，'+unread+' 条未读微信':''));
  if(!phone.open)return;
- setText(el('phoneTime'),STATION.clock(a.time).slice(0,5));
+ setText(el('phoneTime'),STATION.clock(a.time));
+ el('phoneTime').classList.toggle('urgent',a.closingSoon);
  setText(el('trainNumber'),STATION.train);
  setText(el('phoneGate'),a.ticketGate);
  setText(el('cutoff'),STATION.clock(0,true));
  setText(el('departure'),STATION.departure);
  el('railNotice').classList.toggle('urgent',a.closingSoon);
- setText(el('railNotice'),a.closingSoon?'即将停检 · 请尽快到 '+a.ticketGate:'正在检票 · 请备好身份证');
- setText(el('momText'),phone.answered?'好，别急，注意看路。':'到哪儿啦？赶得上吗？');
- el('reply').hidden=!!phone.sent;
- el('sent').hidden=!phone.sent;
- setText(el('sent'),phone.sent);
- if(!phone.sent)setText(el('reply'),'回复「'+quickReply(a)+'」')
+ setText(el('railNotice'),a.closingSoon?'即将停检 · 请尽快到 '+a.ticketGate:'正在检票 · 请备好身份证')
 }
 function phoneHint(a,touch){
  if(phone.open){
@@ -275,7 +307,6 @@ function phoneHint(a,touch){
  if(!a.canUsePhone||a.needs||a.block||a.wet||a.slip||a.detouring)return '';
  if(a.focus&&a.gate.kind==='metro'&&a.lane===a.gate.direct&&a.gate.qs[a.lane].remaining.length&&a.speed===0&&!a.ticketGate)
   return touch?'趁排队，点「手机查票」看检票口':'趁排队，按 Q 看手机查票';
- if(phone.answered&&phone.unread&&a.t-phone.alertAt<2&&!a.focus&&!a.closingSoon)return '妈妈说「好，别急，注意看路。」';
  return ''
 }
 function shownAction(kind){return ({metro:'刷码出站',check:'刷身份证',bag:'拿回黄包',end:'刷证检票'})[kind]}
@@ -288,12 +319,12 @@ function update(){
  el('covered').style.width=(lesson?25*Math.min(4,a.lesson):100*a.progress)+'%';
  if(lesson)guide(a);
  else{
-  setText(el('time'),STATION.clock(a.time));
-  setText(el('clockLabel'),a.checkedInAt!=null?'检票成功':STATION.clock(0,true)+' 停检');
+  setText(el('time'),STATION.train);
+  setText(el('clockLabel'),a.checkedInAt!=null?'检票成功':a.closingSoon?'即将停检':'正在检票');
   setText(el('stage'),a.ticketGate?'杭州东 · '+a.ticketGate:'去杭州东');
   setText(el('meter'),a.landmark+' · '+a.left+'米');
   const prompt=!touchDevice&&action&&!a.caught&&!(action==='metro'&&a.lane!==a.gate.direct)?'点击亮起处或按 E '+shownAction(action):a.hint(touchDevice);
-  setText(el('hint'),wait?(touchDevice?'按住蓝轨下车，查票也会开始计时':'按住 W 下车，按 Q 查票也会开始计时'):phoneHint(a,touchDevice)||prompt);
+  setText(el('hint'),wait?(touchDevice?'按住蓝轨下车，看手机也会开始计时':'按住 W 下车，按 Q 查票也会开始计时'):phoneHint(a,touchDevice)||prompt);
  }
  const target=el('opening');
  target.hidden=!a.precision;
@@ -341,8 +372,9 @@ function freshChallenge(){
 }
 function start(lesson=false){
  wake();release();game=lesson?new Practice(notify):freshChallenge();
- phone={open:false,unread:!lesson,sent:'',reminded:false,answered:false,alertAt:-10};
- for(const id of ['phoneGate','momText','sent','reply','railNotice'])setText(el(id),'');
+ phone={open:false,chats:new RunChats(seeded(game.seed^0x31415926),lesson?0:game.limit)};
+ el('messages').replaceChildren();
+ for(const id of ['phoneGate','phoneTime','reply','railNotice','sender','preview'])setText(el(id),'');
  started=false;mode='run';prev=performance.now();acc=0;
  el('learned').hidden=true;
  el('skip').hidden=el('coach').hidden=!lesson;
@@ -372,10 +404,8 @@ function showMenuControls(){
  setText(el('go'),learned?'去赶车':'直接赶车');
  setText(el('level'),normal?'普通模式':'压线模式');
  el('level').setAttribute('aria-label',normal?'普通模式，切换到压线模式':'压线模式，切换到普通模式');
- const startTime=STATION.clock(limit,true),minutes=STATION.remaining(limit)/60;
- const windowText=Number.isInteger(minutes)?minutes+' 分钟':Math.floor(minutes)+' 分半';
- setText(el('launch'),startTime+' · 去赶车');
- setText(el('introText'),startTime+'，离停检还有 '+windowText+'！');
+ setText(el('launch'),'去赶车');
+ setText(el('introText'),normal?'下地铁了，趁排队看一眼手机！':'下地铁就晚了，抓紧查票！');
 }
 function title(){
  el('learned').hidden=true;showMenuControls();
@@ -408,7 +438,7 @@ function result(){
  setText(el('score'),title);
  const idle=game.events.find(r=>r.name==='check');
  const tips=game.caught?.type==='child'?'看到球滚出来，先停一下，等孩子跑过去。撞到人要记得道歉。':game.caught?'看到一家三口牵手，提前从两侧绕开。撞到了就点「对不起！」。':game.stage>=3&&!game.ticketGate?'下次趁排队点「手机查票」，提前记下检票口。':game.belt?'黄包还在传送带上！到跟前点一下黄包。':game.stage===4?game.ticketGate+' 的灯刚刚熄了。到正确的闸机前，点亮起的读卡器刷证。':game.missedAction?'轮到你时，点闸机上亮起的读卡器就能通过。':game.block||game.stuck>4?'人群里堵了 '+STATION.duration(game.stuck)+'。看到有人停下，提前往旁边绕。':idle?.wait>2?'安检队里等了 '+STATION.duration(idle.wait)+'。大箱子过检慢，看看背包多的那队。':'下次把冲刺留给安检后的长廊。';
- setText(el('quip'),win?(phone.sent?'刚坐下就给妈妈报了平安。「赶上啦！下次我一定早点出门。」':game.time<2?'刚坐稳，妈妈的消息就来了。「赶上没？」你喘着气回了三个字。「稳得很。」':STATION.departure+'，车开了。你给妈妈回了条消息，「上车啦，到杭州再给你打电话。」'):tips);
+ setText(el('quip'),win?(phone.chats.threads.mom.replied?'刚坐下就给妈妈报了平安。「赶上啦！下次我一定早点出门。」':game.time<2?'刚坐稳，妈妈的消息就来了。「赶上没？」你喘着气回了三个字。「稳得很。」':STATION.departure+'，车开了。你给妈妈回了条消息，「上车啦，到杭州再给你打电话。」'):tips);
  const st=el('stats');st.replaceChildren();
  for(const val of ['受阻 '+game.bump+' 次','排队 '+STATION.duration(game.wait),game.link?'绕路 '+Math.ceil(game.link.travelled/12)+' 米':'险过 '+game.near+' 次']){
   const e=document.createElement('span');e.textContent=val;st.appendChild(e)
@@ -487,7 +517,7 @@ el('sound').onclick=()=>{sound=!sound;if(sound){wake();tone(800)}renderSound()};
 el('level').onclick=()=>{
  limit=limit===LIMIT?45:LIMIT;showMenuControls()
 };
-if(touchDevice)setText(el('device'),'蓝轨前进　黄键冲刺　排队时用手机查票');
+if(touchDevice)setText(el('device'),'蓝轨前进　黄键冲刺　手机看时间、回微信');
 el('threshold').style.left=SPRINT.unlock+'%';showMenuControls();
 function frame(ts){
  let elapsed=Math.max(0,(ts-prev)/1000);prev=ts;anim+=Math.min(.1,elapsed);

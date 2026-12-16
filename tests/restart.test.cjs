@@ -50,6 +50,7 @@ function boot(seed, localStorage, getHour = () => 12) {
       { kind: g.needs, name: g.needs, x: 120, y: 120, left: 80, top: 90, w: 80, h: 60 } : null }
   });
   vm.runInContext(read('game.js'), context);
+  vm.runInContext(read('wechat.js'), context);
   // Observe the closure without replacing game logic, the event handlers or the timer.
   vm.runInContext(input.replace(/(['"])use strict\1;/, '$& window.inspect = () => ({game, mode});'), context);
   const tick = ms => frame(now += ms);
@@ -167,7 +168,7 @@ test('menu reads the device hour, a run holds it, and retry samples again', () =
   ui.click('pause');
   ui.click('retry');
   assert.equal(ui.inspect().game.period, 'delivery');
-  assert.equal(ui.text('time'), '18:46:00');
+  checkTime(ui,'18:46:00');
   ui.click('pause');
   ui.click('menu');
   hour = 18;
@@ -314,57 +315,70 @@ test('the initial markup, including accessible labels, omits the old second limi
   assert.equal(html.match(oldDuration)?.[0], undefined);
 });
 
+function checkDashboard(ui){
+  assert.ok(ui.hidden('phone'));
+  assert.doesNotMatch(ui.labels('time','clockLabel','stage','meter','hint','sender','preview','phoneLabel','gateNumber'),/\d{1,2}:\d{2}/);
+}
+function checkTime(ui,expected){
+  checkDashboard(ui);
+  ui.key('KeyQ');
+  assert.equal(ui.hidden('phone'),false);
+  assert.equal(ui.text('phoneTime'),expected);
+  ui.key('KeyQ');
+  checkDashboard(ui);
+}
+
 for (const [level, start, moving, stopped, resumed] of [
   ['ordinary', '18:46:00', '18:46:10', '18:46:40', '18:46:50'],
   ['tight', '18:47:30', '18:47:40', '18:48:10', '18:48:20']
 ]) {
-  test(level + ' station clock starts with forward input, runs at 10x and freezes only on pause', () => {
+  test(level + ' clock runs at 10x behind the phone and freezes only on pause', () => {
     const ui = boot(14);
     if (level === 'tight') ui.click('level');
     ui.click('go');
-    assert.equal(ui.text('time'), start);
-    assert.match(ui.text('clockLabel'), /18:55/);
+    checkDashboard(ui);
+    assert.equal(ui.text('clockLabel'),'正在检票');
     ui.down('Space');
     ui.tick(1000);
     ui.up('Space');
-    assert.equal(ui.text('time'), start);
+    assert.equal(ui.inspect().game.t,0);
     ui.down('KeyW');
     ui.tick(1000);
     ui.up('KeyW');
-    assert.equal(ui.text('time'), moving);
+    checkTime(ui,moving);
     const { z } = ui.inspect().game;
     for (let i = 0; i < 3; i++) ui.tick(1000);
     assert.equal(ui.inspect().game.z, z);
-    assert.equal(ui.text('time'), stopped);
+    checkTime(ui,stopped);
     ui.click('pause');
     ui.tick(5000);
-    assert.equal(ui.text('time'), stopped);
+    checkDashboard(ui);
     ui.click('resume');
+    checkTime(ui,stopped);
     ui.tick(1000);
-    assert.equal(ui.text('time'), resumed);
+    checkTime(ui,resumed);
     ui.click('pause');
     ui.click('retry');
-    assert.equal(ui.text('time'), start);
     ui.tick(1000);
-    assert.equal(ui.text('time'), start);
+    checkTime(ui,start);
   });
 
-  test(level + ' menu, pause and missed train show station timing, including the 18:55 cutoff', () => {
+  test(level + ' hides time before and during the run, reports the cutoff after a miss', () => {
     const ui = boot(10);
     if (level === 'tight') ui.click('level');
-    assert.ok(ui.text('introText').startsWith(start.replace(/:00$/, '')));
-    assert.ok(ui.text('introText').includes(level === 'tight' ? '7 分半' : '9 分钟'));
+    assert.doesNotMatch(html,/\d{2}:\d{2}/);
+    assert.doesNotMatch(ui.labels('introText','launch'),/\d{2}:\d{2}|分钟|分半/);
     assert.doesNotMatch(ui.labels(), oldDuration);
     ui.click('go');
     ui.click('pause');
-    assert.doesNotMatch(ui.labels(), oldDuration);
+    checkDashboard(ui);
     ui.click('resume');
     ui.finish();
-    assert.equal(ui.text('time'), '18:55:00');
+    assert.equal(ui.inspect().game.time,0);
     assert.match(resultCopy(ui), /18:55/);
     assert.doesNotMatch(ui.labels(), oldDuration);
     ui.click('again');
-    assert.equal(ui.text('time'), start);
+    checkTime(ui,start);
   });
 }
 
@@ -387,7 +401,7 @@ test('practice keeps the step counter through idle time and launches with a fres
   assert.equal(ui.inspect().mode, 'learned');
   assert.doesNotMatch(ui.labels(), oldDuration);
   ui.click('launch');
-  assert.equal(ui.text('time'), '18:46:00');
+  checkTime(ui,'18:46:00');
 });
 
 test('checking the phone starts only the clock, handles a reply once and remembers the ticket', () => {
@@ -406,11 +420,11 @@ test('checking the phone starts only the clock, handles a reply once and remembe
   assert.equal(ui.text('cutoff'),'18:55');
   assert.equal(ui.text('departure'),'19:00');
   ui.tick(1000);
-  assert.equal(ui.text('time'),'18:46:10');
+  assert.equal(ui.text('phoneTime'),'18:46:10');
   assert.equal(g.z,0);
   assert.match(ui.text('reply'),/刚到虹桥/);
   ui.tap('reply');
-  assert.equal(ui.text('sent'),'刚到虹桥！');
+  assert.match(ui.labels('messages'),/刚到虹桥！/);
   ui.tap('pocket');
   assert.equal(ui.text('gateNumber'),g.ticketGate);
   assert.ok(ui.hidden('phone') && ui.hidden('unread'));
@@ -418,15 +432,15 @@ test('checking the phone starts only the clock, handles a reply once and remembe
   ui.tick(1000);
   assert.ok(!ui.hidden('unread'));
   ui.key('KeyQ');
-  assert.ok(ui.hidden('reply') && !ui.hidden('sent') && ui.hidden('unread'));
-  assert.match(ui.text('momText'),/注意看路/);
+  assert.ok(ui.elements.reply.disabled && ui.hidden('unread'));
+  assert.match(ui.labels('messages'),/注意看路/);
   ui.click('pause');
   assert.ok(ui.hidden('phone'));
   ui.click('retry');
-  assert.equal(ui.text('sent'),'');
+  assert.doesNotMatch(ui.labels('messages'),/刚到虹桥|注意看路/);
   assert.equal(ui.text('phoneGate'),'');
   assert.equal(ui.text('gateNumber'),'');
-  assert.equal(ui.text('time'),'18:46:00');
+  checkTime(ui,'18:46:00');
 });
 
 test('the phone allows movement, drains sprint, keeps the queue moving and blocks scanner taps', () => {
@@ -471,11 +485,11 @@ test('leaving the ticket open cannot delay the last call or the cutoff', () => {
   ui.key('KeyQ');
   for(let i=0;i<43;i++) ui.tick(1000);
   assert.match(ui.text('railNotice'),/即将停检/);
-  assert.equal(ui.text('phoneTime'),'18:53');
+  assert.equal(ui.text('phoneTime'),'18:53:10');
   for(let i=0;i<11;i++) ui.tick(1000);
   assert.ok(ui.hidden('phone'));
   assert.equal(ui.inspect().game.outcome,'lose');
-  assert.equal(ui.text('time'),'18:55:00');
+  assert.equal(ui.inspect().game.time,0);
 });
 
 for (const late of [false,true]) test(late ? 'a last-second scan holds at 18:54:59' : 'results show the time and chosen gate after a mobile lookup', () => {
@@ -513,14 +527,18 @@ for (const late of [false,true]) test(late ? 'a last-second scan holds at 18:54:
           // Leave 50 ms for the scan even when time is a whole second plus rounding error.
           while (g.time * 1000 - 50 > 1000) ui.tick(1000);
           ui.tick(g.time * 1000 - 50);
-          assert.equal(ui.text('time'), '18:54:59');
+
         }
-        scannedAt = ui.text('time');
+        ui.key('KeyQ');
+        scannedAt = ui.text('phoneTime');
+        if(late) assert.equal(scannedAt,'18:54:59');
+        ui.key('KeyQ');
       }
       ui.key('KeyE');
       if (scannedAt) {
         ui.tick(1000);
-        assert.equal(ui.text('time'), scannedAt);
+        checkDashboard(ui);
+        assert.equal(g.elapsed,g.checkedInAt);
         assert.equal(ui.text('clockLabel'), '检票成功');
         ui.down('KeyW');
       }
@@ -552,5 +570,80 @@ test('the run expires exactly at 18:55:00 in both modes', () => {
     g.tick(1/120);
     assert.equal(g.outcome, 'lose');
     assert.equal(g.time, 0);
+  }
+});
+
+test('notifications open their sender without moving the runner or reading other conversations', () => {
+  const ui = boot(81);
+  ui.click('go');
+  ui.key('KeyQ');
+  ui.tap('pocket');
+  for(let i=0;i<5;i++)ui.tick(1000);
+  checkDashboard(ui);
+  assert.equal(ui.text('unread'),'1');
+  assert.equal(ui.hidden('banner'),false);
+  const first=ui.text('sender').endsWith('朋友')?'friend':'advisor';
+  const other=first==='friend'?'advisor':'friend';
+  const preview=ui.text('preview');
+  assert.match(ui.text('sender'),/^微信 · (朋友|辅导员)$/);
+  ui.tap('banner');
+  assert.equal(ui.hidden('phone'),false);
+  assert.equal(ui.text('phoneTime'),'18:46:50');
+  assert.ok(ui.labels('messages').includes(preview));
+  assert.equal(ui.elements[first].attrs['aria-pressed'],'true');
+  assert.equal(ui.inspect().game.z,0);
+  ui.tap('reply');
+  assert.ok(ui.elements.reply.disabled);
+  for(let i=0;i<5;i++)ui.tick(1000);
+  assert.equal(ui.elements[first].attrs['aria-pressed'],'true');
+  assert.equal(ui.text(other+'Count'),'1');
+  assert.equal(ui.hidden(other+'Count'),false);
+  ui.tap(other);
+  assert.equal(ui.hidden(other+'Count'),true);
+  assert.ok(!ui.labels('messages').includes(preview));
+  ui.tap('reply');
+  assert.ok(ui.elements.reply.disabled);
+  ui.tap(first);
+  assert.ok(ui.labels('messages').includes(preview));
+  ui.tap('pocket');
+  const before=ui.text('unread');
+  ui.click('pause');
+  ui.tick(9000);
+  ui.click('resume');
+  ui.tick(20);
+  assert.equal(ui.text('unread'),before);
+  ui.click('pause');
+  ui.click('retry');
+  assert.equal(ui.text('unread'),'1');
+  assert.ok(ui.hidden('banner'));
+  ui.tap('lookup');
+  assert.match(ui.labels('messages'),/到哪儿啦/);
+  ui.tap('friend');
+  assert.ok(ui.elements.reply.disabled);
+  assert.doesNotMatch(ui.labels('messages'),/充电器|早八|虹桥|周末/);
+});
+
+test('both difficulties get recurring messages for every sender, even with no replies', () => {
+  const {RunChats}=require('../dist/wechat.js');
+  for(const limit of [45,54])for(const speed of [0,.5,.999]){
+    const chats=new RunChats(()=>speed,limit);
+    let at=0;
+    for(let i=1;i<limit*10;i++){
+      if(!chats.tick(i/10))continue;
+      assert.ok(i/10-at<5.2);
+      at=i/10;
+    }
+    assert.ok(limit-at<5.2);
+    const all=Object.values(chats.threads).flatMap(thread=>{
+      assert.ok(thread.unread>=3);
+      assert.equal(thread.unread,thread.history.length);
+      return thread.history.map(m=>m.text);
+    });
+    assert.equal(all.length,chats.unread);
+    assert.equal(new Set(all).size,all.length);
+    assert.doesNotMatch(all.join(' '),/\d{2}:\d{2}/);
+    chats.select('advisor');
+    assert.ok(chats.unread>0);
+    assert.equal(chats.current.unread,0);
   }
 });
