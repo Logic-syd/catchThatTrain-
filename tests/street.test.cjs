@@ -46,6 +46,29 @@ test('hour boundaries use local time at the start of the run', () => {
   assert.ok(!new Practice().gate.exits);
 });
 
+test('late arrivals wait behind the player and leave the metro reader usable', () => {
+  for (const hour of [6, 12, 19]) {
+    const g = exit(0, hour), gate = g.gate;
+    g.place(gate.xs[gate.direct]);
+    until(g, () => g.needs === 'metro', 'reader');
+    advance(g, 7);
+    for (const [i, q] of gate.qs.entries()) {
+      assert.equal(q.remaining.length, 0);
+      if (gate.exits[i].closed) assert.equal(q.behind, undefined);
+      else {
+        assert.ok(g.z - q.behind.z >= 59 && g.z - q.behind.z <= 75);
+        assert.equal(q.behind.moving, false);
+      }
+    }
+    assert.equal(g.needs, 'metro');
+    assert.ok(g.interact('metro'));
+    until(g, () => g.stage === 1, 'passed through');
+    const age = gate.age;
+    advance(g, .25);
+    assert.ok(gate.age > age);
+  }
+});
+
 test('one morning opening requires actual alignment before a scan', () => {
   const sides = new Set();
   for(let s=0;s<16;s++){

@@ -537,6 +537,15 @@ class Rush{
  }
  activate(g){
   g.active=true;
+  // Travellers joining behind the runner never add to the wait ahead.
+  if(g.qs&&this.lesson===undefined){
+   const types=['friend','office','bag','mom','case'];
+   g.qs.forEach((q,i)=>{
+    if(g.exits?.[i].closed)return;
+    const n=(this.seed+i*3+this.stage)%types.length;
+    q.behind={type:types[n],z:this.z-142-i*15,pace:84+n*5,spacing:59+n*4,moving:true}
+   })
+  }
   if(this.forward)this.place(this.x);
   this.lane=closest(g.xs,this.x);
   this.toastTime=0;this.emit('notice');
@@ -647,14 +656,22 @@ class Rush{
   if(this.fall){this.recoverFall(dt);return}
   const g=this.gate;
   if(!g.active&&this.z>=g.z-(g.kind==='end'?160:328))this.activate(g);
-  if(g.active){
-   g.age+=dt;
-   if(g.qs)for(const q of g.qs){
-    if(q.remaining.length&&q.remaining[0].end<=g.age)q.remaining.shift();
+  // The metro exit stays in view for a little while after crossing.
+  for(const gate of this.gates){
+   if(!gate.active||gate!==g&&!(gate.kind==='metro'&&this.z<gate.z+320))continue;
+   gate.age+=dt;
+   if(gate.qs)for(const q of gate.qs){
+    if(q.remaining.length&&q.remaining[0].end<=gate.age)q.remaining.shift();
     const front=q.remaining[0];
-    const advance=front?clamp((g.age-front.end+.28)/.28,0,1):0;
+    const advance=front?clamp((gate.age-front.end+.28)/.28,0,1):0;
     q.advance=advance;
     q.tail=(q.remaining.length-advance)*32;
+    const p=q.behind;
+    if(p){
+     const stop=Math.min(this.z,gate.z-READER_GAP-q.tail)-p.spacing;
+     const next=Math.min(stop,p.z+p.pace*dt);
+     p.moving=next>p.z;p.z=next
+    }
    }
   }
   this.face=toward(this.face,Math.sign(this.tx-this.x),dt*8);

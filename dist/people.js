@@ -363,5 +363,6 @@ var person = (() => {
     ctx.drawImage(art,-(w>>1),-Math.round(46*scale),w,Math.round(art.height*scale));
     ctx.restore()
   };
+  person.resetCache=()=>cache.clear();
   return person
 })();

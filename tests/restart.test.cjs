@@ -71,7 +71,7 @@ function boot(seed, localStorage, getHour = () => 12) {
   const hidden = id => elements[id].hidden;
   const tap = id => elements[id].send('pointerdown');
   const touch = (id, event, pointerId) => elements[id].send('pointer' + event, '', { pointerId, clientX: 130 });
-  return { click, key, down, up, tick, finish, text, labels, hidden, tap, touch, elements, inspect: win.inspect, drawNext: n => { candidate = n; } };
+  return { click, key, down, up, tick, finish, text, labels, hidden, tap, touch, elements, win, doc: context.document, inspect: win.inspect, drawNext: n => { candidate = n; } };
 }
 
 for (const start of ['practice', 'go']) test(start + ' accepts either touch order for sprint from the first frame', () => {
@@ -268,6 +268,66 @@ test('resume preserves the same run and remaining time', () => {
   assert.equal(ui.inspect().game, game);
   assert.equal(game.time, time);
 });
+
+for (const [index, kind] of ['metro', 'up', 'check'].entries()) {
+  test(kind + ' preserves travellers, order and progress through pause, background and canvas recovery', () => {
+    const ui = boot(0);
+    ui.click('go');
+    const g = ui.inspect().game;
+    g.next = g.stage = index;
+    g.z = g.gate.z - 328;
+    ui.down('KeyW');
+    ui.tick(350);
+    assert.equal(g.gate.kind, kind);
+    assert.ok(g.gate.age > 0);
+    if (kind === 'up') assert.ok(g.gate.riders.length);
+    else assert.ok(g.gate.qs.every(q => q.remaining.length && q.behind));
+    const snapshot = () => JSON.stringify([g.z, g.t, g.energy, g.gates, g.waves]);
+    const before = snapshot(), age = g.gate.age;
+    ui.click('pause');
+    ui.win.send('blur');
+    ui.doc.hidden = true;
+    ui.doc.send('visibilitychange');
+    ui.win.send('pagehide');
+    ui.elements.world.send('contextlost');
+    ui.tick(60000);
+    ui.win.send('resize');
+    ui.elements.world.send('contextrestored');
+    ui.click('resume');
+    assert.equal(ui.inspect().mode, 'paused');
+    ui.doc.hidden = false;
+    ui.doc.send('visibilitychange');
+    assert.equal(ui.inspect().mode, 'paused');
+    ui.click('resume');
+    assert.equal(ui.inspect().mode, 'run');
+    assert.equal(ui.inspect().game, g);
+    assert.equal(snapshot(), before);
+    assert.equal(g.forward, false);
+    // A queued animation frame whose timestamp precedes resume must be ignored.
+    ui.tick(-900);
+    ui.tick(920);
+    assert.ok(g.gate.age > age && g.gate.age <= age + .021);
+  });
+}
+
+for (const signal of ['visibilitychange', 'freeze', 'contextlost', 'hidden frame']) {
+  test(signal + ' alone pauses before the crowd can advance', () => {
+    const ui = boot(14);
+    ui.click('go');
+    ui.down('KeyW');
+    ui.tick(100);
+    const g = ui.inspect().game, before = JSON.stringify([g.t, g.waves]);
+    if (signal === 'contextlost') ui.elements.world.send(signal);
+    else if (signal === 'freeze') ui.doc.send(signal);
+    else {
+      ui.doc.hidden = true;
+      if (signal === 'visibilitychange') ui.doc.send(signal);
+    }
+    ui.tick(1000);
+    assert.equal(ui.inspect().mode, 'paused');
+    assert.equal(JSON.stringify([g.t, g.waves]), before);
+  });
+}
 
 test('pause freezes a fall and retry starts on the feet without buffered input', () => {
   const ui = boot(1001);

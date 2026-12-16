@@ -20,7 +20,7 @@ function size(){
  const tall=clamp(Math.floor(h/ratio),618,826);
  box.style.transform='scale('+ratio+')';box.style.height=tall+'px';
  box.classList.toggle('short',tall<653);
- world.height=tall-235;
+ if(world.height!==tall-235)world.height=tall-235;
  if(game){art.draw(world,game);syncReader(game)}
 }
 function renderSound(){
@@ -459,7 +459,9 @@ function pause(){
  mode='paused';phone.open=false;release();update();el('sleep').hidden=false
 }
 function resume(){
- if(mode!=='paused')return;
+ if(mode!=='paused'||document.hidden)return;
+ // Backgrounded mobile tabs can discard the offscreen sprite canvases.
+ if(typeof person!=='undefined')person.resetCache();
  wake();release();prev=performance.now();acc=0;mode='run';el('sleep').hidden=true;update()
 }
 function showPeriod(){
@@ -587,7 +589,15 @@ function onKey(e){
  controlsChanged()
 }
 window.addEventListener('keydown',onKey);window.addEventListener('keyup',onKey);
-window.addEventListener('blur',pause);window.addEventListener('pagehide',pause);document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
+window.addEventListener('blur',pause);
+window.addEventListener('pagehide',pause);
+document.addEventListener('freeze',pause);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
+world.addEventListener('contextlost',pause);
+world.addEventListener('contextrestored',()=>{
+ if(typeof person!=='undefined')person.resetCache();
+ if(mode==='paused'||mode==='run')update()
+});
 el('go').onclick=el('skip').onclick=el('launch').onclick=()=>start();
 el('practice').onclick=el('repeat').onclick=()=>start(true);
 el('home').onclick=el('backHome').onclick=title;
@@ -600,9 +610,11 @@ el('level').onclick=()=>{
 if(touchDevice)setText(el('device'),'蓝轨前进　黄键冲刺　手机看时间、回微信');
 el('threshold').style.left=SPRINT.unlock+'%';showMenuControls();
 function frame(ts){
- let elapsed=Math.max(0,(ts-prev)/1000);prev=ts;anim+=Math.min(.1,elapsed);
+ // A queued frame can predate resume(). Never rewind the simulation clock.
+ let elapsed=Math.max(0,(ts-prev)/1000);prev=Math.max(ts,prev);anim+=Math.min(.1,elapsed);
  if(mode==='run'){
-  if(!started){update()}
+  if(document.hidden){pause()}
+  else if(!started){update()}
   else if(elapsed>1.3){pause()}
   else{
    acc+=elapsed;

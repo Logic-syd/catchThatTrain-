@@ -46,6 +46,24 @@ const art=(()=>{
    hintArrow(x,y-25+Math.round(Math.sin(6*t)*2),green);
   }
   if(selected&&!g.entered&&pc.length)hintArrow(x,ty+3,gold)
+  const back=q.behind;
+  if(back&&y+g.z-back.z<c.canvas.height+64){
+   person(c,x,y+g.z-back.z,back.type,t+i*.31,back.moving?1:0,0,1.18)
+  }
+ }
+ // Keep the same passenger visible from the final queue step until
+ // they turn into the passage beyond the exit signs.
+ function leavingMetro(g,q,i,y){
+  if(!g.active||!g.exits)return;
+  for(const traveller of q.people){
+   const age=g.age-traveller.end;
+   if(age<0||age>3.1)continue;
+   const side=i===0?-1:i===2?1:traveller.i%2?1:-1;
+   const x=q.x+side*Math.max(0,age-.76)*108;
+   const feet=y+2-100*Math.min(age,1.1)-54*Math.max(0,age-1.1);
+   if(feet<0||x<10||x>350)continue;
+   person(c,x,feet,traveller.type,t+i*.49,1,age>.76?side:0,1.08)
+  }
  }
  function belt(x,y,g,selected){
   plate(x-52,y-154,104,97,'#8299a5');
@@ -155,6 +173,7 @@ const art=(()=>{
      for(const edge of [x-16,x+14])r(edge,y+17,3,len,'#128d67');
      if(!g.qs[i].remaining.length)hintArrow(x,y+47,green)
     }
+    if(g.kind==='metro')leavingMetro(g,g.qs[i],i,y);
     if(check)belt(x,y,g,chose);
     if(last){
      // Both numbers stay neutral until the runner actually reaches a lane.
