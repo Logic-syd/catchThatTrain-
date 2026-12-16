@@ -245,22 +245,21 @@ for (const path of ['stairs', 'fast', 'slow']) {
   });
 }
 
-test('checking the ticket unlocks only after collecting the bag and never interrupts a run', () => {
+test('checking the ticket at the metro does not scan it or interrupt the run', () => {
   const g = game();
+  const end = g.gates[3];
   for (const kind of ['metro', 'check', 'bag']) {
     seek(g, r => r.needs === kind, kind);
-    assert.equal(g.ticketGate, '');
-    assert.equal(g.checkGate(), false, 'too early at ' + kind);
-    assert.equal(g.ticketGate, '');
+    assert.ok(g.canUsePhone);
+    assert.equal(g.checkGate(), kind==='metro');
+    assert.equal(g.ticketGate, end.labels[end.correct]);
     assert.equal(g.needs, kind);
     assert.equal(g.interact(kind), true);
   }
   assert.equal(g.stage, 3);
-  assert.equal(g.ticketGate, '');
+  assert.ok(g.canUsePhone);
   const { x, z, t, time, forward } = g;
   assert.equal(forward, true);
-  const end = g.gates[3];
-  assert.equal(g.checkGate(), true);
   assert.match(g.ticketGate, /^\d+[A-Z]$/);
   assert.equal(g.ticketGate, end.labels[end.correct]);
   assert.notEqual(g.ticketGate, end.labels[1 - end.correct]);

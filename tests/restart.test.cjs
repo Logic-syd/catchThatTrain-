@@ -390,20 +390,107 @@ test('practice keeps the step counter through idle time and launches with a fres
   assert.equal(ui.text('time'), '18:46:00');
 });
 
+test('checking the phone starts only the clock, handles a reply once and remembers the ticket', () => {
+  const ui = boot(3);
+  ui.click('practice');
+  ui.key('KeyQ');
+  assert.ok(ui.hidden('lookup') && ui.hidden('phone'));
+  ui.click('skip');
+  const g = ui.inspect().game;
+  assert.ok(!ui.hidden('unread'));
+  ui.touch('lookup', 'down', 1);
+  ui.elements.lookup.onclick({detail:1});
+  assert.ok(!ui.hidden('phone') && ui.hidden('unread'));
+  assert.equal(ui.text('phoneGate'),g.gates[3].labels[g.gates[3].correct]);
+  assert.equal(ui.text('trainNumber'),'G7395');
+  assert.equal(ui.text('cutoff'),'18:55');
+  assert.equal(ui.text('departure'),'19:00');
+  ui.tick(1000);
+  assert.equal(ui.text('time'),'18:46:10');
+  assert.equal(g.z,0);
+  assert.match(ui.text('reply'),/刚到虹桥/);
+  ui.tap('reply');
+  assert.equal(ui.text('sent'),'刚到虹桥！');
+  ui.tap('pocket');
+  assert.equal(ui.text('gateNumber'),g.ticketGate);
+  assert.ok(ui.hidden('phone') && ui.hidden('unread'));
+  ui.tick(1000);
+  ui.tick(1000);
+  assert.ok(!ui.hidden('unread'));
+  ui.key('KeyQ');
+  assert.ok(ui.hidden('reply') && !ui.hidden('sent') && ui.hidden('unread'));
+  assert.match(ui.text('momText'),/注意看路/);
+  ui.click('pause');
+  assert.ok(ui.hidden('phone'));
+  ui.click('retry');
+  assert.equal(ui.text('sent'),'');
+  assert.equal(ui.text('phoneGate'),'');
+  assert.equal(ui.text('gateNumber'),'');
+  assert.equal(ui.text('time'),'18:46:00');
+});
+
+test('the phone allows movement, drains sprint, keeps the queue moving and blocks scanner taps', () => {
+  const ui = boot(501);
+  ui.click('go');
+  const g = ui.inspect().game;
+  g.waves = [];
+  ui.touch('forward','down',1);
+  ui.touch('lookup','down',2);
+  ui.touch('act','down',3);
+  ui.tick(300);
+  assert.ok(g.running && g.energy < 100 && g.z > 40);
+  ui.touch('forward','up',1);
+  ui.touch('act','up',3);
+  const z = g.z;
+  ui.tick(100);
+  assert.equal(g.z,z);
+  assert.ok(!ui.hidden('phone'));
+  ui.key('KeyQ');
+  g.z = g.gate.z - 328;
+  ui.down('KeyW');
+  ui.tick(50);
+  g.place(g.gate.xs[g.gate.direct]);
+  ui.key('KeyQ');
+  assert.match(ui.text('reply'),/出站口/);
+  for (let i=0;i<80 && !g.needs;i++) ui.tick(100);
+  assert.equal(g.needs,'metro');
+  assert.ok(ui.hidden('reader') && !ui.hidden('phone'));
+  assert.match(ui.text('hint'),/收起手机/);
+  ui.key('KeyE');
+  ui.tap('reader');
+  assert.equal(g.needs,'metro');
+  ui.tap('lookup');
+  assert.ok(!ui.hidden('reader') && !g.gate.ready);
+  ui.tap('reader');
+  assert.ok(g.gate.ready);
+});
+
+test('leaving the ticket open cannot delay the last call or the cutoff', () => {
+  const ui = boot(202);
+  ui.click('go');
+  ui.key('KeyQ');
+  for(let i=0;i<43;i++) ui.tick(1000);
+  assert.match(ui.text('railNotice'),/即将停检/);
+  assert.equal(ui.text('phoneTime'),'18:53');
+  for(let i=0;i<11;i++) ui.tick(1000);
+  assert.ok(ui.hidden('phone'));
+  assert.equal(ui.inspect().game.outcome,'lose');
+  assert.equal(ui.text('time'),'18:55:00');
+});
+
 for (const late of [false,true]) test(late ? 'a last-second scan holds at 18:54:59' : 'results show the time and chosen gate after a mobile lookup', () => {
   const ui = boot(501);
   ui.click('go');
   const g = ui.inspect().game;
   let scannedAt;
-  assert.ok(ui.hidden('lookup') && ui.hidden('stub'));
-  ui.key('KeyQ');
+  assert.ok(!ui.hidden('lookup') && ui.hidden('phone'));
   assert.equal(g.ticketGate, '');
   ui.down('KeyW');
   ui.down('Space');
   for (let n = 0; n < 600 && !g.outcome; n++) {
-    if (g.canCheckGate) {
+    if (g.canCheckGate && (!late || g.stage>=3)) {
       assert.equal(ui.hidden('lookup'), false);
-      assert.equal(ui.hidden('stub'), true);
+      assert.equal(ui.hidden('gateNumber'), true);
       assert.doesNotMatch(ui.labels(), /1[2-5]A/);
       ui.key('KeyE');
       assert.equal(g.ticketGate, '');
@@ -412,8 +499,12 @@ for (const late of [false,true]) test(late ? 'a last-second scan holds at 18:54:
       assert.match(g.ticketGate, /^1[2-5]A$/);
       assert.ok(g.forward && g.holding);
       assert.equal(ui.text('gateNumber'), g.ticketGate);
-      assert.equal(ui.hidden('lookup'), true);
-      assert.equal(ui.hidden('stub'), false);
+      assert.equal(ui.hidden('phone'), false);
+      assert.equal(ui.text('phoneGate'),g.ticketGate);
+      if (late) ui.key('KeyQ');
+      else ui.tap('lookup');
+      assert.equal(ui.hidden('gateNumber'), false);
+      assert.equal(ui.hidden('phone'), true);
     }
     if (g.needs) {
       if (g.needs === 'end') {
@@ -448,7 +539,7 @@ for (const late of [false,true]) test(late ? 'a last-second scan holds at 18:54:
   assert.ok(ui.text('best').includes(scannedAt));
   assert.doesNotMatch(ui.labels(), oldDuration);
   ui.click('again');
-  assert.ok(ui.hidden('lookup') && ui.hidden('stub'));
+  assert.ok(!ui.hidden('lookup') && ui.hidden('phone') && ui.hidden('gateNumber'));
   assert.equal(ui.text('gateNumber'), '');
 });
 

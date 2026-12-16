@@ -7,7 +7,7 @@
 <title>虹桥狂奔 · 我一定会赶上这趟车</title>
 <meta name="description" content="一名戴鸭舌帽的大学生，一趟回杭州的列车。从地铁车厢跑出来，穿过商业街，过安检、查检票口，赶在停检前刷证上车。">
 <link rel="preload" href="arrival.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="main.css?v=19">
+<link rel="stylesheet" href="main.css?v=20">
 </head>
 <body>
 <main id="box">
@@ -23,6 +23,29 @@
 <div id="field">
 <canvas id="world" width="360" height="468" aria-label="虹桥站内，戴鸭舌帽、背黄包的大学生是你。用下方蓝色滑轨移动。"></canvas>
 <button id="reader" hidden aria-keyshortcuts="E" aria-label="刷码"></button>
+<section id="phone" hidden aria-label="我的手机">
+ <div class="glass">
+  <div class="signals"><span id="phoneTime"></span><i></i><svg width="37" height="12" viewBox="0 0 37 12" fill="currentColor" aria-hidden="true"><path d="M0 7h3v4H0zM5 4h3v7H5zM10 1h3v10h-3zM18 1h16v10H18zM35 4h2v4h-2z"/><path fill="#215772" d="M20 3h12v6H20z"/><path fill="#b4e8bd" d="M20 3h9v6h-9z"/></svg></div>
+  <div class="journey"><i class="train" aria-hidden="true"></i>我的行程<button id="pocket" aria-label="收起手机">收起 ↓</button></div>
+  <div class="pass">
+   <div class="trip">上海虹桥<span id="trainNumber"></span>杭州东</div>
+   <div class="passDetails">
+    <div><small>检票口</small><strong id="phoneGate"></strong></div>
+    <div><small>停止检票</small><b id="cutoff"></b></div>
+    <div><small>开车</small><b id="departure"></b></div>
+   </div>
+   <div id="railNotice" role="status"></div>
+  </div>
+  <div class="chat">
+   <div class="chatLine">
+    <svg width="34" height="34" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><rect width="16" height="16" fill="#ffe4aa"/><path fill="#29785e" d="M7 8h2v8H7zM3 10h3v1h2v3H5v-1H3zM9 10h2V9h3v3h-2v1H9z"/><path fill="#e65451" d="M6 1h4v2h3v4h-3v2H6V7H3V3h3z"/><path fill="#ffd247" d="M6 4h4v3H6z"/></svg>
+    <div><small>妈妈</small><span id="momText" aria-live="polite"></span></div>
+   </div>
+   <button id="reply"></button>
+   <div id="sent" hidden></div>
+  </div>
+ </div>
+</section>
 </div>
 <div id="coach" hidden role="status"><b id="lessonTitle"></b><span id="lessonHint"></span></div>
 <footer>
@@ -35,8 +58,7 @@
 </div>
 <span id="charge">100%</span>
 </div>
-<button id="lookup" hidden aria-keyshortcuts="Q"><i aria-hidden="true"></i>查看检票口</button>
-<div id="stub" hidden role="status"><small>检票口</small><strong id="gateNumber"></strong></div>
+<button id="lookup" hidden aria-keyshortcuts="Q" aria-controls="phone" aria-expanded="false"><i aria-hidden="true"></i><span id="phoneLabel">手机查票</span><strong id="gateNumber" hidden></strong><b id="unread" hidden aria-hidden="true"></b></button>
 </div>
 <div class="controls">
 <button class="key" id="forward" aria-keyshortcuts="W ArrowUp" aria-pressed="false">
@@ -57,7 +79,7 @@
 <button id="practice" class="key primary">先练一遍</button>
 <button id="go" class="key">直接赶车</button>
 </div>
-<p class="footnote" id="device">W 前进　A/D 转向　空格冲刺　E 刷码或拿包</p>
+<p class="footnote" id="device">W 前进　A/D 转向　空格冲刺　Q 手机　E 刷证</p>
 </div>
 <div id="endcard" class="paper" hidden>
 <div class="row"><strong id="finishTitle"></strong><span id="best"></span></div>
@@ -70,23 +92,23 @@
 <div id="learned" hidden><div class="paper">
 <div class="row"><strong>练习完成</strong><span>上海虹桥站</span></div>
 <h2>闸门开了，去赶车吧！</h2>
-<p>刷证、拿包都要到跟前点一下。拿到包后，点「查看检票口」，对照指示牌选对闸机。</p>
+<p>刷证、拿包都要到跟前点一下。排队时点「手机查票」看检票口，收起手机再刷证。看手机时也在走表。</p>
 <button id="launch" class="key primary">去赶车</button>
 <div class="links"><button id="repeat" class="minor">再练一次</button><button id="home" class="minor">回到首页</button></div>
 </div></div>
 <div id="sleep" hidden><div class="paper">
 <h2>暂停一下</h2>
-<p>按住蓝色滑轨前进，左右滑动转向。<br>点亮起的读卡器刷证、点黄包取包。拿回包后，点「查看检票口」，按号码选闸机。</p>
+<p>按住蓝色滑轨前进，左右滑动转向。<br>点冲刺键上方的手机查票，再点一次收起。收起后点亮起的读卡器刷证、点黄包取包。</p>
 <button id="resume" class="key primary">继续赶车</button>
 <button id="retry" class="minor">重来</button>
 <button id="menu" class="minor">回到标题</button>
 </div></div>
 </main>
-<script src="game.js?v=19"></script><script src="people.js?v=18"></script><script src="floor.js?v=10"></script>
+<script src="game.js?v=20"></script><script src="people.js?v=18"></script><script src="floor.js?v=10"></script>
 <script src="exit-link.js?v=11"></script><script src="cleaning.js?v=11"></script><script src="delivery.js?v=11"></script>
 <script src="carriage.js?v=10"></script><script src="shops.js?v=10"></script>
 <script src="concourse.js?v=10"></script><script src="route.js?v=12"></script>
 <script src="cross.js?v=6"></script><script src="elders.js?v=6"></script>
 <script src="child.js?v=6"></script><script src="suitcase.js?v=6"></script><script src="coffee.js?v=6"></script>
-<script src="skyline.js"></script><script src="kid.js"></script><script src="train.js?v=9"></script><script src="render.js?v=18"></script><script src="input.js?v=19"></script>
+<script src="skyline.js"></script><script src="kid.js"></script><script src="train.js?v=9"></script><script src="render.js?v=20"></script><script src="input.js?v=20"></script>
 </body></html>

@@ -100,7 +100,8 @@ test('both wrong exits insert walkable distance, a barrier and a return to the s
     assert.equal(g.landmark,'联络通道');
     assert.equal(g.left,Math.ceil((5230-748+length)/12));
     assert.equal(g.events[0].extra,length);
-    assert.ok(!g.canCheckGate);
+    assert.ok(g.canCheckGate && g.checkGate());
+    assert.equal(g.ticketGate,g.gates[3].labels[g.gates[3].correct]);
     const progress=g.progress;
     g.setHold(true);
     until(g,()=>g.block===link,'barrier');

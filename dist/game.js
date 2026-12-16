@@ -9,6 +9,7 @@ const END=5230, LIMIT=54, READER_GAP=74;
 // Station time is derived from the run, never from a second timer. Movement,
 // queues and inputs still use real seconds. A valid scan freezes the clock.
 const STATION={
+ train:'G7395',
  rate:10,
  cutoff:(18*60+55)*60,
  departure:'19:00',
@@ -416,13 +417,14 @@ class Rush{
   const p=this.cleaner;
   return !!p&&this.stage===1&&Math.abs(this.z-p.z)<=STREET.wetHalfLength&&Math.abs(this.x-p.wetX)<=p.width/2
  }
- get canCheckGate(){return !this.caught&&this.stage>=3&&this.gate.kind==='end'&&!this.ticketGate&&!this.outcome}
+ get canUsePhone(){return !!this.gates[3]&&!this.caught&&!this.fall&&this.checkedInAt==null&&!this.outcome}
+ get canCheckGate(){return this.canUsePhone&&!this.ticketGate}
  // Reading the ticket and using the physical scanner are separate actions.
  // Neither the lookup nor its feedback moves the runner or stops the clock.
  checkGate(){
   if(!this.canCheckGate)return false;
-  this.ticketGate=this.gate.labels[this.gate.correct];
-  this.note('去杭州东，找 '+this.ticketGate+' 检票口！',2);
+  const end=this.gates[3];
+  this.ticketGate=end.labels[end.correct];
   this.emit('ticket');
   return true
  }
@@ -866,8 +868,8 @@ class Rush{
   if(this.block?.type==='delivery')return '货车挡路，从车尾绕，或等它开走';
   if(this.needs)return ({metro:'点闸机上的「刷码」出站',check:'点读卡器刷身份证进站',bag:'点传送带上的黄包，拿回背包',end:'点 '+this.ticketGate+' 读卡器，刷证上车！'})[this.needs];
   if(this.checkedInAt!=null)return '检票成功！按住前进，去站台';
-  if(this.canCheckGate&&(!this.forward||this.focus||this.left<=55||this.z<2970)&&!this.block)
-   return touch?'点「查看检票口」，可以边跑边查':'点「查看检票口」或按 Q 查票';
+  if(this.stage>=3&&this.canCheckGate&&(!this.forward||this.focus||this.left<=55||this.z<2970)&&!this.block)
+   return touch?'点「手机查票」，确认检票口':'按 Q 打开手机，确认检票口';
   if(this.focus&&g.kind==='end'&&this.lane!==g.correct)return '这里是 '+g.labels[this.lane]+'，滑到 '+this.ticketGate+'！';
   if(this.focus&&g.ready)return !this.forward?'闸门已开，按住蓝色滑轨通过':g.kind==='check'?'身份证已验，跟着黄包过安检':'闸门已开，继续往前跑！';
   if(this.onEscalator){
@@ -904,7 +906,7 @@ class Rush{
   if(this.stage===0)return this.z<72?'往前跑出车厢，注意门口的人':this.z<245?'左右滑动，绕开堵在车门口的人':g.single?'只开一个口，找绿色通道':'看出口指示，找「铁路出发」';
   if(this.stage===1)return '沿商业街转弯，找上楼的扶梯';
   if(this.stage===2)return '上楼先验身份证，再过安检';
-  if(this.canCheckGate)return '去杭州东，记得先查检票口！';
+  if(this.stage>=3&&this.canCheckGate)return '去杭州东，记得先查检票口！';
   if(this.left<=55)return '看清牌子，左右滑到 '+this.ticketGate;
   if(!this.running&&this.time<(END-160-this.z)/100+1.6)return '时间紧了，找空当冲刺！';
   return '沿长廊跑，找 '+this.ticketGate+' 检票口'

@@ -60,8 +60,7 @@ test('a full run crosses the arcade and security before the hall and gate lookup
   g.setForward(true);
   for (let i = 0; i < 120 * 54 && !g.outcome; i++) {
     labels.add(g.landmark);
-    if (!g.hallStart) assert.equal(g.canCheckGate, false);
-    if (g.canCheckGate) g.checkGate();
+    if (g.hallStart && g.canCheckGate) g.checkGate();
     if (g.focus && g.gate.kind === 'metro') g.place(g.gate.xs[g.gate.direct]);
     if (g.focus && g.gate.kind === 'end') g.place(g.gate.xs[g.gate.correct]);
     if (g.needs) g.interact(g.needs);
