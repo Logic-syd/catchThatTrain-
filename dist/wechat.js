@@ -62,13 +62,20 @@ class RunChats{
   this.alert={at,id,text};
   return true
  }
- tick(t){
-  const next=this.queue[0];
-  if(!next||t<next.at)return false;
-  this.queue.shift();
+ tick(t,onCall=false){
+  const index=this.queue.findIndex(m=>m.at<=t&&(!onCall||m.id!=='mom'));
+  if(index<0)return false;
+  const [next]=this.queue.splice(index,1);
   return this.receive(next.id,t,next.followup)
  }
  get current(){return this.threads[this.active]}
+ get momReplied(){return this.threads.mom.replied}
+ respondToMomCall(byText){
+  const mom=this.threads.mom;
+  mom.history.push({mine:true,text:byText?'妈，我在过闸，等会儿回你！':'已接听妈妈的语音通话'});
+  mom.replied=true;
+  mom.unread=0
+ }
  get unread(){return Object.values(this.threads).reduce((n,c)=>n+c.unread,0)}
  select(id){
   if(!id){

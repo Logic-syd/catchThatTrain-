@@ -162,6 +162,7 @@ function sprintLabel(a){
 // hit target. No global pointer handler is attached to the station.
 const reader=el('reader');
 function syncReader(a){
+ if(phone.call){reader.hidden=true;shownReader=null;return}
  const spot=phone.open?null:art.hotspot(a,world.height);
  if(!spot){reader.hidden=true;shownReader=null;if(movePointer)movePointer.atReader=null;return}
  // A few pixels of thumb wobble shouldn't make a lit reader disappear.
@@ -177,7 +178,12 @@ function syncReader(a){
 function tapReader(){
  if(mode!=='run'||!shownReader||reader.hidden)return;
  const now=art.hotspot(game,world.height);
- if(!now||now.x!==shownReader.x||now.y!==shownReader.y)return;
+ if(!now||now.kind!==shownReader.kind||now.x!==shownReader.x||now.y!==shownReader.y)return;
+ if(now.kind==='metro'&&!isPractice()&&!phone.chats.momReplied){
+  // Interrupt this scan only. Ending the call must not validate the exit.
+  phone.call='ringing';phone.nextRing=game.t;
+  reader.blur();update();return
+ }
  if(game.interact(shownReader.kind)){reader.blur();update()}
 }
 reader.addEventListener('pointerdown',e=>{
@@ -201,7 +207,7 @@ function quickReply(a){
  return a.focus?'在出站口呢！':a.z===0?'刚到虹桥！':'刚下地铁！'
 }
 function togglePhone(sender){
- if(mode!=='run'||!game.canUsePhone)return;
+ if(mode!=='run'||phone.call||!game.canUsePhone)return;
  phone.open=!phone.open;
  if(phone.open){
   startClock();
@@ -222,6 +228,36 @@ function phoneTap(id,fn){
  button.onclick=e=>{if(!e?.detail)fn()}
 }
 phoneTap('lookup',togglePhone);
+function answerMom(){
+ if(mode!=='run'||phone.call!=='ringing')return;
+ phone.call='talking';tone(880,.09,.04);update()
+}
+function finishMomCall(byText){
+ if(mode!=='run'||phone.call!==(byText?'ringing':'talking'))return;
+ phone.chats.respondToMomCall(byText);
+ phone.call=null;phone.handledCall=true;
+ tone(byText?970:495,.12,.038,0,'sine',byText?1320:320);
+ update()
+}
+phoneTap('answerMom',answerMom);
+phoneTap('textMom',()=>finishMomCall(true));
+phoneTap('finishCall',()=>finishMomCall(false));
+function syncCall(a){
+ const ringing=phone.call==='ringing';
+ el('callScreen').hidden=!phone.call;
+ el('phoneHome').hidden=!!phone.call;
+ if(!phone.call)return;
+ el('callScreen').classList.toggle('ringing',ringing);
+ setText(el('callStatus'),ringing?'微信语音来电':'微信语音 · 通话中');
+ setText(el('callText'),ringing?'挂断会自动回复\n「妈，我在过闸，等会儿回你！」':'“怎么一直不回消息呀？\n赶得上车吗？”');
+ el('callOptions').hidden=!ringing;
+ el('finishCall').hidden=ringing;
+ if(mode==='run'&&ringing&&a.t>=phone.nextRing){
+  phone.nextRing=a.t+1.45;
+  tone(659,.14,.05,0,'sine');tone(880,.16,.05,.11,'sine');
+  tone(784,.15,.046,.26,'sine')
+ }
+}
 phoneTap('pocket',()=>{if(phone.open)togglePhone()});
 function dismissOffer(){
  if(mode!=='run'||!phone.open||!phone.notices.offer)return;
@@ -269,8 +305,8 @@ function showThread(a){
 function syncNotices(a){
  const {chats,notices}=phone;
  const alert=chats.alert,banner=el('banner'),offer=notices.offer;
- const allowed=mode==='run'&&a.canUsePhone&&!phone.open&&!a.needs;
- const important=alert&&alert.at>0&&a.t-alert.at<=2.1&&chats.threads[alert.id].unread;
+ const allowed=mode==='run'&&a.canUsePhone&&!phone.open&&!phone.call&&!a.needs;
+ const important=alert&&(alert.at===0?a.t>=.55&&a.t<2.8:a.t-alert.at<=2.1)&&chats.threads[alert.id].unread;
  // Leave the banner clear for the next incoming chat, even in a short gap.
  const quietGap=notices.banner||!chats.queue.length||chats.queue[0].at-a.t>=1.2;
  if(notices.tick(a,allowed&&!important&&quietGap))tone(635,.11,.025,0,'sine',510);
@@ -294,25 +330,27 @@ function syncNotices(a){
 }
 function syncPhone(a){
  const available=a.canUsePhone,lesson=isPractice(),chats=phone.chats;
+ if(a.outcome)phone.call=null;
  if(!available)phone.open=false;
  if(!phone.open)phone.notices.offer=null;
- if(mode==='run'&&!lesson&&!a.outcome&&a.checkedInAt==null&&chats.tick(a.t)){
+ if(mode==='run'&&!lesson&&!a.outcome&&a.checkedInAt==null&&chats.tick(a.t,!!phone.call)&&!phone.call){
   tone(980,.1,.036,0,'sine');tone(1340,.17,.036,.12,'sine')
  }
- el('phone').hidden=!phone.open;
+ syncCall(a);
+ el('phone').hidden=!phone.open&&!phone.call;
  lookup.hidden=lesson||a.checkedInAt!=null;
- lookup.disabled=!available;
- lookup.setAttribute('aria-expanded',String(phone.open));
+ lookup.disabled=!available||!!phone.call;
+ lookup.setAttribute('aria-expanded',String(phone.open||!!phone.call));
  lookup.classList.toggle('urgent',a.stage>=3&&!a.ticketGate);
  if(phone.open)showThread(a);
  syncNotices(a);
  const unread=chats.unread;
  el('unread').hidden=phone.open||!unread;
  setText(el('unread'),String(unread));
- el('gateNumber').hidden=phone.open||!a.ticketGate;
+ el('gateNumber').hidden=phone.open||!!phone.call||!a.ticketGate;
  setText(el('gateNumber'),a.ticketGate);
- setText(el('phoneLabel'),phone.open?'收起手机':a.ticketGate?'手机':'手机查票');
- const label=phone.open?'收起手机':a.ticketGate?'打开手机，检票口 '+a.ticketGate:'手机看时间、查票';
+ setText(el('phoneLabel'),phone.call?(phone.call==='ringing'?'妈妈来电':'通话中'):phone.open?'收起手机':a.ticketGate?'手机':'手机查票');
+ const label=phone.call?'妈妈的语音通话':phone.open?'收起手机':a.ticketGate?'打开手机，检票口 '+a.ticketGate:'手机看时间、查票';
  lookup.setAttribute('aria-label',label+(unread?'，'+unread+' 条未读微信':''));
  if(!phone.open)return;
  setText(el('phoneTime'),phone.notices.offer?'':STATION.clock(a.time));
@@ -325,6 +363,10 @@ function syncPhone(a){
  setText(el('railNotice'),a.closingSoon?'即将停检 · 请尽快到 '+a.ticketGate:'正在检票 · 请备好身份证')
 }
 function phoneHint(a,touch){
+ if(phone.call==='ringing')return touch?'妈妈来电话了，处理后再刷码':'按 1 接听，或按 2 挂断并回微信';
+ if(phone.call==='talking')return touch?'点一下回话，挂断后再刷码':'按 1 回话并挂断，再按 E 刷码';
+ if(a.needs==='metro'&&phone.handledCall&&!phone.open&&a.lane===a.gate.direct)
+  return touch?'电话结束了，再点一次闸机刷码':'电话结束了，再按 E 刷码';
  if(phone.open){
   if(a.needs)return '收起手机，再'+shownAction(a.needs);
   if(phone.notices.offer)return touch?'点广告右上角的 × 看时间':'点 × 或按 Esc 关闭广告';
@@ -333,8 +375,8 @@ function phoneHint(a,touch){
   return a.forward&&a.speed>0?'还在往前跑，记得看路！':'看手机时也在走表，点收起继续'
  }
  if(!a.canUsePhone||a.needs||a.block||a.wet||a.slip||a.detouring)return '';
- if(a.focus&&a.gate.kind==='metro'&&a.lane===a.gate.direct&&a.gate.qs[a.lane].remaining.length&&a.speed===0&&!a.ticketGate)
-  return touch?'趁排队，点「手机查票」看检票口':'趁排队，按 Q 看手机查票';
+ if(a.focus&&a.gate.kind==='metro'&&a.lane===a.gate.direct&&a.gate.qs[a.lane].remaining.length&&a.speed===0&&!phone.chats.momReplied)
+  return touch?'趁排队，点手机回妈妈，免得她打来':'趁排队，按 Q 回妈妈，免得她打来';
  return ''
 }
 function shownAction(kind){return ({metro:'刷码出站',check:'刷身份证',bag:'拿回黄包',end:'刷证检票'})[kind]}
@@ -400,7 +442,7 @@ function freshChallenge(){
 }
 function start(lesson=false){
  wake();release();game=lesson?new Practice(notify):freshChallenge();
- phone={open:false,chats:new RunChats(seeded(game.seed^0x31415926),lesson?0:game.limit),
+ phone={open:false,call:null,handledCall:false,chats:new RunChats(seeded(game.seed^0x31415926),lesson?0:game.limit),
   notices:new RunNotices(seeded(game.seed^0x6821a23f))};
  el('messages').replaceChildren();
  for(const id of ['phoneGate','phoneTime','reply','railNotice','sender','preview'])setText(el(id),'');
@@ -418,7 +460,7 @@ function pause(){
 }
 function resume(){
  if(mode!=='paused')return;
- wake();release();prev=performance.now();acc=0;mode='run';el('sleep').hidden=true
+ wake();release();prev=performance.now();acc=0;mode='run';el('sleep').hidden=true;update()
 }
 function showPeriod(){
  setText(el('street'), '本机时段  ·  '+streetInfo[streetPeriod(new Date().getHours())])
@@ -478,6 +520,7 @@ function result(){
 // width. There is no second touch mapping on the scrolling illustration.
 const pad=el('forward');
 function aimRail(){
+ if(phone.call)return;
  const {target,atReader}=movePointer;
  const anchored=atReader&&Math.abs(target-atReader.target)<18;
  if(!anchored)movePointer.atReader=null;
@@ -485,7 +528,7 @@ function aimRail(){
 }
 function steer(e){
  const p=movePointer;
- if(!p||e.pointerId!==p.id||mode!=='run')return;
+ if(!p||e.pointerId!==p.id||mode!=='run'||phone.call)return;
  const track=el('rail').getBoundingClientRect();
  const ratio=clamp((e.clientX-track.left)/track.width,0,1);
  p.target=50+ratio*260;
@@ -518,6 +561,13 @@ for(const evt of ['pointerup','pointercancel','lostpointercapture']){
 function onKey(e){
  const code=e.code,down=e.type==='keydown';
  if(down&&!e.repeat){
+  if(mode==='run'&&phone.call&&(code==='Digit1'||code==='Digit2')){
+   e.preventDefault();
+   if(code==='Digit2')finishMomCall(true);
+   else if(phone.call==='ringing')answerMom();
+   else finishMomCall(false);
+   return
+  }
   if(code==='Escape'&&mode==='run'&&phone.notices.offer){e.preventDefault();dismissOffer();return}
   if(code==='Escape'||code==='KeyP'){mode==='paused'?resume():pause();return}
   if(code==='Enter'&&document.activeElement?.tagName!=='BUTTON'){
@@ -533,7 +583,7 @@ function onKey(e){
  const old=heldAxis();
  if(down)heldKeys.add(code);else heldKeys.delete(code);
  const axis=heldAxis();
- if(axis&&old!==axis){game.step(axis);pressAt=game.t}
+ if(axis&&old!==axis&&!phone.call){game.step(axis);pressAt=game.t}
  controlsChanged()
 }
 window.addEventListener('keydown',onKey);window.addEventListener('keyup',onKey);
@@ -559,7 +609,7 @@ function frame(ts){
    while(acc>=1/120&&!game.outcome){
     const axis=heldAxis();
     if(movePointer&&!game.locked)aimRail();
-    else if(axis&&game.t-pressAt>.19&&(!game.focus||game.precision)&&!game.locked)game.place(game.x+axis*24);
+    else if(axis&&!phone.call&&game.t-pressAt>.19&&(!game.focus||game.precision)&&!game.locked)game.place(game.x+axis*24);
     game.tick(1/120);acc-=1/120;
    }
    update();sfx();

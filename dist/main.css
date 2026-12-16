@@ -116,6 +116,22 @@ footer{height:166px;flex-shrink:0;padding:0 10px 12px;background:var(--ink);colo
 #gateNumber{font-size:22px;font-weight:400;color:#075b56}
 #phone{width:272px;position:absolute;top:max(9px,calc(50% - 232px));left:44px;transform-origin:top center;background:var(--ink);border:3px solid #0e162a;border-radius:23px;padding:5px 5px 12px;box-shadow:inset 0 2px #677595,inset 0 -3px #364965,0 6px #10192f61,0 15px 34px #0e162a40;line-height:1.15;white-space:nowrap}
 #phone:after{content:'';position:absolute;bottom:5px;left:50%;margin-left:-34px;width:68px;height:3px;background:#a5bbd2;border-radius:3px}
+#callScreen{display:flex;flex-direction:column;align-items:center;text-align:center;justify-content:space-between;height:335px;border-radius:15px;padding:19px 8px 17px;color:var(--paper);background:radial-gradient(circle at 50% 30%,#38786d,transparent 58%),linear-gradient(#254558,#15253d);white-space:normal}
+#callStatus{font-size:15px;color:#c7f1df;letter-spacing:2px}
+#caller{display:grid;place-items:center;width:68px;height:68px;border-radius:18px;background:#ffdf99;box-shadow:0 0 0 5px #fff3da35,0 0 0 11px #fff3da16}
+#caller i{transform:scale(3)}
+#callScreen strong{font-weight:400;font-size:26px;letter-spacing:2px}
+#callText{font-size:15px;line-height:1.45;max-width:225px;min-height:44px;display:grid;align-content:center;white-space:pre-line}
+#callOptions{display:grid;grid-template-columns:1fr 1fr;width:100%}
+#callOptions button{font-size:15px;display:grid;justify-items:center;gap:7px}
+#callOptions svg{width:53px;height:53px;padding:12px;background:#169467;box-shadow:inset 0 -4px #0f694c,inset 0 3px #61cba0;border-radius:50%}
+#textMom svg{background:#ce4846;box-shadow:inset 0 -4px #a13138,inset 0 3px #ff8273}
+#finishCall{background:#b8e8ce;color:#104938;padding:14px 12px;border-radius:6px;box-shadow:inset 0 -4px #73b593}
+#callOptions button:active,#finishCall:active{transform:translateY(2px)}
+@media(prefers-reduced-motion:no-preference){
+ #callScreen.ringing #caller{animation:ringMom 1.45s ease-in-out infinite}
+}
+@keyframes ringMom{0%,12%,24%,100%{transform:rotate(0)}4%,16%{transform:rotate(7deg)}8%,20%{transform:rotate(-7deg)}}
 .glass{position:relative;border-radius:15px;overflow:hidden;padding:0 10px 10px;background:linear-gradient(#215772 0 37%,#c6dedb 37%)}
 #journey.covered{visibility:hidden}
 #offer{position:absolute;top:23px;left:0;right:0;height:88px;z-index:1;display:grid;grid-template-columns:71px 1fr 48px;align-items:center;padding-left:4px;color:#fff4d0;background:repeating-linear-gradient(130deg,#ffffff0a 0 7px,transparent 7px 14px),#ae3049;box-shadow:inset 0 3px #ffbd52,inset 0 -4px #ffbd52}

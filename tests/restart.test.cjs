@@ -145,6 +145,9 @@ test('sprint stays available during metro lane selection and returns after scann
   assert.equal(g.holding, false);
   ui.up('Space');
   ui.key('KeyE');
+  assert.equal(ui.hidden('callScreen'),false);
+  ui.key('Digit2');
+  ui.key('KeyE');
   ui.tick(800);
   assert.equal(g.stage, 1);
   assert.equal(button.classList.contains('quiet'), false);
@@ -474,6 +477,7 @@ test('the phone allows movement, drains sprint, keeps the queue moving and block
   g.place(g.gate.xs[g.gate.direct]);
   ui.key('KeyQ');
   assert.match(ui.text('reply'),/出站口/);
+  ui.tap('reply');
   for (let i=0;i<80 && !g.needs;i++) ui.tick(100);
   assert.equal(g.needs,'metro');
   assert.ok(ui.hidden('reader') && !ui.hidden('phone'));
@@ -524,6 +528,7 @@ for (const late of [false,true]) test(late ? 'a last-second scan holds at 18:54:
       assert.equal(ui.text('gateNumber'), g.ticketGate);
       assert.equal(ui.hidden('phone'), false);
       assert.equal(ui.text('phoneGate'),g.ticketGate);
+      if(!late)ui.tap('reply');
       if (late) ui.key('KeyQ');
       else ui.tap('lookup');
       assert.equal(ui.hidden('gateNumber'), false);
@@ -544,6 +549,12 @@ for (const late of [false,true]) test(late ? 'a last-second scan holds at 18:54:
         ui.key('KeyQ');
       }
       ui.key('KeyE');
+      if(!ui.hidden('callScreen')){
+        assert.ok(late && g.needs==='metro');
+        ui.tap('answerMom');
+        ui.tap('finishCall');
+        ui.key('KeyE');
+      }
       if (scannedAt) {
         ui.tick(1000);
         checkDashboard(ui);
@@ -750,4 +761,122 @@ test('phone offers vary, respect chat and reader priority, and stop after two di
     first.add(ads[0][0]);
   }
   assert.deepEqual([...first],[0,1]);
+});
+
+function atMetro(ui) {
+  const g=ui.inspect().game;
+  g.waves=[];
+  g.z=g.gate.z-328;
+  ui.down('KeyW');
+  ui.tick(50);
+  g.place(g.gate.xs[g.gate.direct]);
+  for(let i=0;i<200&&!g.needs;i++)ui.tick(50);
+  assert.equal(g.needs,'metro');
+  assert.ok(!ui.hidden('reader') && ui.hidden('callScreen'));
+  return g;
+}
+
+test('the first WeChat from Mom can be answered from the banner before scanning',()=>{
+  const ui=boot(501);
+  ui.click('go');
+  ui.down('KeyW');
+  ui.tick(600);
+  ui.up('KeyW');
+  assert.equal(ui.text('sender'),'微信 · 妈妈');
+  ui.tap('banner');
+  assert.ok(!ui.hidden('phone')&&ui.hidden('offer'));
+  ui.tap('reply');
+  ui.tap('pocket');
+  const g=atMetro(ui);
+  ui.tap('reader');
+  assert.ok(g.gate.ready && ui.hidden('callScreen'));
+});
+
+for(const reply of ['read only','friend','advisor'])test(reply+' still interrupts the first scan, without checking the ticket again',()=>{
+  const ui=boot(501);
+  ui.click('go');
+  ui.key('KeyQ');
+  clearOffer(ui);
+  const ticket=ui.text('phoneGate');
+  if(reply!=='read only'){
+    for(let i=0;i<10;i++)ui.tick(1000);
+    ui.tap(reply);
+    assert.ok(!ui.elements.reply.disabled);
+    ui.tap('reply');
+    assert.ok(ui.elements.reply.disabled);
+  }
+  ui.tap('pocket');
+  const g=atMetro(ui);
+  const lane=g.lane,z=g.z,t=g.t;
+  ui.tap('reader');
+  assert.ok(!ui.hidden('callScreen') && ui.hidden('reader') && ui.hidden('phoneHome'));
+  assert.ok(ui.hidden('offer') && ui.hidden('banner'));
+  assert.equal(ui.text('callStatus'),'微信语音来电');
+  ui.tap('reader');
+  ui.click('reader');
+  ui.tap('lookup');
+  ui.key('KeyE');
+  ui.key('KeyQ');
+  ui.key('KeyA');
+  ui.tick(1000);
+  assert.equal(g.lane,lane);
+  assert.equal(g.z,z);
+  assert.ok(g.t>t+.9 && !g.gate.ready);
+  ui.tap('answerMom');
+  assert.match(ui.text('callText'),/怎么一直不回消息/);
+  ui.tap('textMom');
+  ui.key('KeyE');
+  assert.ok(!ui.hidden('finishCall')&&!g.gate.ready);
+  ui.tap('finishCall');
+  assert.ok(ui.hidden('phone')&&!ui.hidden('reader')&&!g.gate.ready);
+  assert.equal(g.ticketGate,ticket);
+  ui.tap('reader');
+  assert.ok(g.gate.ready && ui.hidden('callScreen'));
+  ui.tick(800);
+  assert.equal(g.stage,1);
+});
+
+test('pausing preserves the incoming call and the quick text does not read other chats or scan',()=>{
+  const ui=boot(405);
+  ui.click('go');
+  const g=atMetro(ui);
+  ui.key('KeyE');
+  ui.click('pause');
+  const t=g.t;
+  ui.key('Digit2');
+  ui.tick(5000);
+  ui.click('resume');
+  assert.equal(g.t,t);
+  assert.ok(!ui.hidden('callScreen'));
+  for(let i=0;i<6;i++)ui.tick(1000);
+  assert.ok(ui.hidden('banner') && ui.hidden('offer'));
+  const unread=Number(ui.text('unread'));
+  assert.ok(unread>1);
+  ui.tap('textMom');
+  assert.ok(!ui.hidden('reader')&&!g.gate.ready);
+  assert.equal(g.ticketGate,'');
+  assert.ok(Number(ui.text('unread'))>0);
+  ui.tap('lookup');
+  ui.tap('mom');
+  assert.match(ui.labels('messages'),/妈，我在过闸，等会儿回你！/);
+  ui.tap('pocket');
+  ui.tap('reader');
+  assert.ok(g.gate.ready);
+});
+
+test('retry clears a live call and ignoring it cannot stop the train clock',()=>{
+  const ui=boot(45);
+  ui.click('go');
+  atMetro(ui);
+  ui.tap('reader');
+  ui.tap('answerMom');
+  ui.click('pause');
+  ui.click('retry');
+  assert.ok(ui.hidden('callScreen')&&ui.hidden('phone'));
+  const g=atMetro(ui);
+  ui.tap('reader');
+  assert.equal(ui.text('callStatus'),'微信语音来电');
+  for(let i=0;i<55&&!g.outcome;i++)ui.tick(1000);
+  assert.equal(g.outcome,'lose');
+  assert.ok(!g.gate.ready&&ui.hidden('callScreen'));
 });
