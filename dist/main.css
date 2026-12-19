@@ -83,6 +83,16 @@ small{font-size:14px}
 #box.short .aim p{font-size:15px;line-height:1.4}
 footer{height:166px;flex-shrink:0;padding:0 10px 12px;background:var(--ink);color:var(--paper);position:relative}
 #hint{font-size:16px;line-height:35px;height:35px;text-align:center;white-space:nowrap;letter-spacing:-.3px}
+#hint.calling{display:flex;align-items:center;justify-content:center;gap:8px;line-height:1;color:#fff4d2;
+ background:#293d56;box-shadow:inset 0 2px var(--gold);margin:0 -10px 0;height:35px;border-bottom:5px solid var(--ink)}
+#hint.calling:before{content:attr(data-stop);background:var(--gold);color:var(--ink);font-size:14px;
+ line-height:21px;padding:0 10px 0 6px;clip-path:polygon(0 0,calc(100% - 6px) 0,100% 50%,calc(100% - 6px) 100%,0 100%)}
+#hint.lastCall{background:#9e332c;color:#fff9e6;box-shadow:inset 0 2px #ff8a52}
+#hint.lastCall:before{background:#fff2c0;color:#85251d}
+@media(prefers-reduced-motion:no-preference){
+ #hint.calling:before{animation:nextStop .22s ease-out}
+}
+@keyframes nextStop{from{transform:translateX(-9px);opacity:.5}}
 #statusRow{height:43px;display:flex;align-items:flex-start;gap:10px}
 #lookup{flex:0 0 128px;height:40px;margin-top:-3px;display:flex;justify-content:center;align-items:center;gap:7px;white-space:nowrap;line-height:1;color:var(--ink);border-radius:5px;background:#d1ede9;box-shadow:inset 0 3px #f4fffb,inset 0 -4px #80b4b1;font-size:16px}
 #lookup i{width:14px;height:21px;border:2px solid currentColor;border-radius:3px;position:relative;background:#55b6be;box-shadow:inset 0 -4px #fff8df}

@@ -96,6 +96,61 @@ function notify(tag,run){
   notes.forEach((f,i)=>tone(f,.33,.06,i*.11))
  }
 }
+// The station bell and caption work on their own. Use a device voice
+// only when Mandarin is available offline. Never queue old directions.
+const announced=new Set();
+let lastCall=-Infinity,utterance=null,readerSince=null;
+function silenceCall(){
+ if(!utterance)return;
+ utterance=null;
+ try{window.speechSynthesis.cancel()}catch{}
+}
+function announce(cue){
+ try{
+  const synth=window.speechSynthesis;
+  const voice=synth?.getVoices().find(v=>v.localService&&/^zh[-_](Hans[-_])?CN$/i.test(v.lang));
+  if(!voice||synth.speaking||synth.pending)return;
+  const line=new window.SpeechSynthesisUtterance(cue.voice);
+  line.voice=voice;line.lang=voice.lang;line.rate=1.12;line.volume=.84;
+  line.onend=line.onerror=()=>{if(utterance===line)utterance=null};
+  utterance=line;synth.speak(line)
+ }catch{utterance=null}
+}
+function showCue(a,cue){
+ const hint=el('hint');
+ const late=a.closingSoon,final=late&&STATION.remaining(a.time)<=60;
+ hint.classList.toggle('calling',!!cue);
+ hint.classList.toggle('lastCall',!!cue&&late);
+ hint.setAttribute('data-stop',cue?(final?'最后催检':late?'即将停检':cue.label):'');
+ // Only call out a reader when the player is still there after a
+ // reasonable tap. An interruption starts the grace period again.
+ const waiting=cue&&['scan','id','validate'].includes(cue.id);
+ if(!waiting)readerSince=null;
+ else if(readerSince===null)readerSince=a.t;
+ if(!cue){
+  if(mode!=='run'||phone.open||phone.call||a.caught||a.fall||a.outcome||
+     a.checkedInAt!=null||a.gate.ready)silenceCall();
+  return
+ }
+ setText(hint,cue.line);
+ if(waiting){
+  if(a.t-readerSince<1.4)return;
+  cue.voice={scan:'轮到你了，快刷码！',id:'快刷身份证！',validate:'快刷证，就差这一步了！'}[cue.id]
+ }
+ if(announced.has(cue.id))return;
+ announced.add(cue.id);
+ if(!sound)return;
+ if(cue.id==='gate')silenceCall();
+ else if(!waiting&&a.t-lastCall<(cue.voice?1.6:2.4))return;
+ if(!cue.voice&&(a.focus||late||a.belt||cue.id==='security'))return;
+ lastCall=a.t;
+ // Gate activation already has its own sound. Reserve the chime for
+ // decisions away from the readers and the final approach.
+ if(waiting||!a.focus&&!late&&!a.belt&&cue.id!=='hall'&&cue.id!=='train'){
+  tone(659,.14,.036,0,'sine');tone(988,.20,.034,.105,'sine')
+ }
+ if(cue.voice)announce(cue)
+}
 function sfx(){
  const a=game,hall=a.stage===3;
  const f=Math.floor(hall?a.stride.phase:(a.z+(a.link?.travelled||0))/34);
@@ -107,7 +162,7 @@ function sfx(){
  }
  if(a.stage===3){
   let n=Math.floor((a.t-a.hallStart)*4.5);
-  if(n!==beat){tone([196,294,392,294,220,330,440,330,174,262,349,262,165,247,330,247][n%16],.155,.026);beat=n}
+  if(n!==beat){tone([196,294,392,294,220,330,440,330,174,262,349,262,165,247,330,247][n%16],.155,utterance ? .009 : .026);beat=n}
  }
  if(a.closingSoon&&!a.outcome){
   const interval=Math.ceil(STATION.remaining(a.time)/10);
@@ -395,7 +450,7 @@ function update(){
  syncPhone(a);
  el('time').parentElement.classList.toggle('red',!lesson&&a.closingSoon);
  el('covered').style.width=(lesson?25*Math.min(4,a.lesson):100*a.progress)+'%';
- if(lesson)guide(a);
+ if(lesson){showCue(a,null);guide(a)}
  else{
   setText(el('time'),STATION.train);
   setText(el('clockLabel'),a.checkedInAt!=null?'检票成功':a.closingSoon?'即将停检':'正在检票');
@@ -404,7 +459,10 @@ function update(){
   const prompt=!touchDevice&&action&&!a.caught&&!(action==='metro'&&a.lane!==a.gate.direct)?'点击亮起处或按 E '+shownAction(action):a.hint(touchDevice);
   const first=a.hallOnly?(touchDevice?'按蓝轨起跑，松黄键减速，松蓝轨停':'按 W 起跑，松空格减速，松 W 停'):
    (touchDevice?'按住蓝轨下车，看手机也会开始计时':'按住 W 下车，按 Q 查票也会开始计时');
-  setText(el('hint'),wait?first:phoneHint(a,touchDevice)||prompt);
+  const immediate=wait?first:phoneHint(a,touchDevice);
+  const cue=mode==='run'&&!immediate?a.journeyCue(touchDevice):null;
+  showCue(a,cue);
+  if(!cue)setText(el('hint'),immediate||prompt);
  }
  const target=el('opening');
  target.hidden=!a.precision;
@@ -457,6 +515,7 @@ function freshChallenge(){
  return run
 }
 function start(lesson=false,hallOnly=game?.hallOnly&&!lesson){
+ silenceCall();announced.clear();lastCall=-Infinity;
  if(!hallOnly)wake();
  release();game=lesson?new Practice(notify):freshChallenge();
  if(hallOnly){
@@ -635,7 +694,7 @@ el('practice').onclick=el('repeat').onclick=()=>start(true);
 el('home').onclick=el('backHome').onclick=title;
 el('again').onclick=el('retry').onclick=()=>start(isPractice());
 el('pause').onclick=pause;el('resume').onclick=resume;el('menu').onclick=title;
-el('sound').onclick=()=>{sound=!sound;if(sound){wake();tone(800)}renderSound()};
+el('sound').onclick=()=>{sound=!sound;if(sound){wake();tone(800)}else silenceCall();renderSound()};
 el('level').onclick=()=>{
  limit=limit===LIMIT?45:LIMIT;showMenuControls()
 };

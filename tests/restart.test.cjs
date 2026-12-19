@@ -299,6 +299,165 @@ test('hall link supports two-finger running, touch cancellation, pause, replay a
   assert.equal(ui.inspect().game.z,0);
 });
 
+test('checkpoint prompts reflect the current action and defer to immediate hazards', () => {
+  const { Rush, Practice } = require('../dist/game.js');
+  assert.equal(new Practice().journeyCue(),null);
+  const g = new Rush(501);
+  const cue = () => g.journeyCue();
+  const near = (index,gap,active=false) => {
+    g.stage = g.next = index;
+    g.z = g.gate.z-gap;
+    g.gate.active=active;
+    g.lane=index===0?g.gate.direct:0;
+    g.tx=g.x=g.gate.xs[g.lane];
+  };
+  assert.equal(cue().id,'train');
+  near(0,320,true);
+  assert.equal(cue().id,'exit');
+  g.z=g.gate.z-74;
+  g.gate.qs[g.lane].remaining=[];
+  assert.equal(cue().id,'scan');
+  assert.ok(g.interact('metro'));
+  assert.equal(cue(),null);
+  near(1,800);
+  assert.equal(cue().id,'shops');
+  g.block={type:'elders'};
+  assert.equal(cue(),null);
+  g.block=null;
+  near(1,300,true);
+  assert.equal(cue().id,'up');
+  near(2,310,true);
+  assert.equal(cue().id,'queue');
+  g.z=g.gate.z-74;
+  g.gate.qs[g.lane].remaining=[];
+  assert.equal(cue().id,'id');
+  assert.ok(g.interact('check'));
+  g.belt=true;
+  assert.equal(cue().id,'bag');
+  assert.ok(g.interact('bag'));
+  assert.equal(cue().id,'lookup');
+  assert.ok(g.checkGate());
+  assert.equal(cue().id,'hall');
+  g.fall={age:0};
+  assert.equal(cue(),null);
+});
+
+test('both final directions and the last call require a ticket, and clear after scanning', () => {
+  const directions = new Set();
+  for(let seed=0; seed<16; seed++){
+    const ui=boot(seed,undefined,undefined,'?start=hall');
+    const g=ui.inspect().game;
+    ui.down('KeyW');
+    ui.tick(100);
+    g.z=4800;g.waves=[];g.t=g.limit-5;
+    ui.tick(30);
+    const hint=ui.elements.hint;
+    assert.equal(hint.attrs['data-stop'],'最后催检');
+    assert.match(ui.text('hint'),/查票/);
+    assert.doesNotMatch(ui.text('hint'),/1[2-5]A|左边|右边|\d+:\d+/);
+    ui.tap('lookup');
+    assert.equal(hint.attrs['data-stop'],'');
+    ui.tap('pocket');
+    const side=g.gate.correct===0?'左边':'右边';
+    directions.add(side);
+    assert.ok(ui.text('hint').includes(side) && ui.text('hint').includes(g.ticketGate));
+    g.x=g.tx=g.gate.xs[1-g.gate.correct];
+    g.z=g.gate.z-74;
+    ui.tick(25);
+    assert.match(ui.text('hint'),/走错/);
+    assert.ok(ui.text('hint').includes(side));
+    g.place(g.gate.xs[g.gate.correct]);
+    ui.tick(700);
+    assert.equal(g.needs,'end');
+    assert.match(ui.text('hint'),/刷证/);
+    assert.ok(ui.text('hint').includes(g.ticketGate));
+    ui.tap('reader');
+    assert.equal(hint.attrs['data-stop'],'');
+    assert.equal(ui.text('clockLabel'),'检票成功');
+  }
+  assert.equal(directions.size,2);
+});
+
+test('local station voice never queues repeats, silences on pause or mute, and resets per run', () => {
+  const ui=boot(501);
+  const calls=[];
+  let stops=0;
+  ui.win.SpeechSynthesisUtterance=class {constructor(text){this.text=text}};
+  ui.win.speechSynthesis={
+    getVoices:()=>[{lang:'zh-CN',localService:false},{lang:'zh-CN',localService:true}],
+    speak(line){calls.push(line)}, cancel(){stops++}
+  };
+  ui.click('go');ui.down('KeyW');
+  for(let n=0;n<10;n++)ui.tick(20);
+  assert.equal(calls.length,1);
+  assert.ok(calls[0].voice.localService);
+  ui.click('pause');
+  assert.equal(stops,1);
+  ui.click('resume');ui.tick(50);
+  assert.equal(calls.length,1);
+  ui.key('KeyR');ui.down('KeyW');ui.tick(100);
+  assert.equal(calls.length,2);
+  ui.click('sound');
+  assert.equal(stops,2);
+  ui.key('KeyR');ui.down('KeyW');ui.tick(100);
+  assert.equal(calls.length,2);
+  assert.match(ui.text('hint'),/快出地铁/);
+  ui.click('sound');
+  ui.win.speechSynthesis.getVoices=()=>[{lang:'zh-CN',localService:false}];
+  ui.key('KeyR');ui.down('KeyW');ui.tick(100);
+  assert.equal(calls.length,2);
+});
+
+test('a late approach combines the last call and direction instead of interrupting one voice with another', () => {
+  const ui=boot(501,undefined,undefined,'?start=hall');
+  const g=ui.inspect().game;
+  const calls=[];
+  ui.win.SpeechSynthesisUtterance=class {constructor(text){this.text=text}};
+  ui.win.speechSynthesis={
+    getVoices:()=>[{lang:'zh-CN',localService:true}],
+    speak(line){calls.push(line.text)},cancel(){}
+  };
+  ui.tap('lookup');
+  g.z=4460;g.waves=[];g.t=g.limit-11;
+  ui.tap('pocket');
+  assert.equal(ui.elements.hint.attrs['data-stop'],'即将停检');
+  assert.ok(calls[0].includes(g.ticketGate));
+  g.z=4680;
+  ui.tick(500);
+  assert.equal(calls.length,1);
+});
+
+test('reader call waits for a missed tap, yields to the phone and stops after the scan', () => {
+  const ui=boot(501,undefined,undefined,'?start=hall');
+  const g=ui.inspect().game;
+  const calls=[];
+  let stops=0;
+  ui.win.SpeechSynthesisUtterance=class {constructor(text){this.text=text}};
+  ui.win.speechSynthesis={
+    getVoices:()=>[{lang:'zh-CN',localService:true}],
+    speak(line){calls.push(line.text)},cancel(){stops++}
+  };
+  ui.tap('lookup');
+  g.z=g.gate.z-74;
+  g.x=g.tx=g.gate.xs[g.gate.correct];
+  g.waves=[];
+  ui.tick(100);
+  assert.equal(g.needs,'end');
+  ui.tick(900);
+  assert.equal(calls.length,0);
+  ui.tap('pocket');
+  ui.tick(950);
+  assert.equal(calls.length,0);
+  ui.tick(600);
+  assert.equal(calls.length,1);
+  assert.match(calls[0],/刷证/);
+  ui.tick(1000);
+  assert.equal(calls.length,1);
+  ui.tap('reader');
+  assert.equal(stops,1);
+  assert.ok(g.checkedInAt!=null);
+});
+
 test('resume preserves the same run and remaining time', () => {
   const ui = boot(14);
   ui.click('go');
