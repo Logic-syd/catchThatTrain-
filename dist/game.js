@@ -30,6 +30,9 @@ const STATION={
 };
 const SPRINT={floor:19,stairs:29,recover:12,queue:14,blocked:9,unlock:32};
 const STREET={normal:84,sprint:154,wetFactor:.5,wetHalfLength:51};
+// On the open concourse the two releases have different purposes:
+// easing off the sprint keeps a few strides, lifting the rail plants both feet.
+const HALL={jog:116,top:202,accelerate:224,coast:270,turn:266,fastTurn:163,plant:.27};
 const FALL={land:.25,rise:.62,stand:1.55};
 const FAMILY={gap:66,back:48,reach:.36,release:.78};
 // Both escalators have the same motor. Travellers occupy actual treads.
@@ -189,12 +192,12 @@ function makeGroups(rng,offset){
  // Neighbouring groups take opposite sides, even if a long stop lets
  // one catch the next before both are visible.
  const caseSide=side();
- traveller(3290,'case',180+caseSide*55,side(),3);
- traveller(3490,'phone',180-caseSide*(68+6*side()),side(),3);
+ traveller(3290,'case',180+caseSide*73,side(),3);
+ traveller(3490,'phone',180-caseSide*(103+8*side()),side(),3);
  traveller(3980,'cross',from===1?350:10,-from,3);
  traveller(4370,'family',180+side()*48,side(),3);
  const familySide=waves[waves.length-1].dir;
- traveller(4530,'bag',180-familySide*(86+6*side()),side(),3);
+ traveller(4530,'bag',180-familySide*(98+8*side()),side(),3);
  // Two people getting off the same train keep walking when the phone
  // user stops. They peel off to either side before the first crossing.
  traveller(165,'friend',180+turn*105,turn,0,{phase:waves[0].phase,pace:69,turnAt:324});
@@ -229,7 +232,7 @@ function advanceIncident(p,game,dt,step,distance){
  if(!p.started){
   // Let the player finish the previous encounter. A faster approach
   // reveals the warning farther ahead, within the shortest phone screen.
-  const speed=step/dt;
+  const speed=game.approachSpeed(step/dt);
   if(step<=0||distance>clamp(73+speed*1.13,180,254)){
    p.age=-1-(game.t%10);
    return
@@ -301,7 +304,7 @@ function advanceTraveller(p,game,dt,step){
   // Commit to a crossing once. A change of pace or a short stop lets
   // the player slip behind the suitcase without it homing in on them.
   if(p.state==='hidden'){
-   if(step<=0||distance>55+1.07*step/dt)return;
+   if(step<=0||distance>55+1.07*game.approachSpeed(step/dt))return;
    p.state='peek';game.emit('wheels');
   }
   if(p.brake>0){
@@ -363,6 +366,10 @@ function advanceTraveller(p,game,dt,step){
     if(p.yieldAt===undefined&&distance<154&&Math.abs(game.x-side)<55)p.yieldAt=p.age;
     const room=p.yieldAt===undefined?0:23*smooth((p.age-p.yieldAt)/.38);
     p.x=p.x0+(side-p.x0)*smooth(p.age/1.05)+d*room;
+   }else if(p.part===3&&p.type==='case'){
+    // Head for the seats, leaving the inside of the bend open. The
+    // trajectory is fixed before the player chooses a line.
+    p.x=p.x0+Math.sign(p.x0-180)*(36+10*p.dir)*smooth((p.age-.65)/2.15);
    }else if(p.commuter)p.x=p.x0+4*Math.sin(p.age*2+p.phase);
    else if(p.type!=='phone')p.x=p.x0+d*18*smooth(p.age/2.5);
   }else{
@@ -403,6 +410,30 @@ class Rush{
   end.labels=[first+'A',(first+1)+'A'];
   this.ticketGate='';
   this.ride=null;this.belt=false;this.hallStart=0;this.lane=1;this.next=0;
+  this.stride={vx:0,brake:0,phase:0};
+ }
+ get strideLoad(){return clamp((this.speed-HALL.jog)/(HALL.top-HALL.jog),0,1)}
+ get coasting(){return this.stage===3&&this.forward&&!this.running&&this.speed>HALL.jog+1}
+ approachSpeed(speed){
+  // Cue a crossing for the speed we will reach, even when starting a sprint.
+  if(this.stage!==3||!this.holding||!this.canSprint)return speed;
+  return Math.min(HALL.top,speed+HALL.accelerate*.42)
+ }
+ steerHall(dt){
+  const s=this.stride,dx=this.tx-this.x;
+  // A fast runner needs a planted foot to reverse, but never overshoots a
+  // stationary finger. Slowing down brings back the full turning rate.
+  const load=smooth(this.strideLoad);
+  const max=HALL.turn+(HALL.fastTurn-HALL.turn)*load;
+  const accel=4000-2250*load;
+  const goal=Math.sign(dx)*Math.min(max,Math.sqrt(2*accel*Math.abs(dx)));
+  s.vx=toward(s.vx,goal,accel*dt);
+  if(Math.abs(dx)<=.25||dx*s.vx>0&&Math.abs(s.vx*dt)>=Math.abs(dx)){
+   s.vx=0;return this.tx
+  }
+  const x=clamp(this.x+s.vx*dt,50,310);
+  if(x===50||x===310)s.vx=0;
+  return x
  }
  // A valid scan beats the deadline, even if the player lifts their
  // thumb and needs another moment to step through the open gate.
@@ -511,11 +542,14 @@ class Rush{
   if(this.forward===pressed)return;
   this.forward=pressed;
   if(!pressed){
+   this.stride.vx=0;
+   this.stride.brake=this.stage===3&&this.speed>HALL.jog+22?HALL.plant:0;
    // Cancel leftover steering as well as forward momentum on release.
    this.running=false;this.speed=0;this.block=null;
    this.tx=this.x;this.face=0;
-  }else if(this.focus){
-   this.place(this.x);
+  }else{
+   this.stride.brake=0;
+   if(this.focus)this.place(this.x);
   }
  }
  setHold(pressed){
@@ -549,7 +583,7 @@ class Rush{
   if(this.forward)this.place(this.x);
   this.lane=closest(g.xs,this.x);
   this.toastTime=0;this.emit('notice');
-  if(g.kind==='end')this.stage=4;
+  if(g.kind==='end'){this.stage=4;this.stride.vx=this.stride.brake=0}
  }
  record(name,info={}){
   this.events.push({name,at:this.t,...info})
@@ -633,6 +667,7 @@ class Rush{
   this.caught=this.block=p;this.bump++;this.chain=0;
   this.tx=this.x;this.face=0;this.toastTime=0;
   this.speed=0;this.running=false;
+  this.stride.vx=0;
   this.emit('bump')
  }
  waitForApology(dt){
@@ -674,9 +709,11 @@ class Rush{
     }
    }
   }
-  this.face=toward(this.face,Math.sign(this.tx-this.x),dt*8);
+  const hall=this.stage===3;
+  this.stride.brake=Math.max(0,this.stride.brake-dt);
   const prevX=this.x;
-  let nextX=toward(this.x,this.tx,(this.focus?279:250)*dt);
+  let nextX=hall?this.steerHall(dt):toward(this.x,this.tx,(this.focus?279:250)*dt);
+  this.face=toward(this.face,Math.sign(nextX-this.x),dt*8);
   const up=this.gates[1],riders=up?.riders;
   if(riders)for(const p of riders){
    // Keep the landing clear for the rider still coming up behind us.
@@ -699,9 +736,13 @@ class Rush{
   // Steering into a puddle and starting to sprint in it both count.
   if(!wet)this.waterSkid=false;
   else if(this.forward&&this.holding&&this.risksSlip){this.slipOnWater();return}
-  const hall=this.stage===3;
   const pace=wants?STREET.sprint:STREET.normal;
-  let dz=(hall?(wants?184:100):wet?pace*STREET.wetFactor:pace)*dt;
+  let dz=(wet?pace*STREET.wetFactor:pace)*dt;
+  if(hall){
+   const target=wants?HALL.top:HALL.jog;
+   const rate=wants?HALL.accelerate:HALL.coast;
+   dz=toward(Math.max(STREET.normal,this.speed),target,rate*dt)*dt
+  }
   if(this.slip>0)dz=42*dt;
   if(this.onEscalator){
    // Only the belt moves an idle player. Walking is possible in a free column.
@@ -796,6 +837,7 @@ class Rush{
      this.bump++;a.hit=true;a.reaction=.48;
      if(crossing){
       this.fall={age:0,dir:a.dir,contact:clamp(-across,-16,16)*a.dir,depth:near};
+      this.stride.vx=0;
       this.tx=this.x;this.face=0;this.toastTime=0;
       a.brake=.32;a.state='stop'
      }
@@ -824,7 +866,9 @@ class Rush{
  applyMotion(dz,wants,dt){
   this.speed=Math.max(0,dz/dt);
   this.running=!!(wants&&!this.wet&&!this.slip&&!this.block&&this.speed>83);
-  this.energy=clamp(this.energy+dt*(this.running?-this.drainRate:this.recoveryRate),0,100);
+  if(this.stage===3)this.stride.phase+=Math.max(0,dz)/36;
+  // Coasting is free, but alternating taps cannot refill energy at top speed.
+  this.energy=clamp(this.energy+dt*(this.running?-this.drainRate:this.coasting?0:this.recoveryRate),0,100);
   if(this.energy<.001&&!this.exhaust){this.exhaust=true;this.note('继续前进，等冲刺蓄力',1)}
   if(this.energy>=SPRINT.unlock)this.exhaust=false;
  }
@@ -918,14 +962,18 @@ class Rush{
     return '进货车出来了！绕过车尾或等它开走';
    if(this.period==='peak')return '晚高峰，跟着人流找空隙穿过去'
   }
+  if(this.stage===3&&this.running&&this.waves.some(p=>p.part===3&&p.type==='family'&&
+     !p.met&&p.z>this.z&&p.z-this.z<255&&Math.abs(this.x-180)<94))
+   return touch?'一家三口！松黄键，从旁边绕':'一家三口！松开空格，从旁边绕';
   if(this.toastTime>0)return this.toast;
   if(this.waves.some(p=>p.type==='cross'&&!p.hit&&!p.met&&p.state!=='hidden'))return '有人横穿！松一下，或者绕到箱子后面';
   if(this.stage===0)return this.z<72?'往前跑出车厢，注意门口的人':this.z<245?'左右滑动，绕开堵在车门口的人':g.single?'只开一个口，找绿色通道':'看出口指示，找「铁路出发」';
   if(this.stage===1)return '沿商业街转弯，找上楼的扶梯';
   if(this.stage===2)return '上楼先验身份证，再过安检';
+  if(this.stage===3&&this.z<3210)return touch?'松黄键减速转弯，松蓝轨急停':'松空格减速转弯，松 W 急停';
   if(this.stage>=3&&this.canCheckGate)return '去杭州东，记得先查检票口！';
   if(this.left<=55)return '看清牌子，左右滑到 '+this.ticketGate;
-  if(!this.running&&this.time<(END-160-this.z)/100+1.6)return '时间紧了，找空当冲刺！';
+  if(!this.running&&this.time<(END-160-this.z)/HALL.jog+1.6)return '时间紧了，找空当冲刺！';
   return '沿长廊跑，找 '+this.ticketGate+' 检票口'
  }
 }

@@ -27,10 +27,11 @@ function node() {
   };
 }
 
-function boot(seed, localStorage, getHour = () => 12) {
+function boot(seed, localStorage, getHour = () => 12, search = '') {
   let now = 0, frame;
   const elements = Object.fromEntries(Array.from(html.matchAll(/\bid="([^"]+)"/g), m => [m[1], node()]));
   const win = node();
+  win.location = { search };
   // The next draw can be forced to repeat the previous seed. Keep subsequent
   // draws varied so rejection sampling works and failures are reproducible.
   let candidate = seed;
@@ -42,7 +43,7 @@ function boot(seed, localStorage, getHour = () => 12) {
   };
   const context = vm.createContext({
     Date: class { getHours() { return getHour(); } },
-    window: win, Math: math, localStorage, innerWidth: 390, innerHeight: 844, navigator: { maxTouchPoints: 2 },
+    window: win, URLSearchParams, Math: math, localStorage, innerWidth: 390, innerHeight: 844, navigator: { maxTouchPoints: 2 },
     document: Object.assign(node(), { body: {}, createElement: node, getElementById: id => elements[id] }),
     performance: { now: () => now }, requestAnimationFrame: fn => { frame = fn; },
     getComputedStyle: () => ({ paddingTop: '0', paddingBottom: '0', paddingLeft: '0', paddingRight: '0' }),
@@ -252,6 +253,51 @@ for (const [entry, restart] of Object.entries({
     }
   });
 }
+
+test('hall link supports two-finger running, touch cancellation, pause, replay and full game', () => {
+  const ui = boot(501, undefined, undefined, '?start=hall');
+  const g = ui.inspect().game;
+  assert.ok(g.hallOnly && g.stage===3 && !g.ticketGate);
+  ui.tick(1000);
+  assert.equal(g.t,0);
+  assert.match(ui.text('hint'), /松黄键/);
+  ui.touch('forward','down',1);
+  ui.touch('act','down',2);
+  ui.tick(150);
+  assert.equal(ui.text('actLabel'),'加速中');
+  ui.tick(480);
+  assert.equal(ui.text('actLabel'),'全速跑');
+  ui.touch('act','up',2);
+  ui.tick(140);
+  assert.ok(g.coasting && g.forward);
+  assert.equal(ui.text('energyState'),'减速中');
+  ui.touch('forward','cancel',1);
+  const z = g.z;
+  ui.tick(200);
+  assert.equal(g.z,z);
+  ui.touch('act','down',3);
+  ui.touch('forward','down',4);
+  ui.tick(600);
+  ui.elements.forward.send('pointermove','',{pointerId:4,clientX:245});
+  ui.tick(100);
+  assert.ok(g.stride.vx>0);
+  ui.click('pause');
+  ui.tick(1200);
+  ui.click('resume');
+  assert.deepEqual([g.stride.vx,g.stride.brake,g.speed],[0,0,0]);
+  ui.click('pause');
+  ui.click('retry');
+  assert.notEqual(ui.inspect().game.seed,g.seed);
+  assert.ok(ui.inspect().game.hallOnly);
+  ui.finish();
+  ui.click('again');
+  assert.equal(ui.inspect().game.stage,3);
+  ui.click('pause');
+  ui.click('menu');
+  ui.click('go');
+  assert.equal(ui.inspect().game.stage,0);
+  assert.equal(ui.inspect().game.z,0);
+});
 
 test('resume preserves the same run and remaining time', () => {
   const ui = boot(14);

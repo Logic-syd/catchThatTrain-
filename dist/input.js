@@ -97,8 +97,14 @@ function notify(tag,run){
  }
 }
 function sfx(){
- const a=game, f=Math.floor((a.z+(a.link?.travelled||0))/34);
- if(f!==foot&&a.speed>46&&(!a.onEscalator||a.ride.walking)){tone(f%2?115:132,.047,.021,0,'triangle',65);foot=f}
+ const a=game,hall=a.stage===3;
+ const f=Math.floor(hall?a.stride.phase:(a.z+(a.link?.travelled||0))/34);
+ if(f!==foot&&a.speed>46&&(!a.onEscalator||a.ride.walking)){
+  const load=hall?a.strideLoad:0;
+  tone(f%2?115:132,.047,.021+load*.018,0,'triangle',65);
+  if(load>.3)tone(280,.031,.011*load,.012,'triangle',91,f%2?.18:-.18);
+  foot=f
+ }
  if(a.stage===3){
   let n=Math.floor((a.t-a.hallStart)*4.5);
   if(n!==beat){tone([196,294,392,294,220,330,440,330,174,262,349,262,165,247,330,247][n%16],.155,.026);beat=n}
@@ -113,8 +119,8 @@ function sfx(){
 }
 function setText(e,t){if(e.textContent!==t)e.textContent=t}
 function showEnergy(a){
- const state=a.exhaust?'drained':a.running?'burst':a.energy<99.99?'charging':'full';
- setText(el('energyState'),({drained:'恢复中',burst:'冲刺中',charging:'蓄力中',full:'冲刺蓄力'})[state]);
+ const state=a.coasting?'coast':a.exhaust?'drained':a.running?'burst':a.energy<99.99?'charging':'full';
+ setText(el('energyState'),({drained:'恢复中',burst:'冲刺中',coast:'减速中',charging:'蓄力中',full:'冲刺蓄力'})[state]);
  setText(el('charge'),Math.round(a.energy)+'%');
  if(el('energy').className!==state)el('energy').className=state;
  el('bar').style.width=a.energy+'%';
@@ -153,6 +159,7 @@ function sprintLabel(a){
   const queue=g.qs[g.single?g.direct:a.lane];
   return ['冲刺',queue.remaining.length?'正在排队':'过闸后可用']
  }
+ if(a.stage===3&&a.running)return [a.strideLoad<.95?'加速中':'全速跑','松开减速'];
  if(a.running)return ['冲刺中','松开蓄力'];
  if(!a.forward)return [a.holding?'已按住':'按住冲刺',touchDevice?'同时按前进':'配合 W 键'];
  if(a.holding&&a.block)return ['前方受阻','左右滑动'];
@@ -197,6 +204,7 @@ const lookup=el('lookup');
 let phone;
 function startClock(){
  if(started)return;
+ if(game.hallOnly)wake();
  started=true;prev=performance.now();acc=0
 }
 function quickReply(a){
@@ -394,12 +402,15 @@ function update(){
   setText(el('stage'),a.ticketGate?'杭州东 · '+a.ticketGate:'去杭州东');
   setText(el('meter'),a.landmark+' · '+a.left+'米');
   const prompt=!touchDevice&&action&&!a.caught&&!(action==='metro'&&a.lane!==a.gate.direct)?'点击亮起处或按 E '+shownAction(action):a.hint(touchDevice);
-  setText(el('hint'),wait?(touchDevice?'按住蓝轨下车，看手机也会开始计时':'按住 W 下车，按 Q 查票也会开始计时'):phoneHint(a,touchDevice)||prompt);
+  const first=a.hallOnly?(touchDevice?'按蓝轨起跑，松黄键减速，松蓝轨停':'按 W 起跑，松空格减速，松 W 停'):
+   (touchDevice?'按住蓝轨下车，看手机也会开始计时':'按住 W 下车，按 Q 查票也会开始计时');
+  setText(el('hint'),wait?first:phoneHint(a,touchDevice)||prompt);
  }
  const target=el('opening');
  target.hidden=!a.precision;
  if(a.precision)target.style.left=((a.gate.xs[a.gate.direct]-50)*100/260)+'%';
- setText(el('moveLabel'),a.caught?(a.caught.encounter.reply==null?'先道歉':'鞠躬中'):a.onEscalator?(a.ride.walking?'向上走':'随梯上行'):!a.forward?'按住前进':a.locked?'保持按住':a.precision?'对准绿线':a.focus?'滑动选路':'左右滑动');
+ const moveLabel=a.stage===3&&a.speed>HALL.jog+8?'松开急停':'左右滑动';
+ setText(el('moveLabel'),a.caught?(a.caught.encounter.reply==null?'先道歉':'鞠躬中'):a.onEscalator?(a.ride.walking?'向上走':'随梯上行'):!a.forward?'按住前进':a.locked?'保持按住':a.precision?'对准绿线':a.focus?'滑动选路':moveLabel);
  const pos=movePointer&&!a.locked?movePointer.target:a.x;
  el('thumb').style.left=((pos-50)*100/260)+'%';
  const [label,sub]=sprintLabel(a);
@@ -418,7 +429,11 @@ function controlsChanged(){
  const action=actionPointer!==null||heldKeys.has('Space');
  if(game){
   if(forward&&mode==='run')startClock();
-  game.setForward(forward);game.setHold(action)
+  const wasMoving=game.forward;
+  game.setForward(forward);game.setHold(action);
+  if(mode==='run'&&wasMoving&&!forward&&game.stride.brake>0){
+   tone(510,.095,.028,0,'triangle',155);tone(128,.065,.044,.036,'triangle',57)
+  }
  }
  for(const [id,pressed] of [['forward',forward],['act',action]]){
   el(id).classList.toggle('down',pressed);
@@ -427,7 +442,8 @@ function controlsChanged(){
 }
 function release(){
  heldKeys.clear();movePointer=null;actionPointer=null;pressAt=0;
- controlsChanged()
+ controlsChanged();
+ if(game)game.stride.brake=0
 }
 let lastChallenge=null;
 try{
@@ -440,8 +456,16 @@ function freshChallenge(){
  try{localStorage.setItem('hq-last-challenge',String(lastChallenge))}catch{}
  return run
 }
-function start(lesson=false){
- wake();release();game=lesson?new Practice(notify):freshChallenge();
+function start(lesson=false,hallOnly=game?.hallOnly&&!lesson){
+ if(!hallOnly)wake();
+ release();game=lesson?new Practice(notify):freshChallenge();
+ if(hallOnly){
+  // Direct practice link. Use the same movement, crowd, ticket and reader
+  // as a full run, without mixing the two sets of best times.
+  game.hallOnly=true;game.limit=21;
+  game.stage=game.next=3;game.z=2820;
+  game.waves=game.waves.filter(p=>p.part===3);
+ }
  phone={open:false,call:null,handledCall:false,chats:new RunChats(seeded(game.seed^0x31415926),lesson?0:game.limit),
   notices:new RunNotices(seeded(game.seed^0x6821a23f))};
  el('messages').replaceChildren();
@@ -497,7 +521,7 @@ function result(){
  mode='result';finishAt=anim;
  el('name').hidden=true;el('cover').hidden=false;el('play').hidden=true;
  el('endcard').hidden=false;el('intro').hidden=true;
- const win=game.outcome==='win',k='hq-run-v5-'+limit;
+ const win=game.outcome==='win',k=game.hallOnly?'hq-hall-v1':'hq-run-v5-'+limit;
  let best=0;
  try{best=Number(localStorage.getItem(k))}catch{}
  if(!(best>0&&best<game.limit))best=0;
@@ -510,10 +534,18 @@ function result(){
  const title=win?STATION.clock(game.time)+' 通过 '+game.ticketGate:game.missedAction==='end'?'就差最后一次刷证！':'还差 '+game.left+' 米…';
  setText(el('score'),title);
  const idle=game.events.find(r=>r.name==='check');
- const tips=game.caught?.type==='child'?'看到球滚出来，先停一下，等孩子跑过去。撞到人要记得道歉。':game.caught?'看到一家三口牵手，提前从两侧绕开。撞到了就点「对不起！」。':game.stage>=3&&!game.ticketGate?'下次趁排队点「手机查票」，提前记下检票口。':game.belt?'黄包还在传送带上！到跟前点一下黄包。':game.stage===4?game.ticketGate+' 的灯刚刚熄了。到正确的闸机前，点亮起的读卡器刷证。':game.missedAction?'轮到你时，点闸机上亮起的读卡器就能通过。':game.block||game.stuck>4?'人群里堵了 '+STATION.duration(game.stuck)+'。看到有人停下，提前往旁边绕。':idle?.wait>2?'安检队里等了 '+STATION.duration(idle.wait)+'。大箱子过检慢，看看背包多的那队。':'下次把冲刺留给安检后的长廊。';
+ const tips=game.caught?.type==='child'?'看到球滚出来，先停一下，等孩子跑过去。撞到人要记得道歉。':
+  game.caught?'看到一家三口牵手，松开冲刺，提前从旁边绕开。撞到了就点「对不起！」。':
+  game.stage>=3&&!game.ticketGate?(game.hallOnly?'起跑前点「手机查票」，记住检票口再冲。':'下次趁排队点「手机查票」，提前记下检票口。'):
+  game.belt?'黄包还在传送带上！到跟前点一下黄包。':
+  game.stage===4?game.ticketGate+' 的灯刚刚熄了。到正确的闸机前，点亮起的读卡器刷证。':
+  game.missedAction?'轮到你时，点闸机上亮起的读卡器就能通过。':
+  game.block||game.stuck>4?'人群里堵了 '+STATION.duration(game.stuck)+'。看到有人停下，提前往旁边绕。':
+  game.hallOnly?'直路上按住冲刺。有人横穿时，松开前进急停，等箱子过去再起跑。':
+  idle?.wait>2?'安检队里等了 '+STATION.duration(idle.wait)+'。大箱子过检慢，看看背包多的那队。':'下次把冲刺留给安检后的长廊。';
  setText(el('quip'),win?(phone.chats.threads.mom.replied?'刚坐下就给妈妈报了平安。「赶上啦！下次我一定早点出门。」':game.time<2?'刚坐稳，妈妈的消息就来了。「赶上没？」你喘着气回了三个字。「稳得很。」':STATION.departure+'，车开了。你给妈妈回了条消息，「上车啦，到杭州再给你打电话。」'):tips);
  const st=el('stats');st.replaceChildren();
- for(const val of ['受阻 '+game.bump+' 次','排队 '+STATION.duration(game.wait),game.link?'绕路 '+Math.ceil(game.link.travelled/12)+' 米':'险过 '+game.near+' 次']){
+ for(const val of ['受阻 '+game.bump+' 次',game.hallOnly?'长廊试跑':'排队 '+STATION.duration(game.wait),game.link?'绕路 '+Math.ceil(game.link.travelled/12)+' 米':'险过 '+game.near+' 次']){
   const e=document.createElement('span');e.textContent=val;st.appendChild(e)
  }
  art.scene(poster,0,game.outcome,game.ticketGate)
@@ -633,5 +665,7 @@ function frame(ts){
  }
  requestAnimationFrame(frame)
 }
-window.addEventListener('resize',size);renderSound();size();requestAnimationFrame(frame)
+window.addEventListener('resize',size);renderSound();size();
+if(window.location?.search&&new URLSearchParams(window.location.search).get('start')==='hall')start(false,true);
+requestAnimationFrame(frame)
 })();

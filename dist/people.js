@@ -41,15 +41,11 @@ var person = (() => {
     [1.40, 6, 2,-33, 0,-15, 0,-10, -5,-2,  4,-2, -12,-12, 11,-12],
     [1.47, 0, 0,-34, 0,-15, 0,-10, -4,-2,  4,-2, -10,-12, 10,-12]
   ];
-  function fallPose(c,frame,r,box,head,pack){
+  function fallPose(c,frame,r,box,link,head,pack){
     const [at,tilt,hx,hy,bx,by,x,y,lx,ly,rx,ry,fx,fy,px,py]=recovery[frame];
     const rad=tilt*Math.PI/180, sin=Math.sin(rad),cos=Math.cos(rad);
     const reach=Math.round(12*sin);
     box(-13-reach,-2,26+2*reach,5,'sh',2);
-    function link(x1,y1,x2,y2,w,col){
-      const n=Math.max(Math.abs(x2-x1),Math.abs(y2-y1),1),o=w>>1;
-      for(let i=0;i<=n;i++)r(Math.round(x1+(x2-x1)*i/n)-o,Math.round(y1+(y2-y1)*i/n)-o,w,w,col)
-    }
     function arm(side,handX,handY){
       const sx=bx+Math.round(5*sin+side*7*cos),sy=by+Math.round(-5*cos+side*7*sin);
       const bend=at>=.25&&at<=1.24;
@@ -81,7 +77,54 @@ var person = (() => {
     c.save();c.translate(bx,by);c.rotate(rad);
     c.drawImage(pack,-12,-12);c.restore()
   }
-  function sprite(type,mode,frame,turn) {
+  // The supporting foot stays under the player's ground position. Hips,
+  // shoulders and cap lead into the turn by progressively larger amounts.
+  function stridePose(c,mode,frame,lean,brake,launch,r,box,link,head,pack){
+    const round=Math.round, swing=mode?[0,1,2,1,0,-1,-2,-1][frame]:0;
+    const lift=mode?[0,-1,-1,0][frame%4]*mode:0;
+    const hip=Math.sign(lean)*round(Math.abs(lean)*.5), shoulder=round(lean*1.6);
+    const hipsY=-11+lift+round(brake*.5), shoulderY=-21+lift+brake-launch;
+    box(-13-brake,-3,26+brake*2,5,'sh',2);
+    for(const side of [-1,1]){
+      const step=side*swing, push=Math.max(0,-side*lean);
+      const footX=side*(4+brake*2+push+(step<0?1:0));
+      const footY=brake?(side<0?-brake:1):step>0?-step*mode-1:0;
+      const kneeX=hip+side*(4+brake+round(push*.5)), kneeY=hipsY+4-(side<0?brake:round(brake*.5));
+      link(hip+side*3,hipsY,kneeX,kneeY,7,'k');
+      link(kneeX,kneeY,footX,footY-2,6,'k');
+      link(kneeX,kneeY,footX,footY-2,4,'a');
+      link(hip+side*3,hipsY,kneeX,kneeY-1,5,'n');
+      r(kneeX-2,kneeY-2,3,2,'v');
+      box(footX-4,footY-4,8,5,'k');
+      const sole=mode===2&&step<0;
+      r(footX-3,footY-3,6,3,sole?'o':'s');
+      r(footX-3,footY-3,5,1,sole?'y':'w');
+      r(footX-2,footY-2,3,1,sole?'l':'r')
+    }
+    box(hip-7,hipsY-4,14,7,'k',2);box(hip-6,hipsY-3,12,5,'n',2);
+    link(hip,hipsY-9,shoulder,shoulderY,18,'k');
+    link(hip,hipsY-9,shoulder,shoulderY,16,'g');
+    for(const side of [-1,1]){
+      // The outside arm swings out for balance. Both elbows flare
+      // as the runner plants the leading heel to brake.
+      const sx=shoulder+side*7, sy=shoulderY+round(side*lean*.6);
+      const reach=brake+Math.max(0,-side*lean);
+      const ex=shoulder+side*(11+reach+launch), ey=sy+5-brake;
+      const handX=hip+side*(10+reach+brake+launch)+round(lean*brake/3);
+      const handY=lift-12+round(side*swing*(mode===2?2:1))-brake*(side>0?1:2);
+      for(const [w,col] of [[6,'k'],[4,'g']]){
+        link(sx,sy,ex,ey,w,col);link(ex,ey,handX,handY,w,col)
+      }
+      link(sx-1,sy-1,ex-1,ey-1,2,'m');
+      box(handX-3,handY-2,6,5,'k');r(handX-2,handY-1,4,3,'i');r(handX-2,handY-1,3,2,'a')
+    }
+    c.imageSmoothingEnabled=false;
+    c.save();c.translate(lean*3,-34+lift+brake*2+launch);
+    c.rotate(lean*.075);c.drawImage(head,-12,-12);c.restore();
+    c.save();c.translate(lean+Math.sign(swing),-15+lift+brake-launch);
+    c.rotate(lean*.065);c.drawImage(pack,-12,-12);c.restore()
+  }
+  function sprite(type,mode,frame,turn,motion) {
     const can=document.createElement('canvas');
     const down=mode===3;
     const facing=mode===4, bow=mode===5?frame:0;
@@ -143,7 +186,11 @@ var person = (() => {
       r(-3,10,6,3,'w');r(-2,11,4,1,hero?'r':'B');
       if(!hero){r(7,6,2,5,'k');r(7,6,1,4,'w');r(7,5,1,1,'D')}
     }
-    if(down){
+    if(down||motion){
+      function link(x1,y1,x2,y2,w,col){
+        const n=Math.max(Math.abs(x2-x1),Math.abs(y2-y1),1),o=w>>1;
+        for(let i=0;i<=n;i++)r(Math.round(x1+(x2-x1)*i/n)-o,Math.round(y1+(y2-y1)*i/n)-o,w,w,col)
+      }
       // Rotate finished pixels rather than antialiasing each tiny rectangle.
       if(!cache.has('fall:head')){
         const target=c;
@@ -156,7 +203,9 @@ var person = (() => {
         cache.set('fall:head',head);cache.set('fall:pack',bag);
         c=target
       }
-      fallPose(c,frame,r,box,cache.get('fall:head'),cache.get('fall:pack'));
+      const head=cache.get('fall:head'),bag=cache.get('fall:pack');
+      if(down)fallPose(c,frame,r,box,link,head,bag);
+      else stridePose(c,mode,frame,motion.lean,motion.brake,motion.launch,r,box,link,head,bag);
       return can
     }
     const [coat,pants]=sets[type];
@@ -351,6 +400,21 @@ var person = (() => {
     ctx.drawImage(art,Math.round(x-25*z),Math.round(y-46*z),Math.round(52*z),Math.round(50*z));
     ctx.restore();
   }
+  person.stride=function(ctx,x,y,t,move,dir,scale,lean=0,brake=0,launch=0){
+    // Discrete weights keep analogue input out of the sprite cache keys.
+    lean=Math.sign(lean)*Math.round(Math.min(1,Math.abs(lean))*3);
+    brake=Math.round(Math.max(0,Math.min(1,brake))*3);
+    launch=brake?0:Math.round(Math.max(0,Math.min(1,launch))*2);
+    if(!lean&&!brake&&!launch)return person(ctx,x,y,'hero',t,move,dir,scale);
+    const mode=brake||move<=0?0:move>=1.5?2:1;
+    const frame=mode?Math.floor(t*(mode===2?22:14))&7:0;
+    const key='stride:'+mode+':'+frame+':'+lean+':'+brake+':'+launch;
+    let art=cache.get(key);
+    if(!art){art=sprite('hero',mode,frame,0,{lean,brake,launch});cache.set(key,art)}
+    ctx.save();ctx.imageSmoothingEnabled=false;
+    ctx.drawImage(art,Math.round(x-25*scale),Math.round(y-46*scale),Math.round(52*scale),Math.round(50*scale));
+    ctx.restore()
+  };
   person.fall=function(ctx,x,y,age,dir,scale){
     let frame=0;
     while(frame+1<recovery.length&&recovery[frame+1][0]<=age)frame++;

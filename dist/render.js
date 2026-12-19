@@ -468,11 +468,12 @@ const art=(()=>{
    text((first+n)+'A',x+28,y+15,white,18);
    if(n>=2)for(let v=0;v<3;v++)hintArrow(180+shift,y+v*13,'#c39663');
   }
-  if(a.running){
-   for(let i=0;i<12;i++){
+  const pace=a.strideLoad;
+  if(pace>0){
+   for(let i=0;i<Math.round(12*pace);i++){
     const x=i%2?7+i%5*5:353-i%5*5;
     const y=(a.z*1.9+73*i)%(hy+120)-50;
-    r(x,y,2,35+i%3*13,'#fffceaab')
+    r(x,y,2,(35+i%3*13)*pace,'#fffceaab')
    }
   }
  }
@@ -575,7 +576,9 @@ const art=(()=>{
  function draw(canvas,a){
   c=canvas.getContext('2d',{alpha:false});c.imageSmoothingEnabled=false;
   t=a.t;
-  let h=canvas.height,hy=h-(a.running?83:85);
+  const hall=a.stage===3;
+  const load=hall?a.strideLoad:a.running?1:0;
+  const h=canvas.height,hy=h-85+Math.round(2*load);
   const lesson=a.lesson!==undefined;
   const scroll=hy+a.z,cam=lesson?0:stationRoute.camera(a.z);
   const project=z=>lesson?0:Math.round(stationRoute.centre(z))-cam;
@@ -631,10 +634,11 @@ const art=(()=>{
    npc(p,y);c.restore()
   }
   const x=a.x+runnerOffset;
-  if(a.running){
-   for(let i=0;i<7;i++){
-    const k=(i%2?1:-1),trail=x+k*(7+i*2);
-    r(trail,hy+(Math.floor(t*106+7*i)%37),i%2+1,7+i%4,i%2?white:'#ffdc56');
+  if(load>0){
+   for(let i=0;i<Math.round(7*load);i++){
+    const drift=Math.floor((hall?a.stride.phase*19:t*106)+7*i)%37;
+    const trail=x+(i%2?1:-1)*(7+i*2)-(hall?a.stride.vx*drift/420:0);
+    r(trail,hy+drift,i%2+1,(7+i%4)*load,i%2?white:'#ffdc56');
    }
   }
   // Warm player marker keeps the cap readable amid commuters.
@@ -659,7 +663,22 @@ const art=(()=>{
    const still=a.speed<5||a.belt||a.ride?.belt||a.onEscalator&&!a.ride.walking;
    const reply=a.caught?.encounter.reply??0;
    const bow=Math.round(5*smooth(reply/.21)*(1-smooth((reply-.29)/.28)));
-   person(c,x,hy,a.belt||a.ride?.belt?'unpacked':'hero',t,still?0:a.running?2:1,Math.abs(a.face)>.3?a.face:lean*1.6,1.64,bow)
+   const dir=Math.abs(a.face)>.3?a.face:lean*1.6;
+   if(hall&&!a.caught&&!a.slip){
+    const stride=a.stride,brake=stride.brake/HALL.plant;
+    const dash=a.running||a.coasting;
+    // Both gaits use eight frames per two steps. Keep the planted foot
+    // in phase when switching gaits and when the runner lets off the gas.
+    const time=still?t:stride.phase*4/(dash?22:14);
+    const tilt=still?0:clamp(stride.vx/170,-1,1)*(.41+.59*load);
+    if(brake>0){
+     for(const side of [-1,1])for(let n=0;n<3;n++){
+      const sx=x+side*(15+(1-brake)*(16+9*n)),sy=hy-1-(1-brake)*(4+8*n);
+      r(sx,sy,1+brake*5,3,'#675d52');r(sx,sy-1,1+brake*5,2,white)
+     }
+    }
+    person.stride(c,x,hy,time,still?0:dash?2:1,dir,1.64,tilt,brake,a.running?1-load:0)
+   }else person(c,x,hy,a.belt||a.ride?.belt?'unpacked':'hero',t,still?0:a.running?2:1,dir,1.64,bow)
   }
   if(a.caught){
    if(a.caught.type==='child')scolding(a,x,hy);
