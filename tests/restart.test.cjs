@@ -254,6 +254,24 @@ for (const [entry, restart] of Object.entries({
   });
 }
 
+test('only the direct hall link opts into the chase view, with the old view available for comparison', () => {
+  const top = boot(501, undefined, undefined, '?start=hall&view=top');
+  const g = top.inspect().game;
+  assert.ok(g.hallOnly && !g.perspective);
+  top.click('pause');
+  top.click('retry');
+  assert.equal(top.inspect().game.perspective, false);
+  const ui = boot(501, undefined, undefined, '?start=hall');
+  assert.equal(ui.inspect().game.perspective, true);
+  ui.click('pause');
+  ui.click('retry');
+  assert.equal(ui.inspect().game.perspective, true);
+  ui.click('pause');
+  ui.click('menu');
+  ui.click('go');
+  assert.ok(!ui.inspect().game.perspective);
+});
+
 test('hall link supports two-finger running, touch cancellation, pause, replay and full game', () => {
   const ui = boot(501, undefined, undefined, '?start=hall');
   const g = ui.inspect().game;

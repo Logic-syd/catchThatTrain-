@@ -395,7 +395,7 @@ const art=(()=>{
    person(c,x,y,p.type,ph,p.stopped?0:1,leaving?Math.sign(x-180):0,p.commuter?1.32:1.48)
   }
  }
- function dialogue(p,y,game){
+ function dialogue(p,y,game,view){
   if(game.lesson!==undefined||p.met||p.z-game.z>205||y<78)return;
   let line='',who=p.x,offset=82;
   if(p.incident){
@@ -424,6 +424,10 @@ const art=(()=>{
    line='牵好手！';who-=34
   }else if(p.type==='phone'&&p.stopped&&p.age-p.stopAt<1.45)line='几号出口来着？';
   if(!line)return;
+  if(view){
+   const s=view.scale(p.z-game.z);
+   who=view.X(who,s);y=view.Y(s);offset=offset*s+5
+  }
   const w=line.length*16+20,cy=Math.max(18,Math.round(y)-offset);
   const x=clamp(Math.round(who),Math.max(76,w/2+5),Math.min(284,355-w/2));
   const tail=clamp(Math.round(who),x-w/2+13,x+w/2-13);
@@ -483,9 +487,11 @@ const art=(()=>{
   const kind=a.needs;
   if(!kind)return null;
   if(kind==='apology'){
-   const x=Math.round(Math.max(86,Math.min(274,a.x))),y=h-34;
+   const px=a.perspective?hallView.camera(a,h).hero:a.x;
+   const x=Math.round(Math.max(86,Math.min(274,px))),y=h-34;
    return {x,y,left:x-74,top:y-30,w:148,h:60,kind,name:'对不起！'}
   }
+  if(kind==='end'&&a.perspective)return hallView.reader(a,h);
   const bag=kind==='bag',g=a.gate;
   const x=g.xs[a.lane]+(bag?23:27);
   const y=Math.round(h-85+a.z-g.z-(bag?228:41));
@@ -573,13 +579,7 @@ const art=(()=>{
    }
   }
  }
- function draw(canvas,a){
-  c=canvas.getContext('2d',{alpha:false});c.imageSmoothingEnabled=false;
-  t=a.t;
-  const hall=a.stage===3;
-  const load=hall?a.strideLoad:a.running?1:0;
-  const h=canvas.height,hy=h-85+Math.round(2*load);
-  const lesson=a.lesson!==undefined;
+ function overhead(a,h,hy,lesson){
   const scroll=hy+a.z,cam=lesson?0:stationRoute.camera(a.z);
   const project=z=>lesson?0:Math.round(stationRoute.centre(z))-cam;
   // Close encounters line up at the runner's stopping distance so a
@@ -633,7 +633,37 @@ const art=(()=>{
    }
    npc(p,y);c.restore()
   }
-  const x=a.x+runnerOffset;
+  return passengerX
+ }
+ function pursuit(a,view){
+  hallView.paint(c,a,view);
+  const people=a.waves.filter(p=>p.part===3&&p.state!=='gone'&&p.z>=a.z-155);
+  people.sort((p,q)=>q.z-p.z);
+  for(const p of people){
+   c.save();
+   if(p.encounter){
+    // The grab and apology poses are measured from the player's shoes.
+    c.translate(-view.follow,0);npc(p,view.feet+a.z-p.z)
+   }else{
+    const s=view.scale(p.z-a.z);
+    c.translate(view.X(0,s),Math.round(view.Y(s)));
+    c.scale(s,s);
+    npc(p,0)
+   }
+   c.restore()
+  }
+ }
+ function draw(canvas,a){
+  c=canvas.getContext('2d',{alpha:false});c.imageSmoothingEnabled=false;
+  t=a.t;
+  const hall=a.stage===3,lesson=a.lesson!==undefined;
+  const load=hall?a.strideLoad:a.running?1:0;
+  const h=canvas.height,view=a.perspective?hallView.camera(a,h):null;
+  const hy=view?view.feet:h-85+Math.round(2*load);
+  const passengerX=view?null:overhead(a,h,hy,lesson);
+  if(view)pursuit(a,view);
+  const x=view?view.hero:a.x+passengerX(a.z);
+  const scroll=hy+a.z,link=a.link;
   if(load>0){
    for(let i=0;i<Math.round(7*load);i++){
     const drift=Math.floor((hall?a.stride.phase*19:t*106)+7*i)%37;
@@ -642,7 +672,7 @@ const art=(()=>{
    }
   }
   // Warm player marker keeps the cap readable amid commuters.
-  const lean=!lesson&&a.speed>0&&!a.focus?stationRoute.heading(a.z):0;
+  const lean=!view&&!lesson&&a.speed>0&&!a.focus?stationRoute.heading(a.z):0;
   if(!a.caught){
    plate(x-23,hy+6,46,7,gold);
    for(let k=0;k<7;k++)r(x-7+k,hy+13+k,15-2*k,1,ink);
@@ -706,8 +736,8 @@ const art=(()=>{
   if(!a.focus&&(!a.locked||a.fall)&&!a.detouring)for(const p of a.waves){
    if(a.fall&&!(a.fall.water?p.type==='cleaner':p.hit&&p.type==='cross'))continue;
    if(p.part>a.stage||p.met||p.z-a.z>205)continue;
-   c.save();c.translate(passengerX(p.z),0);
-   dialogue(p,scroll-p.z,a);c.restore()
+   c.save();if(!view)c.translate(passengerX(p.z),0);
+   dialogue(p,scroll-p.z,a,view);c.restore()
   }
   if((a.t===0||a.lesson===0)&&a.z<62){
    plate(x-15,hy-109,30,24,ink);
@@ -730,8 +760,8 @@ const art=(()=>{
    if(a.z>=1060&&a.z<1252)direction(29,'铁路出发',1,'#24496b');
    if(a.z>=1734&&a.z<1940)direction(29,'进站安检',-1,'#145e60');
   }
-  if(a.stage===3&&a.z<3040&&a.hallStart)departureBoard(29,a);
-  if(a.stage===3&&a.closingSoon&&a.z>=3040){
+  if(!view&&a.stage===3&&a.z<3040&&a.hallStart)departureBoard(29,a);
+  if(!view&&a.stage===3&&a.closingSoon&&a.z>=3040){
    const left=STATION.remaining(a.time);
    if(left>106||left<=60&&left>46)sign('杭州东  '+(a.ticketGate||'')+'  即将停检',180,32,214,ink,16)
   }

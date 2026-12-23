@@ -522,6 +522,7 @@ function start(lesson=false,hallOnly=game?.hallOnly&&!lesson){
   // Direct practice link. Use the same movement, crowd, ticket and reader
   // as a full run, without mixing the two sets of best times.
   game.hallOnly=true;game.limit=21;
+  game.perspective=new URLSearchParams(window.location.search).get('view')!=='top';
   game.stage=game.next=3;game.z=2820;
   game.waves=game.waves.filter(p=>p.part===3);
  }
