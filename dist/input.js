@@ -524,12 +524,12 @@ function start(lesson=false,hallOnly=game?.hallOnly&&!lesson,rushStart=game?.rus
   // Direct practice link. Use the same movement, crowd, ticket and reader
   // as a full run, without mixing the two sets of best times.
   game.hallOnly=true;game.limit=21;
-  game.perspective=!classic;
   game.stage=game.next=3;game.z=2820;
   game.waves=game.waves.filter(p=>p.part===3);
  }
- if(!lesson&&!classic)
+ if(!lesson&&(!classic||rushStart))
   game.crowdedRoute(rushStart?'rush':hallOnly?'hall':'full');
+ game.perspective=!lesson&&!classic;
  phone={open:false,call:null,handledCall:false,chats:new RunChats(seeded(game.seed^0x31415926),lesson?0:game.limit),
   notices:new RunNotices(seeded(game.seed^0x6821a23f))};
  el('messages').replaceChildren();
@@ -733,7 +733,7 @@ function frame(ts){
 }
 window.addEventListener('resize',size);renderSound();size();
 const options=window.location?.search?new URLSearchParams(window.location.search):null;
-const entry=options?.get('start'),classic=entry!=='rush'&&options?.get('view')==='top';
+const entry=options?.get('start'),classic=options?.get('view')==='top';
 if(entry==='hall'||entry==='rush')start(false,entry==='hall',entry==='rush');
 requestAnimationFrame(frame)
 })();

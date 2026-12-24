@@ -315,7 +315,7 @@ const hallView=(()=>{
    const k=finish-445*n;
    if(k-z< -254)break;
    if(k-z>=-90)portal(scale(k-z),n);
-   if(!n)doors();
+   if(!n&&!a.screening)doors();
    if(n>=5)continue;
    for(const dz of [137,278,370]){
     const d=k-dz-z;

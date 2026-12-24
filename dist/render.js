@@ -434,7 +434,8 @@ const art=(()=>{
   if(!line)return;
   if(view){
    const s=view.scale(p.z-game.z);
-   who=view.X(who,s);y=view.Y(s);offset=offset*s+5
+   const pt=view.project?.(who,p.z);
+   who=pt?pt.x:view.X(who,s);y=pt?pt.y:view.Y(s);offset=offset*s+5
   }
   const w=line.length*16+20,cy=Math.max(18,Math.round(y)-offset);
   const x=clamp(Math.round(who),Math.max(76,w/2+5),Math.min(284,355-w/2));
@@ -494,6 +495,7 @@ const art=(()=>{
  function hotspot(a,h){
   const kind=a.needs;
   if(!kind)return null;
+  if(a.perspective&&a.stage<3&&kind!=='apology')return transferView.reader(a,h);
   if(kind==='steady'){
    const p=a.gate.riders.find(p=>p.event===a.ride.pram);
    const x=Math.round(p.x),y=Math.max(36,Math.round(h-85+a.z-p.z-112));
@@ -657,29 +659,48 @@ const art=(()=>{
   return passengerX
  }
  function pursuit(a,view){
-  hallView.paint(c,a,view);
-  const people=a.waves.filter(p=>p.part===3&&p.state!=='gone'&&p.z>=a.z-155);
+  const transfer=a.stage<3;
+  if(transfer)transferView.paint(c,a,view);
+  else hallView.paint(c,a,view);
+  const part=Math.min(3,a.stage),near=view.z??a.z;
+  const people=a.waves.filter(p=>p.part===part&&p.state!=='gone'&&p.z>=near-155);
+  const up=a.gates[1];
+  if(transfer&&a.stage>=1&&near<up.z+430){
+   people.push(...up.riders.filter(p=>p.z>=near-150));
+   if(a.stage===1&&near>up.z+ESC.length-66)
+    people.push(...a.waves.filter(p=>p.part===2&&p.state!=='gone'))
+  }
+  if(transfer&&a.gate.active&&a.gate.qs){
+   for(const q of a.gate.qs)if(q.behind)people.push({...q.behind,x:q.x,behind:true})
+  }
   people.sort((p,q)=>q.z-p.z);
   for(const p of people){
    c.save();
+   if(a.stage===1&&p.part===2)c.globalAlpha=smooth((near-up.z-ESC.length+66)/51);
    if(p.encounter){
     // The grab and apology poses are measured from the player's shoes.
     c.translate(-view.follow,0);npc(p,view.feet+a.z-p.z)
    }else{
-    const s=view.scale(p.z-a.z);
-    c.translate(view.X(0,s),Math.round(view.Y(s)));
+    const s=view.scale(p.z-near),pt=view.project?.(0,p.z);
+    c.translate(pt?pt.x:view.X(0,s),Math.round(pt?pt.y:view.Y(s)));
     c.scale(s,s);
-    npc(p,0)
+    if(p.behind)person(c,p.x,0,p.type,t,p.moving?1:0,0,1.12);
+    else if(p.type==='pram')drawPram(c,p.x,0,p.lane===0?1:-1,p.event?.tilt||0,t);
+    else if(p.lane!==undefined){
+     const moving=p.state==='leaving'||p.state==='walking';
+     person(c,p.x,0,p.type,t+p.side,moving?1:0,p.state==='leaving'?Math.sign(p.x-180):0,1.26)
+    }else npc(p,0)
    }
    c.restore()
   }
+  if(a.stage===0&&a.z<=160)drawMetroCar(c,view,a)
  }
  function draw(canvas,a){
   c=canvas.getContext('2d',{alpha:false});c.imageSmoothingEnabled=false;
   t=a.t;
   const hall=a.stage===3,lesson=a.lesson!==undefined;
   const load=hall?a.strideLoad:a.running?1:0;
-  const h=canvas.height,view=a.perspective?hallView.camera(a,h):null;
+  const h=canvas.height,view=a.perspective?(a.stage<3?transferView:hallView).camera(a,h):null;
   const hy=view?view.feet:h-85+Math.round(2*load);
   const passengerX=view?null:overhead(a,h,hy,lesson);
   if(view)pursuit(a,view);
@@ -743,23 +764,27 @@ const art=(()=>{
   if(a.needs&&!a.caught)scanner(hotspot(a,h));
   if(a.ride?.pram?.helped){
    const p=a.ride.pram;
-   if(p.stop-p.release<1.28)sign('谢谢你！',a.gate.xs[a.ride.lane],hy-178,96,green,17)
+   const pos=view?.project(a.gate.xs[a.ride.lane],a.z+74,85);
+   if(p.stop-p.release<1.28)sign('谢谢你！',pos?.x??a.gate.xs[a.ride.lane],pos?pos.y-21:hy-178,96,green,17)
   }
   if(a.onEscalator&&!a.ride.walking&&a.gate.traffic?.[a.ride.lane]==='wall'){
    const rise=a.z-a.gate.z;
-   const u=a.gate.xs[a.ride.lane];
+   const pos=view?.project(a.gate.xs[a.ride.lane],a.z+74,66);
+   const u=pos?.x??a.gate.xs[a.ride.lane];
    if(rise<72){
+    c.save();if(pos)c.translate(0,pos.y-29-(hy-156));
     const tail=u+(rise<32?-19:19);
     plate(u-53,hy-171,106,30,'#fffbed');
     text(rise<32?'几号口啊？':'我找找票…',u,hy-156,ink,16);
     for(let i=0;i<8;i++)r(tail-7+i,hy-144+i,15-2*i,1,ink);
     for(let i=0;i<6;i++)r(tail-5+i,hy-145+i,11-2*i,1,'#fffbed')
+    c.restore()
    }
   }
   if(a.block?.crowd&&a.pressure){
    const gap=a.pressure,dist=gap.z-a.z;
    const s=view?.scale(dist);
-   const u=view?view.X(gap.exitX,s):gap.exitX+passengerX(gap.z);
+   const u=view?(view.project?.(gap.exitX,gap.z).x??view.X(gap.exitX,s)):gap.exitX+passengerX(gap.z);
    const v=(view?view.Y(s):hy-dist)+10+3*Math.sin(t*9);
    hintArrow(u,v,green);hintArrow(u,v+9,gold)
   }
@@ -782,7 +807,7 @@ const art=(()=>{
    c.save();if(!view)c.translate(passengerX(p.z),0);
    dialogue(p,scroll-p.z,a,view);c.restore()
   }
-  if((a.t===0||a.lesson===0)&&a.z<62){
+  if((!view&&a.t===0||a.lesson===0)&&a.z<62){
    plate(x-15,hy-109,30,24,ink);
    text('你',x,hy-98,gold,16);
    for(let j=0;j<6;j++)r(x-6+j,hy-85+j,12-2*j,1,ink)
@@ -795,13 +820,13 @@ const art=(()=>{
    }
   }
   if(!lesson){
-   if(a.z<110)direction(29,'铁路出发',1,'#166456');
+   if(!view&&a.z<110)direction(29,'铁路出发',1,'#166456');
    if(link&&(a.detouring||a.stage===0)){
     const next=link.travelled>link.post;
     direction(29,next?'返回商业街':'绕行 '+(link.length/12)+' 米',next?0:link.side,'#86442f')
-   }else if(a.stage===1&&a.z<910)direction(29,'虹桥商业街',-1,'#694030');
-   if(a.z>=1060&&a.z<1252)direction(29,'铁路出发',1,'#24496b');
-   if(a.z>=1734&&a.z<1940)direction(29,'进站安检',-1,'#145e60');
+   }else if(!view&&a.stage===1&&a.z<910)direction(29,'虹桥商业街',-1,'#694030');
+   if(!view&&a.z>=1060&&a.z<1252)direction(29,'铁路出发',1,'#24496b');
+   if(!view&&a.z>=1734&&a.z<1940)direction(29,'进站安检',-1,'#145e60');
   }
   if(!view&&a.stage===3&&a.z<3040&&a.hallStart)departureBoard(29,a);
   if(!view&&a.stage===3&&a.closingSoon&&a.z>=3040){

@@ -526,7 +526,7 @@ class Rush{
  }
  crowdedRoute(section){
   const rng=seeded(Math.imul(this.seed^0x481d92b,0x9e3779b1));
-  this.crowded=true;
+  this.crowded=true;this.perspective=true;
   this.rushStart=section==='rush';
   const up=this.gates[1];
   if(this.rushStart){
@@ -759,7 +759,6 @@ class Rush{
  takeBag(){
   this.belt=false;this.gate.passed=true;this.next=3;this.stage=3;
   this.hallStart=this.t;this.record('bag');this.emit('hall');
-  if(this.crowded)this.perspective=true;
   this.toastTime=0;
  }
  walkLink(dz,dt){

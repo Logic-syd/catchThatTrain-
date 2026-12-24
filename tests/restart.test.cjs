@@ -254,7 +254,7 @@ for (const [entry, restart] of Object.entries({
   });
 }
 
-test('the hall starts in chase view and the full route keeps the street view until security', () => {
+test('the hall and full route start in chase view, with a top-down option', () => {
   const top = boot(501, undefined, undefined, '?start=hall&view=top');
   const g = top.inspect().game;
   assert.ok(g.hallOnly && !g.perspective);
@@ -269,7 +269,12 @@ test('the hall starts in chase view and the full route keeps the street view unt
   ui.click('pause');
   ui.click('menu');
   ui.click('go');
-  assert.ok(!ui.inspect().game.perspective);
+  assert.ok(ui.inspect().game.perspective);
+  for(const entry of ['?start=rush','?start=rush&view=top']){
+    const trip = boot(501, undefined, undefined, entry).inspect().game;
+    assert.ok(trip.crowded && trip.rushStart);
+    assert.equal(trip.perspective,!entry.includes('view=top'));
+  }
 });
 
 test('rush link keeps its starting point and changes its crowd on retry, menu restores the metro', () => {
