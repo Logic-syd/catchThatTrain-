@@ -1,6 +1,6 @@
 // A travelling couple. Coordinates refer to the centre of their feet.
 // They keep their places when changing direction, turning just their heads and shoes.
-function drawElders(c,x,y,phase,dir,state){
+function drawElders(c,x,y,phase,dir,state,solo){
   const looking=state==='look',sign=dir<0?-1:1;
   const k='#192239',n='#303955',v='#535879',g='#7887a1',s='#a8c0ce',
     u='#d4e4e6',w='#fff9e6',skin='#ffd29d',shade='#e68c64',cheek='#ee8c78',br='#914b48',
@@ -95,7 +95,7 @@ function drawElders(c,x,y,phase,dir,state){
     const clock=Math.floor(phase*(state==='leave'?11:8)+(man?0:3));
     const frame=clock&7,step=looking?0:[0,2,3,2,0,-2,-3,-2][frame];
     const bob=looking?(Math.floor(phase*1.6)&1):([0,0,-1,-1][frame%4]);
-    const cx=man?(looking&&sign<0?23:19):-19,side=looking&&!man?1:sign;
+    const cx=solo?0:man?(looking&&sign<0?23:19):-19,side=looking&&!man?1:sign;
     c.save();c.translate(cx,0);
     box(-17,-4,34,6,'rgba(25,34,57,.22)',3);
     for(const a of [-1,1]){
@@ -130,5 +130,7 @@ function drawElders(c,x,y,phase,dir,state){
     c.restore()
   }
   c.save();c.translate(Math.round(x),Math.round(y));
-  traveller(false);traveller(true);c.restore()
+  if(solo)traveller(solo==='grandpa');
+  else{traveller(false);traveller(true)}
+  c.restore()
 }

@@ -200,6 +200,7 @@ function guide(a){
  setText(el('stage'),'新手练习');
 }
 function sprintLabel(a){
+ if(a.needs==='steady')return ['扶梯急停',touchDevice?'点车上方':'按 E 扶车'];
  if(a.caught)return ['冲刺',a.caught.encounter.reply!=null?'等一下':a.caught.type==='child'?'被拦住了':'被拉住了'];
  if(a.fall)return ['冲刺',a.fall.age<FALL.rise?'摔倒了':'起身中'];
  if(a.wet)return a.risksSlip?['冲刺','会滑倒！']:['慢行','减速 50%'];
@@ -259,7 +260,7 @@ const lookup=el('lookup');
 let phone;
 function startClock(){
  if(started)return;
- if(game.hallOnly)wake();
+ if(game.hallOnly||game.rushStart)wake();
  started=true;prev=performance.now();acc=0
 }
 function quickReply(a){
@@ -442,7 +443,7 @@ function phoneHint(a,touch){
   return touch?'趁排队，点手机回妈妈，免得她打来':'趁排队，按 Q 回妈妈，免得她打来';
  return ''
 }
-function shownAction(kind){return ({metro:'刷码出站',check:'刷身份证',bag:'拿回黄包',end:'刷证检票'})[kind]}
+function shownAction(kind){return ({metro:'刷码出站',check:'刷身份证',bag:'拿回黄包',end:'刷证检票',steady:'扶一把'})[kind]}
 function update(){
  const a=game,action=a.needs,lesson=isPractice();
  const learnLeft=lesson&&a.lesson<2;
@@ -457,7 +458,8 @@ function update(){
   setText(el('stage'),a.ticketGate?'杭州东 · '+a.ticketGate:'去杭州东');
   setText(el('meter'),a.landmark+' · '+a.left+'米');
   const prompt=!touchDevice&&action&&!a.caught&&!(action==='metro'&&a.lane!==a.gate.direct)?'点击亮起处或按 E '+shownAction(action):a.hint(touchDevice);
-  const first=a.hallOnly?(touchDevice?'按蓝轨起跑，松黄键减速，松蓝轨停':'按 W 起跑，松空格减速，松 W 停'):
+  const first=a.rushStart?(touchDevice?'按住蓝轨，左右滑开，赶去上楼！':'按住 W 起跑，左右移，赶去上楼！'):
+   a.hallOnly?(touchDevice?'按蓝轨起跑，松黄键减速，松蓝轨停':'按 W 起跑，松空格减速，松 W 停'):
    (touchDevice?'按住蓝轨下车，看手机也会开始计时':'按住 W 下车，按 Q 查票也会开始计时');
   const immediate=wait?first:phoneHint(a,touchDevice);
   const cue=mode==='run'&&!immediate?a.journeyCue(touchDevice):null;
@@ -514,18 +516,20 @@ function freshChallenge(){
  try{localStorage.setItem('hq-last-challenge',String(lastChallenge))}catch{}
  return run
 }
-function start(lesson=false,hallOnly=game?.hallOnly&&!lesson){
+function start(lesson=false,hallOnly=game?.hallOnly&&!lesson,rushStart=game?.rushStart&&!lesson){
  silenceCall();announced.clear();lastCall=-Infinity;
- if(!hallOnly)wake();
+ if(!hallOnly&&!rushStart)wake();
  release();game=lesson?new Practice(notify):freshChallenge();
  if(hallOnly){
   // Direct practice link. Use the same movement, crowd, ticket and reader
   // as a full run, without mixing the two sets of best times.
   game.hallOnly=true;game.limit=21;
-  game.perspective=new URLSearchParams(window.location.search).get('view')!=='top';
+  game.perspective=!classic;
   game.stage=game.next=3;game.z=2820;
   game.waves=game.waves.filter(p=>p.part===3);
  }
+ if(!lesson&&!classic)
+  game.crowdedRoute(rushStart?'rush':hallOnly?'hall':'full');
  phone={open:false,call:null,handledCall:false,chats:new RunChats(seeded(game.seed^0x31415926),lesson?0:game.limit),
   notices:new RunNotices(seeded(game.seed^0x6821a23f))};
  el('messages').replaceChildren();
@@ -581,7 +585,8 @@ function result(){
  mode='result';finishAt=anim;
  el('name').hidden=true;el('cover').hidden=false;el('play').hidden=true;
  el('endcard').hidden=false;el('intro').hidden=true;
- const win=game.outcome==='win',k=game.hallOnly?'hq-hall-v1':'hq-run-v5-'+limit;
+ const win=game.outcome==='win',k=game.rushStart?'hq-rush-v1':game.hallOnly?(game.crowded?'hq-hall-v2':'hq-hall-v1'):
+  (game.crowded?'hq-run-v6-':'hq-run-v5-')+limit;
  let best=0;
  try{best=Number(localStorage.getItem(k))}catch{}
  if(!(best>0&&best<game.limit))best=0;
@@ -594,7 +599,8 @@ function result(){
  const title=win?STATION.clock(game.time)+' 通过 '+game.ticketGate:game.missedAction==='end'?'就差最后一次刷证！':'还差 '+game.left+' 米…';
  setText(el('score'),title);
  const idle=game.events.find(r=>r.name==='check');
- const tips=game.caught?.type==='child'?'看到球滚出来，先停一下，等孩子跑过去。撞到人要记得道歉。':
+ const tips=game.missedAction==='steady'?'婴儿车歪了，点车上方的「扶一把」能更快通行。':
+  game.caught?.type==='child'?'看到球滚出来，先停一下，等孩子跑过去。撞到人要记得道歉。':
   game.caught?'看到一家三口牵手，松开冲刺，提前从旁边绕开。撞到了就点「对不起！」。':
   game.stage>=3&&!game.ticketGate?(game.hallOnly?'起跑前点「手机查票」，记住检票口再冲。':'下次趁排队点「手机查票」，提前记下检票口。'):
   game.belt?'黄包还在传送带上！到跟前点一下黄包。':
@@ -726,6 +732,8 @@ function frame(ts){
  requestAnimationFrame(frame)
 }
 window.addEventListener('resize',size);renderSound();size();
-if(window.location?.search&&new URLSearchParams(window.location.search).get('start')==='hall')start(false,true);
+const options=window.location?.search?new URLSearchParams(window.location.search):null;
+const entry=options?.get('start'),classic=entry!=='rush'&&options?.get('view')==='top';
+if(entry==='hall'||entry==='rush')start(false,entry==='hall',entry==='rush');
 requestAnimationFrame(frame)
 })();

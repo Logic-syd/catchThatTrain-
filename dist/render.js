@@ -111,7 +111,8 @@ const art=(()=>{
    plate(x-45,y-top-3,90,top+21,stair?'#9aaab0':'#253c54');
    // Rider feet and yellow tread edges share a single world-space phase.
    c.save();c.beginPath();c.rect(x-37,Math.round(y-top),74,top+7);c.clip();
-   const phase=stair?0:g.travel%ESC.pitch;
+   const travel=g.motion?.[i]??g.travel;
+   const phase=stair?0:travel%ESC.pitch;
    for(let d=phase-ESC.pitch;d<top+ESC.pitch;d+=ESC.pitch){
     const yy=Math.round(y-d);
     r(x-37,yy-7,74,7,stair?'#f1e4c9':'#7593a5');
@@ -126,7 +127,7 @@ const art=(()=>{
     const rail=x+side*41;
     r(rail-3,y-top,6,top+9,stair?'#dde6dd':'#47778c');
     r(rail-2,y-top,3,top+9,on?gold:'#d5eef0');
-    if(!stair)for(let d=g.travel%40;d<top-4;d+=40)r(rail-2,y-d-3,3,5,'#243751')
+    if(!stair)for(let d=travel%40;d<top-4;d+=40)r(rail-2,y-d-3,3,5,'#243751')
    }
    r(x-37,y-top,74,4,stair?mist:'#f4bf52');
    r(x-37,y+7,74,5,on?gold:mist);
@@ -138,15 +139,16 @@ const art=(()=>{
   if(!g.entered)sign('出发 2F',180,y-top-24,90,deep,16)
  }
  function drawRiders(g,scroll,passengerX){
-  for(const p of g.riders){
+  for(const p of g.traffic?g.riders.slice().sort((a,b)=>b.z-a.z):g.riders){
    const y=scroll-p.z;
    if(y<0||y>c.canvas.height+55)continue;
-   const moving=p.state!=='riding',edge=p.state==='boarding'?46:34;
+   const moving=p.state!=='riding'&&p.state!=='waiting',edge=p.state==='boarding'?46:34;
    c.save();c.translate(passengerX(p.z),0);
    // Follow the bend upstairs and disappear behind the side walls.
    c.beginPath();c.rect(edge,0,360-2*edge,c.canvas.height);c.clip();
-   person(c,p.x,y,p.type,t+p.side,moving?1:0,
-          moving?(p.lane===0?-1:1)*(p.state==='boarding'?-1:1):0,1.10);
+   if(p.type==='pram')drawPram(c,p.x,y,p.lane===0?1:-1,p.event?.tilt||0,t);
+   else person(c,p.x,y,p.type,t+p.side,moving?1:0,
+          moving?(p.lane===0?-1:1)*(p.state==='boarding'?-1:1):0,g.traffic?1.26:1.10);
    c.restore()
   }
  }
@@ -366,6 +368,9 @@ const art=(()=>{
  function npc(p,y){
   if(p.state==='gone')return;
   const x=p.x;
+  if(p.type==='grandma'||p.type==='grandpa'){
+   drawElders(c,x,y,p.age,p.dir,p.state,p.type);return
+  }
   if(p.type==='delivery'){drawDelivery(c,x,y,p.dir,t,!p.stopped);return}
   if(p.type==='cleaner'){drawCleaner(c,x+p.dir*5,y,p.dir,t);return}
   if(p.incident){
@@ -398,7 +403,10 @@ const art=(()=>{
  function dialogue(p,y,game,view){
   if(game.lesson!==undefined||p.met||p.z-game.z>205||y<78)return;
   let line='',who=p.x,offset=82;
-  if(p.incident){
+  if(p.crowd){
+   if(!p.lead||p.crowd.age>1.8)return;
+   line=p.crowd.kind==='elders'?'老伴，等我！':p.crowd.kind==='friends'?'走哪边？':'就在这儿排！'
+  }else if(p.incident){
    if(!p.started)return;
    if(p.type==='child'){
     if(p.age>.25&&p.age<1.46)line=p.state==='stop'?'哎呀！':'我的球！';
@@ -486,6 +494,11 @@ const art=(()=>{
  function hotspot(a,h){
   const kind=a.needs;
   if(!kind)return null;
+  if(kind==='steady'){
+   const p=a.gate.riders.find(p=>p.event===a.ride.pram);
+   const x=Math.round(p.x),y=Math.max(36,Math.round(h-85+a.z-p.z-112));
+   return {x,y,left:x-56,top:y-32,w:112,h:105,kind,name:'扶一把'}
+  }
   if(kind==='apology'){
    const px=a.perspective?hallView.camera(a,h).hero:a.x;
    const x=Math.round(Math.max(86,Math.min(274,px))),y=h-34;
@@ -501,6 +514,14 @@ const art=(()=>{
  function scanner(s){
   const {x,y,kind,name}=s,bag=kind==='bag';
   const flash=Math.sin(t*7)>0;
+  if(kind==='steady'){
+   plate(x-48,y-25,96,50,ink,flash?gold:white);
+   plate(x-46,y-23,92,46,'#ffb835');
+   r(x-41,y-20,82,3,'#fff0ab');r(x-42,y+16,84,4,'#c95727');
+   for(let j=0;j<10;j++)r(x-10+j,y+24+j,21-2*j,1,ink);
+   for(let j=0;j<7;j++)r(x-7+j,y+22+j,15-2*j,1,gold);
+   text(name,x,y,ink,22);return
+  }
   const padX=x+(bag?0:5),padY=y+(bag?77:37);
   if(!bag){
    plate(padX-11,padY-9,22,18,ink);
@@ -720,6 +741,28 @@ const art=(()=>{
    c.save();c.translate(9,-9);plate(x+14,hy-45,17,16,green);r(x+18,hy-37,2,2,white);r(x+20,hy-35,3,2,white);r(x+22,hy-37,2,2,white);r(x+24,hy-39,2,2,white);r(x+26,hy-41,2,2,white);c.restore();
   }
   if(a.needs&&!a.caught)scanner(hotspot(a,h));
+  if(a.ride?.pram?.helped){
+   const p=a.ride.pram;
+   if(p.stop-p.release<1.28)sign('谢谢你！',a.gate.xs[a.ride.lane],hy-178,96,green,17)
+  }
+  if(a.onEscalator&&!a.ride.walking&&a.gate.traffic?.[a.ride.lane]==='wall'){
+   const rise=a.z-a.gate.z;
+   const u=a.gate.xs[a.ride.lane];
+   if(rise<72){
+    const tail=u+(rise<32?-19:19);
+    plate(u-53,hy-171,106,30,'#fffbed');
+    text(rise<32?'几号口啊？':'我找找票…',u,hy-156,ink,16);
+    for(let i=0;i<8;i++)r(tail-7+i,hy-144+i,15-2*i,1,ink);
+    for(let i=0;i<6;i++)r(tail-5+i,hy-145+i,11-2*i,1,'#fffbed')
+   }
+  }
+  if(a.block?.crowd&&a.pressure){
+   const gap=a.pressure,dist=gap.z-a.z;
+   const s=view?.scale(dist);
+   const u=view?view.X(gap.exitX,s):gap.exitX+passengerX(gap.z);
+   const v=(view?view.Y(s):hy-dist)+10+3*Math.sin(t*9);
+   hintArrow(u,v,green);hintArrow(u,v+9,gold)
+  }
   if(a.block&&!a.fall){
    const b=a.block;
    if(b.reaction>0){
@@ -764,6 +807,15 @@ const art=(()=>{
   if(!view&&a.stage===3&&a.closingSoon&&a.z>=3040){
    const left=STATION.remaining(a.time);
    if(left>106||left<=60&&left>46)sign('杭州东  '+(a.ticketGate||'')+'  即将停检',180,32,214,ink,16)
+  }
+  if(a.crowded&&(a.block?.crowd||a.ride?.pram?.braked)){
+   const pulse=1+Math.sin(t*7.5);
+   for(const side of [0,1]){
+    for(let i=1;i<=5;i++){
+     const w=2+i*(3+pulse);
+     r(side?360-w:0,0,w,h,'#fa42241c')
+    }
+   }
   }
   if(a.closingSoon&&STATION.remaining(a.time)<=60){
    const flash=Math.round(t*5)%2;

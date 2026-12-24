@@ -40,9 +40,80 @@ const ESC={length:154,pitch:10,speed:35,walk:43,side:20,space:74,back:46,width:3
 function laneTarget(g,i){
  return g.xs[i]-(g.kind==='up'&&i!==1?ESC.side:0)
 }
+// The two escalators can stop independently. A crowd at the foot of the
+// stairs can still be bypassed until the player steps onto the first tread.
+function rushTransfer(up,rng,trial){
+ const pramSide=rng()<.5?0:2,hasPram=trial||rng()<.66;
+ const lanes=['wall','cases','wall'];
+ if(hasPram)lanes[pramSide]='pram';
+ if(!hasPram||rng()<.39)lanes[2-pramSide]='single';
+ if(rng()<.21)lanes[1]='stairs';
+ up.fast=lanes.includes('single')?lanes.indexOf('single'):pramSide;
+ up.traffic=lanes;up.motion=[0,0,0];up.approach=0;
+ up.delay=4.2+rng()*1.7;
+ up.tipAt=.24+rng()*.52;
+ const add=(lane,side,type,base)=>{
+  const x=up.xs[lane]+side*ESC.side;
+  up.riders.push({lane,side,type,base,x,z:up.z+base,state:'waiting'})
+ };
+ for(let i=0;i<3;i++){
+  const kind=lanes[i];
+  if(i!==1)add(i,1,'bag',110);
+  if(kind==='pram')add(i,0,'pram',0);
+  if(kind==='single'||kind==='wall')add(i,1,'office',0);
+  if(kind==='wall')add(i,-1,'friend',0);
+  if(kind==='cases'){add(1,-1,'case',18);add(1,1,'case',26)}
+ }
+}
+function advanceTransfer(game,up,dt){
+ const ride=game.onEscalator?game.ride:null;
+ if(ride&&ride.pram){
+  const p=ride.pram;
+  p.age+=dt;
+  if(p.age>=up.tipAt&&p.stop==null){
+   p.stop=0;game.emit('bump')
+  }
+  if(p.stop!=null){
+   p.stop+=dt;
+   if(p.release==null&&p.stop>=3.2)p.release=p.stop;
+   p.tilt=smooth(p.stop/.40)*(p.release==null?1:1-smooth((p.stop-p.release)/.46));
+   p.braked=p.release==null||p.stop-p.release<.46;
+   if(p.braked)game.stuck+=dt;
+  }
+ }
+ const stopped=ride?.pram?.braked?ride.lane:-1;
+ if(game.z>=up.z-136)up.approach+=dt;
+ for(let i=0;i<3;i++){
+  if(i===1||i===stopped)continue;
+  up.motion[i]+=dt*ESC.speed
+ }
+ if(up.approach>0&&up.start==null)up.start=up.motion.map(m=>Math.ceil(m/ESC.pitch)*ESC.pitch);
+ for(const p of up.riders){
+  const lane=p.lane,dir=lane===0?-1:1,column=up.xs[lane]+p.side*ESC.side;
+  const start=p.base>=100?0:up.start?.[lane]??Infinity;
+  const progress=lane===1?(up.approach-up.delay)*100:up.motion[lane]-start;
+  const d=p.base+Math.max(0,progress);
+  p.z=up.z+d;
+  if(d<=ESC.length){
+   p.state=progress<=0?'waiting':lane===1?'walking':'riding';
+   p.x=column
+  }else{
+   // The leading pair step off onto the landing before turning out.
+   const elapsed=(d-ESC.length)/(lane===1?100:ESC.speed);
+   p.state='leaving';p.z=up.z+ESC.length+elapsed*98;
+   const side=lane===1?p.side:dir;
+   let next=toward(p.x,column+side*220*smooth((elapsed-.24)/1.3),220*dt);
+   if(p.z-game.z<ESC.space+ESC.speed*dt&&game.z-p.z<ESC.back)
+    next=p.x<game.x?Math.min(next,game.x-ESC.width):Math.max(next,game.x+ESC.width);
+   p.x=next
+  }
+ }
+ up.riders=up.riders.filter(p=>p.z<up.z+ESC.length+210&&p.x> -22&&p.x<382)
+}
 function advanceRiders(game,dt){
  const up=game.gates[1];
  if(!up||game.stage<1||game.z<up.z-560||game.z>up.z+450)return;
+ if(up.traffic)return advanceTransfer(game,up,dt);
  const travel=game.t*ESC.speed,top=up.z+ESC.length;
  up.travel=travel;
  // Groups join from the side passages until the player reaches the apron.
@@ -226,6 +297,46 @@ function addIncidents(waves,seed){
   waves.splice(waves.findIndex(w=>w.z0===slot),slot===1950||slot===3290?2:1,p);
  }
 }
+// Each pedestrian owns a separate footprint. Their route is fixed before
+// the runner chooses a side. There is always a person-sized way through.
+function squeeze(waves,rng,part,z,side,kind){
+ const late=kind==='boarding',opening=late?63:112;
+ const offset=Math.floor(rng()*12)-6;
+ const exitX=180+side*opening+offset;
+ const group={part,z,exitX,side,kind,delay:3.85+rng()*.95,age:0};
+ const positions=late?[-118,-60,0,121]:[-121,-67,-12,48];
+ const start=late?[-119,-87,38,124]:[-141,-94,-62,86];
+ const types=late?['case','friend','office','bag']:['bag','office','grandpa','grandma'];
+ if(!late&&side===-1)[types[2],types[3]]=[types[3],types[2]];
+ if(kind==='friends'){types[2]='dad';types[3]='mom'}
+ for(let i=0;i<4;i++){
+  const end=180+side*positions[i]+offset,x=180+side*start[i];
+  const depth=[6,22,0,-6][i],type=types[i],dir=Math.sign(end-x)||side;
+  waves.push({type,part,x0:x,x,end,z0:z+depth,z:z+depth,rowOffset:depth+6,half:22,age:0,
+   dir,phase:rng()*5,pace:28,met:false,stopped:false,reaction:0,state:'walk',
+   crowd:group,lag:[.08,.04,.12,0][i],lead:i===3})
+ }
+ return group
+}
+function advanceCrowd(p,game,dt){
+ const group=p.crowd;
+ if(group.start==null&&group.z-game.z<=(group.part===3?264:224))group.start=game.t;
+ const age=group.age=group.start==null?0:game.t-group.start;
+ const move=smooth((age-p.lag)/.65);
+ const leave=Math.max(0,age-group.delay);
+ const walkout=p.end<180?-1:1;
+ p.age+=dt;
+ p.z=p.z0+move*12+leave*18;
+ const next=p.x0+(p.end-p.x0)*move+walkout*leave*88;
+ const shoulder=game.x-(p.type==='case'?7:0);
+ // Do not turn across the runner's shoulders when they clear the gap.
+ p.x=(p.alongside||p.met)&&p.z-game.z> -45?
+  (p.x<shoulder?Math.min(next,shoulder-36):Math.max(next,shoulder+36)):next;
+ p.stopped=move===1&&!leave;
+ p.state=leave?'leave':p.stopped?'look':'walk';
+ if(leave)p.dir=walkout;
+ if(p.x< -24||p.x>384){p.state='gone';p.met=true}
+}
 const smooth=v=>{v=clamp(v,0,1);return v*v*(3-2*v)};
 function advanceIncident(p,game,dt,step,distance){
  const d=p.dir;
@@ -285,6 +396,7 @@ function advanceTraveller(p,game,dt,step){
  // moving even if the runner stands still and loses sight of them.
  if(p.part>game.stage||p.state==='gone'||(distance>512&&p.age<=0)||distance< -160)return;
  p.reaction=Math.max(0,p.reaction-dt);
+ if(p.crowd){advanceCrowd(p,game,dt);return}
  if(p.incident){advanceIncident(p,game,dt,step,distance);return}
  const d=p.dir;
  if(p.type==='cleaner'){p.age+=dt;return}
@@ -412,6 +524,34 @@ class Rush{
   this.ride=null;this.belt=false;this.hallStart=0;this.lane=1;this.next=0;
   this.stride={vx:0,brake:0,phase:0};
  }
+ crowdedRoute(section){
+  const rng=seeded(Math.imul(this.seed^0x481d92b,0x9e3779b1));
+  this.crowded=true;
+  this.rushStart=section==='rush';
+  const up=this.gates[1];
+  if(this.rushStart){
+   this.limit=38;this.next=this.stage=1;this.z=932;
+   this.gates[0].entered=this.gates[0].passed=true
+  }
+  if(!this.hallOnly){
+   rushTransfer(up,rng,this.rushStart);
+   if(this.rushStart||['lunch','morning'].includes(this.period)){
+    this.waves=this.waves.filter(p=>p.part!==1);
+    this.cleaner=null;
+    squeeze(this.waves,rng,1,1160,rng()<.5?1:-1,'elders')
+   }
+  }
+  const side=rng()<.5?1:-1;
+  squeeze(this.waves,rng,3,3088,side,this.rushStart?'friends':'elders');
+  squeeze(this.waves,rng,3,4840,-side,'boarding');
+  this.waves.sort((a,b)=>a.z-b.z);
+ }
+ get pressure(){
+  if(!this.crowded||this.caught||this.fall||this.focus||this.outcome)return null;
+  const p=this.waves.find(p=>p.crowd&&p.part===this.stage&&!p.met&&p.crowd.start!=null&&
+   p.crowd.age<p.crowd.delay+.15&&p.crowd.z-this.z>5);
+  return p?.crowd
+ }
  get strideLoad(){return clamp((this.speed-HALL.jog)/(HALL.top-HALL.jog),0,1)}
  get coasting(){return this.stage===3&&this.forward&&!this.running&&this.speed>HALL.jog+1}
  approachSpeed(speed){
@@ -462,6 +602,8 @@ class Rush{
  // The lit reader belongs to the lane the traveller actually reached.
  get needs(){
   if(this.outcome)return '';
+  const pram=this.ride?.pram;
+  if(pram?.stop>=.12&&pram.release==null)return 'steady';
   if(this.caught){
    const e=this.caught.encounter;
    return e.age>=e.readyAt&&e.reply==null?'apology':''
@@ -517,7 +659,11 @@ class Rush{
  // the next reader or a different lane. Scanning does not move the runner.
  interact(kind){
   if(!kind||kind!==this.needs)return false;
-  if(kind==='apology'){
+  if(kind==='steady'){
+   const p=this.ride.pram;
+   p.release=p.stop;p.helped=true;
+   this.record('steady');this.emit('dodge')
+  }else if(kind==='apology'){
    this.caught.encounter.reply=0;
    this.emit('apology')
   }else if(kind==='bag')this.takeBag();
@@ -597,6 +743,11 @@ class Rush{
   if(g.kind==='up'){
    const blocked=g.riders.some(p=>Math.abs(p.x-this.x)<ESC.width&&p.z-this.z<ESC.space+1);
    this.ride={stairs:lane===1,fast:lane===g.fast,exit:g.z+ESC.length,lane,walking:lane!==1&&!blocked};
+   const pram=g.riders.find(p=>p.lane===lane&&p.type==='pram'&&p.z-this.z<112);
+   if(pram){
+    this.ride.pram={age:0,tilt:0,braked:false};
+    pram.event=this.ride.pram
+   }
   }else if(g.kind==='check'){
    g.startBelt=g.age;this.ride={belt:true,exit:g.z+136,lane};
    this.note('身份证通过，等黄包出来',.84);
@@ -608,6 +759,7 @@ class Rush{
  takeBag(){
   this.belt=false;this.gate.passed=true;this.next=3;this.stage=3;
   this.hallStart=this.t;this.record('bag');this.emit('hall');
+  if(this.crowded)this.perspective=true;
   this.toastTime=0;
  }
  walkLink(dz,dt){
@@ -715,6 +867,11 @@ class Rush{
   let nextX=hall?this.steerHall(dt):toward(this.x,this.tx,(this.focus?279:250)*dt);
   this.face=toward(this.face,Math.sign(nextX-this.x),dt*8);
   const up=this.gates[1],riders=up?.riders;
+  if(this.crowded)for(const p of this.waves){
+   if(!p.crowd||p.part!==this.stage||p.state==='gone'||!p.alongside||this.z-p.z>=45)continue;
+   const centre=p.x+(p.type==='case'?7:0);
+   nextX=this.x<centre?Math.min(nextX,centre-36):Math.max(nextX,centre+36)
+  }
   if(riders)for(const p of riders){
    // Keep the landing clear for the rider still coming up behind us.
    const rear=p.state==='riding'?up.z+ESC.length:p.z;
@@ -746,7 +903,7 @@ class Rush{
   if(this.slip>0)dz=42*dt;
   if(this.onEscalator){
    // Only the belt moves an idle player. Walking is possible in a free column.
-   dz=(ESC.speed+(this.forward?ESC.walk:0))*dt;
+   dz=this.ride.pram?.braked?0:(ESC.speed+(this.forward?ESC.walk:0))*dt;
   }else if(!this.forward||this.belt){dz=0}
   else if(this.ride)dz=(this.ride.belt?110:wants?119:56)*dt;
   else if(this.focus&&!wants)dz=113*dt;
@@ -811,7 +968,9 @@ class Rush{
     }
    }
    if(a.met||a.state==='hidden')continue;
-   const near=a.z-this.z;
+   // Stop at the front of a tightly spaced group. Their individual feet
+   // are staggered, but the runner can still skirt the row when blocked.
+   const near=a.z-this.z-(a.rowOffset||0);
    if(near>350)continue;
    const centre=a.type==='cross'?a.x-a.dir*10:a.type==='case'?a.x+7:a.x;
    const dx=Math.abs(this.x-centre);
@@ -844,13 +1003,16 @@ class Rush{
      this.emit('bump')
     }
    }
-   if(!crossing&&a.type!=='family'&&a.type!=='child'&&dz>0&&near-dz<gap-3)a.alongside=true;
+   if(!crossing&&!a.crowd&&a.type!=='family'&&a.type!=='child'&&dz>0&&near-dz<gap-3)a.alongside=true;
    if(near<=dz){
     a.met=true;this.passes++;
     if(!a.hit&&!a.slipped&&dx<a.half+31){this.near++;this.chain++;this.bestChain=Math.max(this.bestChain,this.chain);this.emit('dodge');this.note('擦肩而过'+(this.chain>1?' ×'+this.chain:''),.56)}
    }
   }
   this.z+=dz;
+  if(this.crowded&&dz>0)for(const p of this.waves){
+   if(p.crowd&&p.part===this.stage&&p.z-p.rowOffset-this.z<72.999)p.alongside=true
+  }
   // Only the fraction of this step past the water's edge uses the new speed.
   if(this.cleaner&&dz>0&&!this.block&&wet!==this.wet){
    const edge=this.cleaner.z+(wet?1:-1)*STREET.wetHalfLength;
@@ -888,7 +1050,7 @@ class Rush{
  // completed scan, a new lane or a ticket lookup invalidates the old cue.
  journeyCue(touch=true){
   if(this.lesson!==undefined||this.outcome||this.checkedInAt!=null||
-     this.caught||this.fall||this.block||this.wet||this.slip)return null;
+     this.caught||this.fall||this.block||this.wet||this.slip||this.pressure)return null;
   const gate=this.gate,action=this.needs,number=this.ticketGate;
   const cue=(id,label,line,voice='')=>({id,label,line,voice});
   if(action==='metro'){
@@ -914,6 +1076,7 @@ class Rush{
   if(this.stage===1){
    if(this.detouring)return cue('detour','绕路',this.link.travelled>this.link.post?'快拐回商业街！':'走错了！从'+(this.link.side===1?'右':'左')+'边绕过去');
    if(this.ride)return null;
+   if(this.focus&&gate.traffic)return null;
    if(this.focus)return cue('up','上楼','哪边快？选扶梯或走楼梯');
    if(this.z<1060&&!this.link)return cue('shops','商业街','快穿过去，找上楼的扶梯！','快，上楼去安检！');
    return null
@@ -941,6 +1104,28 @@ class Rush{
  }
  hint(touch=true){
   const g=this.gate;
+  const rush=this.pressure;
+  if(rush){
+   const side=rush.exitX<this.x?'左':'右';
+   if(this.block?.crowd)return touch?'堵住了！蓝轨往'+side+'滑，钻空当':'堵住了！往'+side+'移，钻空当';
+   if(!this.forward)return touch?'按住蓝轨，从人缝里穿过去':'按住 W，从人缝里穿过去';
+   if(rush.kind==='boarding')return '检票口前挤起来了，找人缝！';
+   return rush.kind==='elders'?'大爷在招手，两个人要往中间靠！':'前面突然停了，找空当穿过去！'
+  }
+  if(this.ride?.pram){
+   const p=this.ride.pram;
+   if(this.needs==='steady')return touch?'车要翻了！快点「扶一把」':'车要翻了！按 E 扶一把';
+   if(p.braked)return p.release==null?'扶梯急停！':'稳住了，等扶梯启动';
+   if(p.helped&&p.stop-p.release<1.6)return '「谢谢你！」扶梯又动了';
+  }
+  if(this.focus&&g.traffic&&!this.ride){
+   const lane=g.traffic[this.lane],front=g.riders.find(p=>p.lane===this.lane&&p.base<100);
+   if(lane==='cases'&&g.approach<g.delay)return '楼梯口箱子卡了！往两边滑换路';
+   if(this.lane!==1&&(!front||front.z-g.z>=112))return '前面的人上去了，按住前进';
+   if(lane==='wall')return '两个人并排站，上去就没法超了';
+   if(lane==='pram')return '婴儿车就在前面，小心车轮';
+   return lane==='single'?'左边空着，按住前进能往上走':'楼梯通了，按住冲刺上楼！'
+  }
   if(this.caught){
    const child=this.caught.type==='child';
    if(this.caught.encounter.reply!=null){
@@ -989,6 +1174,7 @@ class Rush{
   if(this.focus&&g.kind==='end'&&this.lane!==g.correct)return '这里是 '+g.labels[this.lane]+'，滑到 '+this.ticketGate+'！';
   if(this.focus&&g.ready)return !this.forward?'闸门已开，按住蓝色滑轨通过':g.kind==='check'?'身份证已验，跟着黄包过安检':'闸门已开，继续往前跑！';
   if(this.onEscalator){
+   if(g.traffic?.[this.lane]==='wall'&&!this.ride.walking)return this.ticketGate?'前面站满了，得等他们下扶梯':'前面站满了！趁现在看手机查票';
    if(!this.forward)return '扶梯自动上行，到顶后按住前进';
    return this.ride.walking?'左侧有空位，按住往上走':'前面站满了，跟着扶梯上楼'
   }

@@ -254,7 +254,7 @@ for (const [entry, restart] of Object.entries({
   });
 }
 
-test('only the direct hall link opts into the chase view, with the old view available for comparison', () => {
+test('the hall starts in chase view and the full route keeps the street view until security', () => {
   const top = boot(501, undefined, undefined, '?start=hall&view=top');
   const g = top.inspect().game;
   assert.ok(g.hallOnly && !g.perspective);
@@ -270,6 +270,34 @@ test('only the direct hall link opts into the chase view, with the old view avai
   ui.click('menu');
   ui.click('go');
   assert.ok(!ui.inspect().game.perspective);
+});
+
+test('rush link keeps its starting point and changes its crowd on retry, menu restores the metro', () => {
+  const ui = boot(501, undefined, undefined, '?start=rush');
+  const g = ui.inspect().game;
+  assert.ok(g.crowded && g.rushStart && g.stage===1 && g.gate.kind==='up');
+  assert.equal(g.time,g.limit);
+  assert.match(ui.text('hint'), /蓝轨/);
+  ui.tick(500);
+  assert.equal(g.t,0);
+  ui.touch('forward','down',1);
+  ui.tick(650);
+  assert.ok(g.pressure);
+  const snapshot = JSON.stringify([g.waves,g.gates,g.z,g.t]);
+  ui.click('pause');
+  ui.tick(1200);
+  ui.click('resume');
+  assert.equal(JSON.stringify([g.waves,g.gates,g.z,g.t]),snapshot);
+  ui.click('pause');
+  ui.click('retry');
+  const fresh = ui.inspect().game;
+  assert.ok(fresh.rushStart && fresh.stage===1 && fresh.seed!==g.seed);
+  assert.equal(fresh.ticketGate,'');
+  ui.click('pause');
+  ui.click('menu');
+  ui.click('go');
+  assert.equal(ui.inspect().game.stage,0);
+  assert.ok(!ui.inspect().game.rushStart);
 });
 
 test('hall link supports two-finger running, touch cancellation, pause, replay and full game', () => {
