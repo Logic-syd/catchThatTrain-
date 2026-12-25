@@ -871,7 +871,7 @@ class Rush{
    this.next++;this.stage=1;g.passed=true;
    if(g.concourse){
     const {direct,other}=this.opening;
-    this.fork={direct,other};
+    this.fork={direct,other,arrivedAt:this.t};
     this.block=null;this.speed=0;this.running=false;
     this.face=0;this.tx=this.x;this.toastTime=0;
     return
@@ -883,7 +883,9 @@ class Rush{
   const fork=this.fork||this.turn;
   const name=fork.direct===side?'铁路出发':fork.other;
   const x=180+side*90,y=Math.round(h*.29);
-  return {x,y,name,left:x-84,top:y-42,w:168,h:120}
+  // The destination and the yellow tab are one continuous touch target.
+  const top=y-42,tab=y+53;
+  return {x,y,name,tab,left:x-84,top,w:168,h:tab+25-top}
  }
  startDetour(name,side){
   const bus=name==='公交枢纽';
@@ -1326,7 +1328,7 @@ class Rush{
      this.caught||this.fall||this.block||this.wet||this.slip||this.pressure)return null;
   const gate=this.gate,action=this.needs,number=this.ticketGate;
   const cue=(id,label,line,voice='')=>({id,label,line,voice});
-  if(this.fork)return cue('fork','选方向',touch?'点路牌，去「铁路出发」':'按 A / D 选「铁路出发」','看路牌，往铁路出发走！');
+  if(this.fork)return cue('fork','选方向',touch?'点上方路牌，去「铁路出发」':'点路牌或按 A / D 选路',touch?'点一下路牌，去铁路出发！':'选路去铁路出发！');
   if(this.turn)return null;
   if(this.inDoor){
    if(action==='excuse')return cue('train','下车',touch?'快出地铁！点「借过！」':'快出地铁！按 E 喊借过','已经开始检票了！');
@@ -1391,7 +1393,7 @@ class Rush{
  hint(touch=true){
   const g=this.gate;
   if(this.fork)return touch?'点左边或右边的路牌':'按 A 或 D 选择方向';
-  if(this.turn)return this.forward?'转过路口，继续赶车！':touch?'按住蓝轨，拐进通道':'按住 W，拐进通道';
+  if(this.turn)return this.forward?'转过路口，继续赶车！':touch?'选好了！按住蓝轨继续跑':'选好了！按住 W 继续跑';
   if(this.caught?.encounter.jostle){
    const p=this.caught,e=p.encounter;
    if(e.brief)return '撞上了！等对方松手，绕开再跑';

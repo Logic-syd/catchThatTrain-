@@ -202,7 +202,7 @@ function guide(a){
  setText(el('stage'),'新手练习');
 }
 function sprintLabel(a){
- if(a.fork)return ['选方向',touchDevice?'点上方路牌':'按 A / D'];
+ if(a.fork)return ['冲刺','选路后可用'];
  if(a.caught?.encounter.brief)return ['前方受阻','拉扯中'];
  if(a.needs==='steady')return ['扶梯急停',touchDevice?'点车上方':'按 E 扶车'];
  if(a.caught)return ['冲刺',a.caught.encounter.reply!=null?'等一下':a.caught.type==='child'?'被拦住了':'被拉住了'];
@@ -236,7 +236,7 @@ function syncReader(a){
   const spot=a.forkSpot(side,world.height);
   button.style.left=spot.left+'px';button.style.top=spot.top+'px';
   button.style.width=spot.w+'px';button.style.height=spot.h+'px';
-  button.setAttribute('aria-label',(side<0?'向左，':'向右，')+spot.name)
+  button.setAttribute('aria-label',(side<0?'点此向左，':'点此向右，')+spot.name)
  }
  if(phone.call){reader.hidden=true;shownReader=null;return}
  const spot=phone.open?null:art.hotspot(a,world.height);
@@ -496,8 +496,9 @@ function update(){
  if(door)target.style.left=((130+a.opening.side*PLATFORM.aim)*100/260)+'%';
  if(a.precision)target.style.left=((a.gate.xs[a.gate.direct]-50)*100/260)+'%';
  const moveLabel=door?'滑向绿线':a.stage===3&&a.speed>HALL.jog+8?'松开急停':'左右滑动';
- setText(el('moveLabel'),a.caught?.encounter.brief?'被拽住了':a.caught?(a.caught.encounter.reply==null?'先道歉':'鞠躬中'):a.onEscalator?(a.ride.walking?'向上走':'随梯上行'):!a.forward?'按住前进':a.locked?'保持按住':a.precision?'对准绿线':a.focus?'滑动选路':moveLabel);
- if(a.fork)setText(el('moveLabel'),'看路牌');
+ setText(el('moveLabel'),a.fork?(touchDevice?'点上方路牌':'点路牌或按 A / D'):
+  a.caught?.encounter.brief?'被拽住了':a.caught?(a.caught.encounter.reply==null?'先道歉':'鞠躬中'):a.onEscalator?(a.ride.walking?'向上走':'随梯上行'):!a.forward?'按住前进':a.locked?'保持按住':a.precision?'对准绿线':a.focus?'滑动选路':moveLabel);
+ el('forward').classList.toggle('choosing',!!a.fork);
  const pos=movePointer&&!a.locked?movePointer.target:a.x;
  el('thumb').style.left=((pos-50)*100/260)+'%';
  const [label,sub]=sprintLabel(a);
@@ -505,7 +506,8 @@ function update(){
  const sprint=el('act'),available=a.sprintButtonActive;
  sprint.classList.toggle('quiet',!available);
  sprint.setAttribute('aria-disabled',String(!available));
- el('forward').classList.toggle('guide',wait&&!a.inDoor||door&&!a.forward||(lesson&&!action&&(learnLeft||a.gate.ready||!a.forward)));
+ const resumeTurn=a.turn&&!a.forward&&!phone.open&&mode==='run';
+ el('forward').classList.toggle('guide',resumeTurn||wait&&!a.inDoor||door&&!a.forward||(lesson&&!action&&(learnLeft||a.gate.ready||!a.forward)));
  sprint.classList.toggle('guide',available&&lesson&&a.lesson===2&&a.forward&&!a.holding);
  showEnergy(a);
  syncReader(a);
@@ -670,6 +672,7 @@ function steer(e){
 }
 pad.addEventListener('pointerdown',e=>{
  if(mode!=='run'||movePointer!==null||e.button>0)return;
+ if(game.fork&&!phone.open)game.fork.remind=true;
  e.preventDefault();pad.setPointerCapture(e.pointerId);
  movePointer={id:e.pointerId,target:game.x};
  controlsChanged();steer(e)
@@ -682,6 +685,7 @@ for(const evt of ['pointerup','pointercancel','lostpointercapture']){
  })
 }
 el('act').addEventListener('pointerdown',e=>{
+ if(mode==='run'&&game.fork&&!phone.open)game.fork.remind=true;
  if(mode!=='run'||actionPointer!==null||e.button>0||!game.sprintButtonActive)return;
  e.preventDefault();el('act').setPointerCapture(e.pointerId);
  actionPointer=e.pointerId;controlsChanged()

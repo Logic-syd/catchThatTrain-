@@ -159,6 +159,9 @@ test('fork signs wait for a fresh tap after using the phone or returning from pa
   ui.tick(600);
   const route = g.fork.direct === 1 ? 'forkRight' : 'forkLeft';
   assert.match(ui.elements[route].attrs['aria-label'], /铁路出发/);
+  assert.match(ui.text('moveLabel'), /点上方路牌/);
+  assert.ok(ui.elements.forward.classList.contains('choosing'));
+  assert.ok(g.fork.remind);
   ui.tap('lookup');
   assert.ok(ui.hidden('forkLeft') && ui.hidden('forkRight'));
   ui.tap(route);
@@ -173,9 +176,31 @@ test('fork signs wait for a fresh tap after using the phone or returning from pa
   ui.tick(600);
   assert.ok(ui.hidden('forkLeft') && ui.hidden('forkRight'));
   assert.equal(g.turn.progress, 0);
+  assert.match(ui.text('hint'), /按住蓝轨/);
+  assert.ok(!ui.elements.forward.classList.contains('choosing'));
+  assert.ok(ui.elements.forward.classList.contains('guide'));
   ui.touch('forward', 'down', 2);
   ui.tick(1000);
+  assert.ok(!ui.elements.forward.classList.contains('guide'));
   assert.ok(!g.turn && !g.detouring && g.z > g.gates[0].z);
+});
+
+test('a sprint attempt at the fork requests guidance and keeps the held rail for the turn', () => {
+  const ui = boot(520, undefined, () => 12, '?start=metro');
+  const g = ui.inspect().game;
+  ui.touch('forward','down',1);
+  g.z = g.gate.z;
+  g.passage(g.gate);
+  ui.tick(60);
+  assert.ok(!g.fork.remind);
+  ui.touch('act','down',2);
+  ui.tick(60);
+  assert.ok(g.fork.remind && !g.turn && g.forward && !g.holding);
+  ui.tap('forkRight');
+  ui.tick(120);
+  assert.ok(!g.fork && g.turn.progress > 0);
+  assert.ok(!ui.elements.forward.classList.contains('guide'));
+  assert.ok(!ui.elements.forward.classList.contains('choosing'));
 });
 
 test('sprint stays available during metro lane selection and returns after scanning and crossing', () => {

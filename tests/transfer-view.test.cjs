@@ -3,10 +3,34 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const code = ['game', 'route', 'hall-view', 'transfer-view', 'render'].map(file =>
+const code = ['game', 'route', 'hall-view', 'transfer-view', 'junction', 'render'].map(file =>
   fs.readFileSync(require.resolve('../dist/' + file + '.js'), 'utf8')).join('\n');
-const { Rush, art, transferView, hallView } = vm.runInNewContext(code +
-  '\n;({ Rush, art, transferView, hallView })');
+const { Rush, art, transferView, hallView, drawExitFork } = vm.runInNewContext(code +
+  '\n;({ Rush, art, transferView, hallView, drawExitFork })', {person(){}});
+
+test('both routes look tappable immediately and only a lingering choice adds a reminder', () => {
+  const g = new Rush(507), h = 383;
+  g.crowdedRoute('full');
+  g.z = g.gate.z;
+  g.t = 9;
+  g.passage(g.gate);
+  const canvas = {
+    save(){}, restore(){}, translate(){}, scale(){}, fillRect(){},
+    beginPath(){}, moveTo(){}, lineTo(){}, closePath(){}, fill(){}
+  };
+  function labels() {
+    const text = [];
+    drawExitFork({...canvas, fillText: msg => text.push(msg)}, {h}, g);
+    return text.join(' ');
+  }
+  assert.match(labels(), /点此向左.*点此向右/);
+  assert.doesNotMatch(labels(), /点一下路牌/);
+  for (let i=0; i<160; i++) g.tick(1/120);
+  assert.match(labels(), /点一下路牌选方向/);
+  g.chooseDirection(1);
+  assert.match(labels(), /已选右侧/);
+  assert.doesNotMatch(labels(), /点此|点一下路牌/);
+});
 
 for (const h of [383, 470, 591]) {
   test('door and fork controls stay over the matching traveller and signs at ' + h, () => {
@@ -27,6 +51,10 @@ for (const h of [383, 470, 591]) {
       const left = g.forkSpot(-1,h), right = g.forkSpot(1,h);
       assert.ok(left.left >= 0 && left.left + left.w < right.left && right.left + right.w <= 360);
       assert.ok(left.top >= 0 && left.top + left.h <= h);
+      for (const sign of [left,right]) {
+        assert.ok(sign.top <= sign.y - 39 && sign.tab + 20 <= sign.top + sign.h);
+        assert.ok(sign.left <= sign.x - 66 && sign.x + 66 <= sign.left + sign.w);
+      }
       assert.equal(g.forkSpot(g.fork.direct,h).name,'铁路出发');
     }
   });

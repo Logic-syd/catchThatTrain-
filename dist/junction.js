@@ -5,6 +5,8 @@ function drawExitFork(c,v,a){
    white='#fffbe8',mint='#9feac9',teal='#087167',gold='#ffc348',round=Math.round;
  const {h}=v,sign=round(h*.29),floor=round(h*.665),head=sign-41;
  const turn=a.turn,u=smooth(turn?.progress||0),dir=turn?.side||0;
+ const waiting=a.fork?a.t-a.fork.arrivedAt:0;
+ const remind=a.fork&&(waiting>=1.2||a.fork.remind);
  const r=(x,y,w,b,k)=>{
   const l=round(x),t=round(y);
   c.fillStyle=k;c.fillRect(l,t,round(x+w)-l,round(y+b)-t)
@@ -28,6 +30,33 @@ function drawExitFork(c,v,a){
    r(x+(3-j)*d-2,y-j-5,5,5,k);
    r(x+(3-j)*d-2,y+j+1,5,5,k)
   }
+ }
+ // Both directions use the same touch affordance. Only the player
+ // decides which destination they want, even after the reminder.
+ function tapHand(x,y){
+  const beat=waiting%1.35;
+  const press=beat<.42?round(3*Math.sin(beat/.42*Math.PI)):0;
+  y+=press;
+  for(const [d,color] of [[2,ink],[0,white]]){
+   r(x-5-d,y-9-d,3+2*d,13+2*d,color);
+   r(x-5-d,y-2-d,12+2*d,8+2*d,color);
+   r(x-8-d,y+1-d,4+2*d,3+2*d,color);
+   r(x-3-d,y+5-d,9+2*d,3+2*d,color)
+  }
+  r(x-2,y-2,1,5,steel);r(x+1,y-2,1,4,steel);r(x+4,y-2,1,4,steel);
+  r(x-3,y+6,9,2,silver);
+  if(press>=2){
+   r(x-6,y-16,3,3,ink);r(x-12,y-13,3,3,ink);r(x+1,y-13,3,3,ink)
+  }
+ }
+ function action(x,y,side,chosen){
+  // Confirm the direction without signalling that a detour was correct.
+  box(x-66,y-19,132,39,chosen?steel:'#cc682b',ink,3);
+  r(x-63,y-16,126,28,chosen?'#b9e8ef':gold);r(x-62,y-16,124,3,white);
+  if(chosen)arrow(x-44,y-2,side,deep);
+  else tapHand(x-45,y-1);
+  const message=chosen?(side<0?'已选左侧':'已选右侧'):(side<0?'点此向左':'点此向右');
+  label(message,x+11,y-1,ink,19)
  }
  function icon(kind){
   if(kind==='虹桥机场'){
@@ -117,9 +146,9 @@ function drawExitFork(c,v,a){
   }
  }
  for(const side of [-1,1]){
-  const {name,x,y}=a.forkSpot(side,h),rail=name==='铁路出发';
+  const {name,x,y,tab}=a.forkSpot(side,h),rail=name==='铁路出发';
   const en=rail?'Railway Departures':name==='虹桥机场'?'Terminal 2':'Bus Terminal';
-  const chosen=dir===side,trim=chosen?gold:steel;
+  const chosen=dir===side,trim=chosen||!dir?gold:steel;
   for(const d of [-1,1]){
    r(x+d*48-3,-12,7,head+18,deep);r(x+d*48-2,-12,2,head+18,white)
   }
@@ -129,6 +158,17 @@ function drawExitFork(c,v,a){
   label(name,x,y-10,white,21);
   label(en,x,y+14,rail?mint:'#badff2',13);
   arrow(x+side*(60+round(2*Math.sin(a.t*6))),y-10,side,gold);
+  if(!dir||chosen)action(x,tab,side,chosen);
+  else r(x-81,y-36,162,72,'#16233e80')
+ }
+ if(remind){
+  const y=sign-73;
+  box(73,y-19,214,38,ink,deep);
+  label('点一下路牌选方向',180,y,white,18);
+  for(const x of [90,270]){
+   for(let j=0;j<7;j++)r(x-8+j,y-2+j,17-2*j,2,gold);
+   r(x-3,y-9,7,9,gold)
+  }
  }
  c.restore()
 }
