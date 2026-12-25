@@ -30,7 +30,7 @@ const STATION={
 };
 const SPRINT={floor:19,stairs:29,recover:12,queue:14,blocked:9,unlock:32};
 const STREET={normal:84,sprint:154,wetFactor:.5,wetHalfLength:51};
-const PLATFORM={wait:65,clear:98,start:394,top:532,rise:78};
+const PLATFORM={wait:28,sill:178,aim:66,start:394,top:532,rise:78};
 // On the open concourse the two releases have different purposes:
 // easing off the sprint keeps a few strides, lifting the rail plants both feet.
 const HALL={jog:116,top:202,accelerate:224,coast:270,turn:266,fastTurn:163,plant:.27};
@@ -195,7 +195,7 @@ function setupPlatform(game){
  const flip=()=>rng()<.5?-1:1;
  const side=flip(),stairSide=flip(),direct=flip();
  const other=rng()<.5?'虹桥机场':'公交枢纽';
- const door=game.opening={side,stairSide,direct,other,called:null,space:0};
+ const door=game.opening={side,stairSide,direct,other,called:null,space:0,push:0};
  const g=game.gates[0];
  g.concourse=true;
  // All open turnstiles now lead to the same exit hall. The actual
@@ -204,26 +204,82 @@ function setupPlatform(game){
  const queue=game.waves.filter(p=>p.part===0&&!p.incident&&p.type!=='cross');
  function set(p,role,x,z,type){
   Object.assign(p,{role,x0:x,x,z0:z,z,type,stopped:true,state:'look'})
-  // One front edge keeps the full width of the vestibule available
-  // to a player who chose the blocked side and needs to back across.
-  if(role!=='climb')p.rowOffset=z-151
+  if(role!=='climb'){p.cabin=true;p.rowOffset=z-151}
  }
- // The centre and one jamb stay occupied. Asking only moves the third
- // passenger, leaving a gap big enough for one traveller with a pack.
+ // The first row is still inside the train. Its feet share a collision
+ // edge so a player who aimed at the wrong shoulder can move across.
  const offset=queue[0].x-180;
- set(queue[0],'centre',180+offset*.32,151,'phone');
+ set(queue[0],'centre',180+offset*.32,151,'friend');
  set(queue[1],'jamb',180-59*side,155,'office');
  set(queue[2],'yield',180+53*side,153,'bag');
  door.x=queue[2].x;
+ // A second row is much closer. The phone user's shoulder and the
+ // suitcase sticking into the aisle bound the passage.
+ const phone={part:0,age:0,pace:0,phase:5*rng(),dir:-side,met:false,reaction:0};
+ set(phone,'aisle',180-side*9+offset*.22,85,'phone');
+ phone.rowOffset=-32;
+ game.waves.push(phone);
+ door.riders=[];
+ const rider=(kind,across,z,shift=0,clearance=0)=>{
+  const x=180+side*across;
+  door.riders.push({kind,x,x0:x,z,shift,clearance,phase:rng()*5,dir:Math.sign(across)*side,step:0})
+ };
+ // Bodies and luggage at the aisle limit how far the player can lean.
+ // The outside passengers are pressed back as their neighbours move.
+ rider('case',59,72,65,56);
+ rider('strap',-61,80,-13,43);
+ rider('bag',46,11,65,43);
+ rider('reader',-45,-7,-5,42);
+ rider('mom',-109,133,-11);
+ rider('office',106,118,55);
+ rider('dad',104,65,62);
+ rider('office',-110,58,-16);
+ rider(rng()<.5?'friend':'mom',-92,21,-10);
+ rider('strap',91,-8,64);
+ rider('case',-135,2,-6);
+ rider('mom',-35,-48);
+ rider('office',48,-43);
+ rider('bag',-88,-41);
+ rider('friend',94,-54);
+ rider(rng()<.5?'dad':'bag',6,-68);
  const walker={part:0,age:0,pace:27,phase:5*rng(),dir:stairSide,met:false,reaction:0,half:17};
  set(walker,'climb',180+86*stairSide,451,'bag');
  game.waves.push(walker)
 }
+// The shout frees the threshold. Only leaning into that opening gets
+// the shoulders and luggage in the player's own row to move.
+function carriageBounds(game,prevX,x){
+ const m=game.opening;
+ let left=50,right=310;
+ for(const p of m.riders){
+  p.moving=false;
+  if(game.z>p.z+BODY.back)continue;
+  const last=p.x;
+  const u=p.z>110?m.space:p.z>48?(m.push-.15)/.85:m.push;
+  p.step=smooth(u);
+  p.x=p.x0+m.side*p.step*p.shift;
+  // If the player has already moved sideways, someone stepping back
+  // into the aisle must stop at their pack, never push them through it.
+  if(p.clearance&&p.dir<0){
+   p.x=Math.min(p.x,prevX-p.clearance);
+   left=Math.max(left,p.x+p.clearance)
+  }else if(p.clearance){
+   p.x=Math.max(p.x,prevX+p.clearance);
+   right=Math.min(right,p.x-p.clearance)
+  }
+  p.moving=Math.abs(p.x-last)>.01
+ }
+ return clamp(x,left,right)
+}
 function platformTraveller(p,game,dt){
  const m=game.opening;
  p.age+=dt;
- if(p.role==='yield'){
-  const aside=75+56*smooth((game.z-75)/110);
+ if(p.role==='aisle'){
+  const last=p.x;
+  p.x=p.x0-m.side*8*smooth(m.push);
+  p.stopped=Math.abs(last-p.x)<.01;
+ }else if(p.role==='yield'){
+  const aside=58+36*smooth((game.z-121)/93);
   p.x=p.x0+m.side*aside*m.space;
   p.z=p.z0+15*m.space;
   p.stopped=m.space===0||m.space===1;
@@ -637,7 +693,7 @@ class Rush{
  get closingSoon(){return this.checkedInAt==null&&STATION.remaining(this.time)<=120}
  get gate(){return this.gates[this.next]}
  get focus(){return this.gate?.active&&!this.ride&&!this.belt}
- get inDoor(){return !!this.opening&&this.stage===0&&this.z<PLATFORM.clear}
+ get inDoor(){return !!this.opening&&this.stage===0&&this.z<PLATFORM.sill}
  get climbing(){return !!this.opening&&this.stage===0&&this.z>=PLATFORM.start&&this.z<PLATFORM.top}
  get precision(){return !!(this.focus&&this.gate.single&&!this.gate.ready)}
  get detouring(){return this.stage===1&&this.link!=null&&this.link.travelled<this.link.length}
@@ -691,7 +747,7 @@ class Rush{
  get landmark(){
   if(this.fork||this.turn)return '出站岔口';
   if(this.climbing)return '出站楼梯';
-  if(this.opening&&this.stage===0&&this.z>=PLATFORM.clear&&!this.focus)return '地铁站台';
+  if(this.opening&&this.stage===0&&!this.inDoor&&!this.focus)return '地铁站台';
   if(this.stage===0)return this.inDoor||this.z<78?'地铁车厢':'地铁出站';
   if(this.detouring)return '联络通道';
   if(this.stage===1)return this.focus||this.ride?'上出发层':'商业街';
@@ -1035,7 +1091,9 @@ class Rush{
    const m=this.opening;
    // Never close the gap around someone who has stepped onto the sill.
    if(m.called!=null&&this.z<=PLATFORM.wait&&this.t-m.called>2.8)m.called=null;
-   m.space=toward(m.space,m.called==null?0:1,dt/.38)
+   m.space=toward(m.space,m.called==null?0:1,dt/.48)
+   if(m.called==null)m.push=toward(m.push,0,dt/.49);
+   else if(this.forward&&(this.tx-180)*m.side>=12)m.push=toward(m.push,1,dt/.44)
   }
   if(!g.active&&this.z>=g.z-(g.kind==='end'?160:328))this.activate(g);
   // The metro exit stays in view for a little while after crossing.
@@ -1072,9 +1130,12 @@ class Rush{
   this.x=nextX;
   // Steer inside the doorway first. Keep the requested lane so a held
   // swipe continues naturally once the runner clears the two door posts.
-  if(this.opening?this.z<PLATFORM.clear+110:this.z<90){
-   const reach=68+62*(this.opening?smooth((this.z-PLATFORM.clear)/110):smooth((this.z-72)/18));
-   this.x=clamp(this.x,180-reach,180+reach)
+  if(this.opening?this.z<PLATFORM.sill+80:this.z<90){
+   // Keep the pack between the posts until the rear shoulder clears
+   // the passenger who stepped aside, even if the thumb is at the edge.
+   const reach=68+62*(this.opening?smooth((this.z-PLATFORM.sill-26)/54):smooth((this.z-72)/18));
+   this.x=clamp(this.x,180-reach,180+reach);
+   if(this.opening)this.x=carriageBounds(this,prevX,this.x)
   }
   this.lane=closest(g.xs,this.x);
   // Walking, the station clock and queue service are independent.
@@ -1096,6 +1157,11 @@ class Rush{
    dz=this.ride.pram?.braked?0:(ESC.speed+(this.forward?ESC.walk:0))*dt;
   }else if(!this.forward||this.belt){dz=0}
   else if(this.ride)dz=(this.ride.belt?110:wants?119:56)*dt;
+  else if(this.opening&&this.z<PLATFORM.sill){
+   // Short, sideways steps until both shoulders are past the bottleneck.
+   const shuffle=wants?94:64;
+   dz=(shuffle+(pace-shuffle)*smooth((this.z-106)/(PLATFORM.sill-106)))*dt
+  }
   else if(this.climbing)dz=(wants?119:65)*dt;
   else if(this.focus&&!wants)dz=113*dt;
   if(this.inDoor&&this.opening.space<1)dz=Math.min(dz,Math.max(0,PLATFORM.wait-this.z));
@@ -1213,7 +1279,7 @@ class Rush{
     }
    }
   }
-  if(this.inDoor&&this.z+dz>=PLATFORM.clear)this.record('door',{side:this.opening.side});
+  if(this.opening&&this.z<PLATFORM.sill&&this.z+dz>=PLATFORM.sill)this.record('door',{side:this.opening.side});
   if(this.climbing&&this.z+dz>=PLATFORM.top)this.record('landing');
   this.z+=dz;
   if(this.crowded&&dz>0)for(const p of this.waves){
@@ -1264,6 +1330,8 @@ class Rush{
   if(this.turn)return null;
   if(this.inDoor){
    if(action==='excuse')return cue('train','下车',touch?'快出地铁！点「借过！」':'快出地铁！按 E 喊借过','已经开始检票了！');
+   if(this.forward&&(this.x-180)*this.opening.side>=50)
+    return cue('squeeze','下车','别松手，侧身挤出车门！');
    const side=this.opening.side===1?'右':'左';
    return cue('gap','下车',touch?'按住蓝轨往'+side+'滑，挤出去！':'按住 W 往'+side+'移，挤出去！')
   }

@@ -91,13 +91,13 @@ for (const start of ['practice', 'go']) test(start + ' accepts either touch orde
   assert.equal(ui.text('actSub'), '同时按前进');
   ui.touch('forward', 'down', 2);
   ui.tick(160);
-  assert.equal(g.speed, 154);
+  assert.equal(g.speed, start === 'go' ? 94 : 154);
   assert.equal(ui.text('actLabel'), '冲刺中');
   const energy = g.energy;
   assert.ok(energy < 100);
   ui.touch('act', 'up', 1);
   ui.tick(100);
-  assert.equal(g.speed, 84);
+  assert.equal(g.speed, start === 'go' ? 64 : 84);
   assert.ok(g.energy > energy);
   ui.touch('act', 'down', 3);
   ui.tick(250);
@@ -145,7 +145,9 @@ test('mobile metro entry waits for the shout, preserves the gap on pause and tak
   ui.elements.forward.send('pointermove', '', {pointerId:1, clientX:130 + g.opening.side * 64});
   ui.tick(850);
   ui.tick(900);
-  assert.ok(g.z > 130 && ui.hidden('opening') && !g.bump);
+  assert.ok(g.inDoor && !ui.hidden('opening') && !g.bump);
+  ui.tick(1100);
+  assert.ok(g.z > 178 && ui.hidden('opening') && !g.bump);
 });
 
 test('fork signs wait for a fresh tap after using the phone or returning from pause', () => {
@@ -650,7 +652,7 @@ test('pause freezes a fall and retry starts on the feet without buffered input',
   ui.down('KeyW');
   ui.down('Space');
   game.place(180 + game.opening.side * 64);
-  for (let i = 0; i < 60 && !game.fall; i++) {
+  for (let i = 0; i < 100 && !game.fall; i++) {
     if (game.z > 210) game.place(100);
     ui.tick(50);
   }
@@ -836,11 +838,12 @@ test('the phone allows movement, drains sprint, keeps the queue moving and block
   ui.click('go');
   const g = ui.inspect().game;
   g.waves = [];
+  g.z = 185; // Clear of the crowd, on the platform.
   ui.touch('forward','down',1);
   ui.touch('lookup','down',2);
   ui.touch('act','down',3);
   ui.tick(300);
-  assert.ok(g.running && g.energy < 100 && g.z > 40);
+  assert.ok(g.running && g.energy < 100 && g.z > 225);
   ui.touch('forward','up',1);
   ui.touch('act','up',3);
   const z = g.z;

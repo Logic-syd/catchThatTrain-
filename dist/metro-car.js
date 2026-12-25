@@ -1,18 +1,19 @@
 // The subway doors form a foreground aperture. Keep the platform and the
 // people outside visible between the two sliding leaves, even at rest.
 function drawMetroCar(c,v,a){
- const z=v.z;
- if(z>=160)return;
+ const z=v.z,sill=v.cabin?PLATFORM.sill:80;
+ if(z>=sill+80)return;
  const ink='#19263d',slate='#355068',steel='#66869b',chrome='#9bbaca',
    ice='#d4e9e9',pearl='#edeee2',white='#fffee9',aqua='#50c2c0',teal='#147985',
    mint='#9deacb',lime='#84c438',leaf='#ccf37f',green='#167655',
    red='#e94a41',gold='#ffc440',light='#fff69a';
- const base=v.project(180,80),s=base.s;
+ const base=(v.cabin||v.project)(180,sill),s=base.s;
  const ease=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
  const open=ease(a.t/.45),gap=54+38*open;
  // After the threshold passes the runner, the jambs sweep past the lens.
- const near=Math.max(0,z-70),edge=92+near*3.1;
- const top=-Math.round(v.drop+43+near*2.7),high=-top;
+ const near=Math.max(0,z-sill+10),edge=92+near*3.1;
+ const head=v.cabin?Math.max(136,(base.y-v.h*.21+z*.74)/s):v.drop+43;
+ const top=-Math.round(head+near*2.7),high=-top;
  const rnd=Math.round,X=x=>rnd(base.x+x*s),Y=y=>rnd(base.y+y*s);
  let side=1,shift=0;
  function r(x,y,w,h,k){

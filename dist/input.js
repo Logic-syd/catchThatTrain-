@@ -6,7 +6,7 @@ let mode='menu',game=null,limit=LIMIT,prev=0,acc=0,anim=0,lastPaint=-1;
 let audio=null,sound=true,beat=-1,foot=-1,low=-1;
 // Keep each finger and physical key independent, including during simultaneous presses.
 const heldKeys=new Set();
-let started=false,learned=false,finishAt=0,shownReader=null;
+let started=false,learned=false,finishAt=0,shownReader=null,idle=0;
 const isPractice=()=>game instanceof Practice;
 const touchDevice=navigator.maxTouchPoints>0;
 const options=window.location?.search?new URLSearchParams(window.location.search):null;
@@ -23,7 +23,7 @@ function size(){
  box.style.transform='scale('+ratio+')';box.style.height=tall+'px';
  box.classList.toggle('short',tall<653);
  if(world.height!==tall-235)world.height=tall-235;
- if(game){art.draw(world,game);syncReader(game)}
+ if(game){art.draw(world,game,idle);syncReader(game)}
 }
 function renderSound(){
  let path=sound?'M15 7v3h2v4h-2v3h3v-2h1V9h-1V7z M20 4v4h1v8h-1v4h2v-3h1V7h-1V4z':'M15 8h2v2h2V8h2v3h-2v2h2v3h-2v-2h-2v2h-2v-3h2v-2h-2z';
@@ -493,7 +493,7 @@ function update(){
  const target=el('opening');
  const door=a.inDoor&&a.opening.called!=null;
  target.hidden=!a.precision&&!door;
- if(door)target.style.left=((130+a.opening.side*61)*100/260)+'%';
+ if(door)target.style.left=((130+a.opening.side*PLATFORM.aim)*100/260)+'%';
  if(a.precision)target.style.left=((a.gate.xs[a.gate.direct]-50)*100/260)+'%';
  const moveLabel=door?'滑向绿线':a.stage===3&&a.speed>HALL.jog+8?'松开急停':'左右滑动';
  setText(el('moveLabel'),a.caught?.encounter.brief?'被拽住了':a.caught?(a.caught.encounter.reply==null?'先道歉':'鞠躬中'):a.onEscalator?(a.ride.walking?'向上走':'随梯上行'):!a.forward?'按住前进':a.locked?'保持按住':a.precision?'对准绿线':a.focus?'滑动选路':moveLabel);
@@ -509,7 +509,7 @@ function update(){
  sprint.classList.toggle('guide',available&&lesson&&a.lesson===2&&a.forward&&!a.holding);
  showEnergy(a);
  syncReader(a);
- art.draw(world,a)
+ art.draw(world,a,idle)
 }
 function controlsChanged(){
  const forward=movePointer!==null||heldKeys.has('KeyW')||heldKeys.has('ArrowUp');
@@ -561,7 +561,7 @@ function start(lesson=false,hallOnly=game?.hallOnly&&!lesson,rushStart=game?.rus
   notices:new RunNotices(seeded(game.seed^0x6821a23f))};
  el('messages').replaceChildren();
  for(const id of ['phoneGate','phoneTime','reply','railNotice','sender','preview'])setText(el(id),'');
- started=false;mode='run';prev=performance.now();acc=0;
+ started=false;mode='run';prev=performance.now();acc=idle=0;
  el('learned').hidden=true;
  el('skip').hidden=el('coach').hidden=!lesson;
  el('play').classList.toggle('practice',lesson);
@@ -573,10 +573,14 @@ function pause(){
  if(mode!=='run')return;
  mode='paused';phone.open=false;release();update();el('sleep').hidden=false
 }
+function restoreSprites(){
+ if(typeof person!=='undefined')person.resetCache();
+ if(typeof drawCarRider!=='undefined')drawCarRider.resetCache()
+}
 function resume(){
  if(mode!=='paused'||document.hidden)return;
  // Backgrounded mobile tabs can discard the offscreen sprite canvases.
- if(typeof person!=='undefined')person.resetCache();
+ restoreSprites();
  wake();release();prev=performance.now();acc=0;mode='run';el('sleep').hidden=true;update()
 }
 function showPeriod(){
@@ -726,7 +730,7 @@ document.addEventListener('freeze',pause);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
 world.addEventListener('contextlost',pause);
 world.addEventListener('contextrestored',()=>{
- if(typeof person!=='undefined')person.resetCache();
+ restoreSprites();
  if(mode==='paused'||mode==='run')update()
 });
 el('go').onclick=el('skip').onclick=el('launch').onclick=()=>start();
@@ -745,7 +749,7 @@ function frame(ts){
  let elapsed=Math.max(0,(ts-prev)/1000);prev=Math.max(ts,prev);anim+=Math.min(.1,elapsed);
  if(mode==='run'){
   if(document.hidden){pause()}
-  else if(!started){update()}
+  else if(!started){idle+=Math.min(.1,elapsed);update()}
   else if(elapsed>1.3){pause()}
   else{
    acc+=elapsed;

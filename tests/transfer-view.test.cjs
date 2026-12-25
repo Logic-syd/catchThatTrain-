@@ -18,7 +18,7 @@ for (const h of [383, 470, 591]) {
         g.z = z;
         g.x = x;
         const r = art.hotspot(g,h);
-        const head = transferView.camera(g,h).project(person.x,person.z,70);
+        const head = transferView.camera(g,h).cabin(person.x,person.z,75);
         assert.equal(r.kind, 'excuse');
         assert.ok(Math.abs(r.x - head.x) <= 1 && r.y < head.y);
         assert.ok(r.left >= 0 && r.left + r.w <= 360 && r.top >= 0 && r.top + r.h <= h);

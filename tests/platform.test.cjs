@@ -13,6 +13,52 @@ function advance(game, frames) {
 }
 
 for (const seed of [500, 505]) {
+  test('the shout opens the door first, then steering shifts the closer suitcase, seed ' + seed, () => {
+    const g = run(seed), m = g.opening;
+    const luggage = m.riders.find(p => p.kind === 'case' && p.clearance);
+    const near = m.riders.find(p => p.kind === 'bag' && p.clearance);
+    const door = g.waves.find(p => p.role === 'yield');
+    assert.ok(g.interact('excuse'));
+    advance(g, 65);
+    assert.ok((door.x - door.x0) * m.side > 50);
+    assert.equal(near.x, near.x0);
+    assert.equal(luggage.x, luggage.x0);
+    g.setForward(true);
+    g.place(180 + m.side * 130);
+    advance(g, 15);
+    assert.ok(near.step > luggage.step && luggage.step > 0);
+    assert.ok(Math.abs(g.x - 180) < 30);
+    const partial = m.push;
+    g.setForward(false);
+    advance(g, 24);
+    assert.equal(m.push, partial);
+    g.setForward(true);
+    g.place(180 + m.side * 64);
+    for (let i = 0; i < 380 && g.inDoor; i++) {
+      g.tick(1 / 120);
+      for (const p of m.riders) {
+        if (p.clearance && g.z <= p.z + 60)
+          assert.ok((p.x - g.x) * p.dir >= p.clearance - 1e-6);
+      }
+    }
+    assert.equal(g.bump, 0);
+    assert.equal(g.landmark, '地铁站台');
+    assert.ok((luggage.x - luggage.x0) * m.side > 50);
+  });
+
+  test('a held sprint straight ahead cannot displace the riders, seed ' + seed, () => {
+    const g = run(seed);
+    g.interact('excuse');
+    g.setForward(true);
+    g.setHold(true);
+    advance(g, 280);
+    assert.equal(g.opening.push, 0);
+    assert.equal(g.block.role, 'aisle');
+    assert.equal(g.bump, 1);
+    assert.ok(g.inDoor && g.speed === 0);
+    assert.equal(g.events.filter(e => e.name === 'door').length, 0);
+  });
+
   test('the crowd stays put until asked and closes only an unused gap, seed ' + seed, () => {
     const g = run(seed), m = g.opening;
     g.place(180 + m.side * 64);
@@ -34,14 +80,15 @@ for (const seed of [500, 505]) {
     assert.equal(g.needs, 'excuse');
     assert.ok(g.interact('excuse'));
     g.setForward(true);
-    advance(g, 54);
+    g.place(180 + m.side * 64);
+    advance(g, 75);
     assert.ok(g.z > z && g.inDoor);
     g.setForward(false);
     advance(g, 420);
     assert.equal(m.space, 1);
     g.setForward(true);
-    advance(g, 90);
-    assert.ok(!g.inDoor && g.z > 170);
+    advance(g, 184);
+    assert.ok(!g.inDoor && g.z > 178);
     assert.equal(g.events.filter(e => e.name === 'door').length, 1);
   });
 
@@ -55,11 +102,23 @@ for (const seed of [500, 505]) {
     assert.ok(g.inDoor && g.block && g.opening.tugged);
     assert.equal(g.bump, 1);
     g.place(180 + g.opening.side * 64);
-    advance(g, 162);
+    advance(g, 218);
     assert.ok(!g.inDoor && g.z > 180);
     assert.equal(g.bump, 1);
   });
 }
+
+test('both edges of the green marker and a full swipe clear the last shoulder', () => {
+  for (const seed of [500,501,502,504,505,506]) for (const aim of [51,66,81,130]) {
+    const g = run(seed);
+    g.interact('excuse');
+    g.setForward(true);
+    g.setHold(true);
+    g.place(180 + g.opening.side * aim);
+    advance(g, 287);
+    assert.ok(g.z > 240 && g.bump === 0, 'seed ' + seed + ', aim ' + aim);
+  }
+});
 
 test('the first stairs take effort, stop on release and lead to the queue choice', () => {
   const g = run(520), traveller = g.waves.find(p => p.role === 'climb');

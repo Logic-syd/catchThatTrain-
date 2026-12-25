@@ -417,18 +417,20 @@ const art=(()=>{
  // comes forward and the hand closes over the nearest backpack strap.
  function jostle(p,x,hy,view,passengerX){
   const e=p.encounter,dir=e.side;
-  const s=view?.scale(p.z-e.z)??1;
-  const pos=view?.project?.(p.x,p.z);
+  const cabin=p.cabin&&view?.cabin;
+  const pos=cabin?cabin(p.x,p.z):view?.project?.(p.x,p.z);
+  const s=pos?.s??view?.scale(p.z-e.z)??1;
+  const zoom=cabin?view.zoom:1;
   const bx=view?(pos?.x??view.X(p.x,s)):p.x+passengerX(p.z);
   const by=view?(pos?.y??view.Y(s)):hy+e.z-p.z;
   const out=e.brief?smooth((e.age-.43)/.25):smooth(((e.reply??0)-.16)/.44);
   const step=smooth(e.age/.22)*(1-out),grip=smooth((e.age-.06)/.19)*(1-out);
   const pull=Math.sin(Math.min(1,Math.max(0,e.age-.21)/.25)*Math.PI)*grip;
-  const px=roundMix(bx,x+dir*48,step),py=roundMix(by,hy-19,step);
-  const size=s+(1-s)*step;
+  const px=roundMix(bx,x+dir*48*zoom,step),py=roundMix(by,hy-19*zoom,step);
+  const size=s+(zoom-s)*step;
   c.save();c.translate(px,py);c.scale(size,size);
   if(elder(p))drawElders(c,0,0,t,-dir,'stop',p.type);
-  else person(c,0,0,p.type,t,0,-dir,1.48);
+  else person(c,0,0,p.type,t,0,-dir,cabin?1.8:1.48);
   c.restore();
   return {px,py,grip,dir,pull}
  }
@@ -727,7 +729,7 @@ const art=(()=>{
   if(transfer)transferView.paint(c,a,view);
   else hallView.paint(c,a,view);
   const part=Math.min(3,a.stage),near=view.z??a.z;
-  const people=a.waves.filter(p=>p.part===part&&p.state!=='gone'&&p.z>=near-155);
+  const people=a.waves.filter(p=>p.part===part&&!p.cabin&&p.state!=='gone'&&p.z>=near-155);
   const up=a.gates[1];
   if(transfer&&a.stage>=1&&near<up.z+430){
    people.push(...up.riders.filter(p=>p.z>=near-150));
@@ -763,7 +765,10 @@ const art=(()=>{
    }
    c.restore()
   }
-  if(a.stage===0&&a.z<=160)drawMetroCar(c,view,a);
+  if(a.stage===0&&(view.cabin||!a.opening&&a.z<=160)){
+   drawMetroCar(c,view,a);
+   if(view.cabin)drawCarCrowd(c,view,a,false,t)
+  }
   // Blend the whole junction away as the camera turns, keeping the
   // runner and controls crisp in front of both environments.
   // Finish the dissolve even if the player releases the rail halfway.
@@ -779,9 +784,9 @@ const art=(()=>{
    c.drawImage(forkLayer,0,0);c.restore()
   }
  }
- function draw(canvas,a){
+ function draw(canvas,a,idle=0){
   c=canvas.getContext('2d',{alpha:false});c.imageSmoothingEnabled=false;
-  t=a.t;
+  t=a.t+(a.inDoor?idle:0);
   const hall=a.stage===3,lesson=a.lesson!==undefined;
   const load=hall?a.strideLoad:a.running?1:0;
   const h=canvas.height,view=a.perspective?(a.stage<3?transferView:hallView).camera(a,h):null;
@@ -837,8 +842,12 @@ const art=(()=>{
      }
     }
     person.stride(c,x,hy,time,still?0:dash?2:1,dir,1.64,tilt,brake,a.running?1-load:0)
+   }else if(view?.cabin){
+    const lean=squeezing?a.opening.side*(1-smooth((a.z-118)/60))*.64:0;
+    person.stride(c,x,hy,t*.86,still?0:1,dir,1.64*view.zoom,lean,0,0)
    }else person(c,x,hy,a.belt||a.ride?.belt?'unpacked':'hero',t,still?0:a.running?2:1,dir,1.64,bow)
   }
+  if(view?.cabin)drawCarCrowd(c,view,a,true,t);
   if(a.caught){
    if(grab)tug(a.caught,grab,x,hy);
    else if(a.caught.type==='child')scolding(a,x,hy);
@@ -850,9 +859,9 @@ const art=(()=>{
    c.save();c.translate(9,-9);plate(x+14,hy-45,17,16,green);r(x+18,hy-37,2,2,white);r(x+20,hy-35,3,2,white);r(x+22,hy-37,2,2,white);r(x+24,hy-39,2,2,white);r(x+26,hy-41,2,2,white);c.restore();
   }
   if(a.needs&&!a.caught)scanner(hotspot(a,h));
-  if(a.inDoor&&a.opening.called!=null&&!a.caught){
-   const gap=view.project(180+60*a.opening.side,150);
-   const y=gap.y-13+Math.sin(t*9)*3;
+  if(a.inDoor&&a.opening.called!=null&&!a.caught&&a.z<108){
+   const gap=view.cabin(180+PLATFORM.aim*a.opening.side,PLATFORM.sill);
+   const y=Math.min(gap.y-17,hy-81*view.zoom)+Math.sin(t*9)*3;
    hintArrow(gap.x,y,green);hintArrow(gap.x,y+8,gold)
   }
   if(a.ride?.pram?.helped){

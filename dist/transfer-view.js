@@ -19,6 +19,17 @@ const transferView=(()=>{
    const bend=(curve(pos)-centre)*.57*smooth((Math.abs(d)-73)/152);
    return {x:view.X(x+bend,s),y:view.Y(s,height+rise(pos)-altitude),s}
   }
+  if(a.opening&&a.stage===0&&z<PLATFORM.sill+80){
+   // The camera is just behind the pack. Widen smoothly as it crosses
+   // the sill. The hero, shoulders, hand luggage and shout share a lens.
+   const zoom=1+.45*smooth((PLATFORM.sill+52-z)/130);
+   function cabin(x,pos,height=0){
+    const s=view.scale(pos-z),depth=pos<z?1:1-.55*(zoom-1);
+    return {x:180+(x-180-view.follow)*s*zoom,
+     y:view.feet+((view.Y(s)-view.feet)*depth-height*s)*zoom,s:s*zoom}
+   }
+   return {...view,z,project,cabin,zoom,hero:cabin(a.x,z).x}
+  }
   return {...view,z,project}
  }
  function baggage(g){
@@ -28,7 +39,7 @@ const transferView=(()=>{
  function reader(a,h){
   const v=camera(a,h),g=a.gate,kind=a.needs;
   if(kind==='excuse'){
-   const p=v.project(a.opening.x,153,70);
+   const p=v.cabin(a.opening.x,153,75);
    const x=round(p.x),y=round(p.y-34);
    return {x,y,left:x-56,top:y-32,w:112,h:86,kind,name:'借过！'}
   }
