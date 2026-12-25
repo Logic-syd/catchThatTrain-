@@ -35,6 +35,12 @@ const STREET={normal:84,sprint:154,wetFactor:.5,wetHalfLength:51};
 const HALL={jog:116,top:202,accelerate:224,coast:270,turn:266,fastTurn:163,plant:.27};
 const FALL={land:.25,rise:.62,stand:1.55};
 const FAMILY={gap:66,back:48,reach:.36,release:.78};
+// Half the runner's swing plus coat, hand luggage and a small separation.
+// The back edge covers the enlarged foreground sprite in the chase view.
+const BODY={front:73,back:60,brush:12,
+ width:{grandma:52,grandpa:52,bag:43,office:42,friend:42,case:50,phone:43,mom:43,dad:43}};
+const passengerCentre=(p,x=p.x)=>x+(p.type==='case'?7:0);
+const elder=p=>p.type==='grandma'||p.type==='grandpa';
 // Both escalators have the same motor. Travellers occupy actual treads.
 const ESC={length:154,pitch:10,speed:35,walk:43,side:20,space:74,back:46,width:37};
 function laneTarget(g,i){
@@ -326,12 +332,10 @@ function advanceCrowd(p,game,dt){
  const leave=Math.max(0,age-group.delay);
  const walkout=p.end<180?-1:1;
  p.age+=dt;
- p.z=p.z0+move*12+leave*18;
+ p.z=toward(p.z,p.z0+move*12+leave*18,36*dt);
  const next=p.x0+(p.end-p.x0)*move+walkout*leave*88;
- const shoulder=game.x-(p.type==='case'?7:0);
- // Do not turn across the runner's shoulders when they clear the gap.
- p.x=(p.alongside||p.met)&&p.z-game.z> -45?
-  (p.x<shoulder?Math.min(next,shoulder-36):Math.max(next,shoulder+36)):next;
+ // Resume walking after giving way, without jumping to a missed waypoint.
+ p.x=toward(p.x,next,126*dt);
  p.stopped=move===1&&!leave;
  p.state=leave?'leave':p.stopped?'look':'walk';
  if(leave)p.dir=walkout;
@@ -544,6 +548,7 @@ class Rush{
   const side=rng()<.5?1:-1;
   squeeze(this.waves,rng,3,3088,side,this.rushStart?'friends':'elders');
   squeeze(this.waves,rng,3,4840,-side,'boarding');
+  for(const p of this.waves)p.clearance=BODY.width[p.type]||0;
   this.waves.sort((a,b)=>a.z-b.z);
  }
  get pressure(){
@@ -588,7 +593,7 @@ class Rush{
   const p=this.cleaner;
   return !!p&&this.stage===1&&Math.abs(this.z-p.z)<=STREET.wetHalfLength&&Math.abs(this.x-p.wetX)<=p.width/2
  }
- get canUsePhone(){return !!this.gates[3]&&!this.caught&&!this.fall&&this.checkedInAt==null&&!this.outcome}
+ get canUsePhone(){return !!this.gates[3]&&(!this.caught||!!this.caught.encounter.brief)&&!this.fall&&this.checkedInAt==null&&!this.outcome}
  get canCheckGate(){return this.canUsePhone&&!this.ticketGate}
  // Reading the ticket and using the physical scanner are separate actions.
  // Neither the lookup nor its feedback moves the runner or stops the clock.
@@ -606,7 +611,7 @@ class Rush{
   if(pram?.stop>=.12&&pram.release==null)return 'steady';
   if(this.caught){
    const e=this.caught.encounter;
-   return e.age>=e.readyAt&&e.reply==null?'apology':''
+   return !e.brief&&e.age>=e.readyAt&&e.reply==null?'apology':''
   }
   if(this.belt)return 'bag';
   if(!this.focus)return '';
@@ -786,7 +791,7 @@ class Rush{
   const fall=this.fall;
   this.block=null;
   // Only the runner is down. The suitcase, commuters and deadline keep moving.
-  for(const p of this.waves)advanceTraveller(p,this,dt,0);
+  this.moveAroundRunner(dt);
   this.applyMotion(0,false,dt);
   this.stuck+=dt;
   const before=fall.age;
@@ -813,7 +818,8 @@ class Rush{
   this.stopForApology(p,{side,arrival,readyAt:arrival+.16})
  }
  stopForApology(p,scene){
-  p.encounter={age:0,reply:null,x:this.x,z:this.z,...scene};
+  this.rebuke=null;
+  p.encounter={age:0,reply:null,x:this.x,z:this.z,prior:p.state,still:p.stopped,...scene};
   p.state='stop';p.hit=p.stopped=true;
   this.caught=this.block=p;this.bump++;this.chain=0;
   this.tx=this.x;this.face=0;this.toastTime=0;
@@ -821,13 +827,96 @@ class Rush{
   this.stride.vx=0;
   this.emit('bump')
  }
+ // Passing the scoring line never disables contact. Resolve an inward
+ // step against the person's previous position, then give their movement
+ // the space that remains. A stopped player cannot shove a walker aside.
+ shoulderContact(p,prevX,oldX,oldZ,dz,dt){
+  const width=p.clearance,offset=p.rowOffset||0;
+  const oldGap=oldZ-this.z,oldCentre=passengerCentre(p,oldX);
+  const side=prevX<oldCentre?-1:1;
+  const gap=p.z-this.z;
+  if(p.state==='gone'||gap-offset>BODY.front+dz||gap<=-BODY.back)return dz;
+  const advancing=dz>0&&this.forward;
+  let impact=false;
+  if(oldGap<=-BODY.back){
+   // A traveller catching up from behind must not walk through a
+   // stationary player or make them responsible for the collision.
+   if(Math.abs(this.x-passengerCentre(p))<width){
+    p.z=this.z-BODY.back;return dz
+   }
+  }else if(oldGap-offset<BODY.front-1e-6){
+   const edge=oldCentre+side*width;
+   if((this.x-edge)*side< -1e-6){
+    impact=advancing&&(this.x-prevX)*side< -1e-6;
+    this.x=clamp(edge,Math.min(this.x,prevX),Math.max(this.x,prevX));
+    this.stride.vx=0
+   }
+   if((this.x-passengerCentre(p))*side<width){
+    p.x+=this.x-side*width-passengerCentre(p);
+    if(advancing&&gap> -15)impact=true
+   }
+  }else if(advancing&&Math.abs(this.x-passengerCentre(p))<width){
+   const room=Math.max(0,gap-offset-BODY.front);
+   if(dz>room+1e-7){
+    impact=true;
+    dz=room
+   }
+  }
+  if(impact){
+   this.block=p;this.chain=0;
+   if(!p.hit&&!p.crowd?.tugged){
+    const dx=p.x-this.x;
+    const arm=Math.abs(dx)>12?Math.sign(dx):p.crowd?.side||(this.x>180?-1:1);
+    if(p.crowd)p.crowd.tugged=true;
+    if(p.grazed){this.near--;p.grazed=false}
+    this.stopForApology(p,{jostle:true,brief:!elder(p),side:arm,readyAt:.32});
+    this.record('contact',{type:p.type});
+    return 0
+   }
+   if(!dz)this.stuck+=dt
+  }
+  return dz
+ }
+ finishStep(p){
+  const gap=p.z-this.z;
+  p.alongside=gap-(p.rowOffset||0)<BODY.front-1e-6&&gap> -BODY.back;
+  if(!p.met&&gap<=0){p.met=true;this.passes++}
+  if(gap>12||gap< -15||p.grazed||p.hit||p.crowd?.tugged||p.crowd?.warned)return;
+  const space=Math.abs(this.x-passengerCentre(p))-p.clearance;
+  if(space< -1e-6||space>=BODY.brush)return;
+  this.complain(p)
+ }
+ complain(p){
+  p.grazed=true;
+  if(p.crowd)p.crowd.warned=true;
+  this.near++;this.chain=0;
+  this.rebuke={p,age:0,side:this.x<p.x?-1:1};
+  this.record('graze',{type:p.type});this.emit('scold')
+ }
+ moveAroundRunner(dt){
+  for(const other of this.waves)if(other!==this.caught){
+   const x=other.x,z=other.z;
+   advanceTraveller(other,this,dt,0);
+   if(other.clearance&&other.part===this.stage)this.shoulderContact(other,this.x,x,z,0,dt)
+  }
+ }
  waitForApology(dt){
   const p=this.caught,e=p.encounter;
-  for(const other of this.waves)if(other!==p)advanceTraveller(other,this,dt,0);
+  this.moveAroundRunner(dt);
   this.stuck+=dt;this.applyMotion(0,false,dt);
   const before=e.age;
   e.age+=dt;
   if(p.type==='child'&&before<e.arrival&&e.age>=e.arrival)this.emit('scold');
+  if(e.jostle){
+   if(e.reply!=null)e.reply+=dt;
+   if(e.brief?e.age>=.68:e.reply>=.60){
+    // Let go of the pack, not the traveller's footprint. A held key
+    // cannot carry the runner through the same person after apologising.
+    p.encounter=null;p.state=e.prior;p.stopped=e.still;
+    this.caught=this.block=null
+   }
+   return
+  }
   if(e.reply==null)return;
   e.reply+=dt;
   if(e.reply>=FAMILY.release){
@@ -866,11 +955,6 @@ class Rush{
   let nextX=hall?this.steerHall(dt):toward(this.x,this.tx,(this.focus?279:250)*dt);
   this.face=toward(this.face,Math.sign(nextX-this.x),dt*8);
   const up=this.gates[1],riders=up?.riders;
-  if(this.crowded)for(const p of this.waves){
-   if(!p.crowd||p.part!==this.stage||p.state==='gone'||!p.alongside||this.z-p.z>=45)continue;
-   const centre=p.x+(p.type==='case'?7:0);
-   nextX=this.x<centre?Math.min(nextX,centre-36):Math.max(nextX,centre+36)
-  }
   if(riders)for(const p of riders){
    // Keep the landing clear for the rider still coming up behind us.
    const rear=p.state==='riding'?up.z+ESC.length:p.z;
@@ -939,9 +1023,14 @@ class Rush{
    return
   }
   for(const a of this.waves){
-   const prevActorX=a.x;
+   const prevActorX=a.x,prevActorZ=a.z;
    advanceTraveller(a,this,dt,dz);
-   if(a.part>this.stage)continue;
+   if(a.part!==this.stage)continue;
+   if(a.clearance){
+    dz=this.shoulderContact(a,prevX,prevActorX,prevActorZ,dz,dt);
+    if(this.caught)return;
+    continue
+   }
    if(a.type==='family'&&!a.encounter&&a.state!=='gone'){
     const gap=a.z-this.z,width=a.half+17;
     if(gap> -FAMILY.back&&gap<=FAMILY.gap+dz&&Math.abs(this.x-a.x)<width){
@@ -967,9 +1056,7 @@ class Rush{
     }
    }
    if(a.met||a.state==='hidden')continue;
-   // Stop at the front of a tightly spaced group. Their individual feet
-   // are staggered, but the runner can still skirt the row when blocked.
-   const near=a.z-this.z-(a.rowOffset||0);
+   const near=a.z-this.z;
    if(near>350)continue;
    const centre=a.type==='cross'?a.x-a.dir*10:a.type==='case'?a.x+7:a.x;
    const dx=Math.abs(this.x-centre);
@@ -1002,15 +1089,24 @@ class Rush{
      this.emit('bump')
     }
    }
-   if(!crossing&&!a.crowd&&a.type!=='family'&&a.type!=='child'&&dz>0&&near-dz<gap-3)a.alongside=true;
+   if(!crossing&&a.type!=='family'&&a.type!=='child'&&dz>0&&near-dz<gap-3)a.alongside=true;
    if(near<=dz){
     a.met=true;this.passes++;
-    if(!a.hit&&!a.slipped&&dx<a.half+31){this.near++;this.chain++;this.bestChain=Math.max(this.bestChain,this.chain);this.emit('dodge');this.note('擦肩而过'+(this.chain>1?' ×'+this.chain:''),.56)}
+    if(!a.hit&&!a.slipped&&dx<a.half+31){
+     if(this.crowded){
+      // These encounters keep their own impact responses (a fall,
+      // a parent intervening, etc.) but no longer reward a close shave.
+      if(dz>0&&a.state!=='gone'&&(crossing||a.type==='family'||a.type==='child'||a.type==='cleaner'))this.complain(a)
+     }else{
+      this.near++;this.chain++;this.bestChain=Math.max(this.bestChain,this.chain);
+      this.emit('dodge');this.note('擦肩而过'+(this.chain>1?' ×'+this.chain:''),.56)
+     }
+    }
    }
   }
   this.z+=dz;
   if(this.crowded&&dz>0)for(const p of this.waves){
-   if(p.crowd&&p.part===this.stage&&p.z-p.rowOffset-this.z<72.999)p.alongside=true
+   if(p.clearance&&p.part===this.stage&&p.state!=='gone')this.finishStep(p)
   }
   // Only the fraction of this step past the water's edge uses the new speed.
   if(this.cleaner&&dz>0&&!this.block&&wet!==this.wet){
@@ -1040,6 +1136,7 @@ class Rush{
   // trillionths short. There is no extra frame for a scan at 18:55:00.
   if(this.limit-this.t<1e-9)this.t=this.limit;
   this.toastTime=Math.max(0,this.toastTime-dt);
+  if(this.rebuke&&(this.rebuke.age+=dt)>1.05)this.rebuke=null;
   this.slip=Math.max(0,this.slip-dt);
   this.travel(dt);
   if(!this.outcome&&this.time<=0){this.missedAction=this.needs;this.outcome='lose'}
@@ -1103,6 +1200,13 @@ class Rush{
  }
  hint(touch=true){
   const g=this.gate;
+  if(this.caught?.encounter.jostle){
+   const p=this.caught,e=p.encounter;
+   if(e.brief)return '撞上了！等对方松手，绕开再跑';
+   if(e.reply!=null)return '等对方松手，往旁边绕！';
+   if(!this.needs)return (p.type==='grandma'?'奶奶':'大爷')+'拽住了你的书包！';
+   return touch?'快点「对不起！」道歉':'点「对不起！」或按 E 道歉'
+  }
   const rush=this.pressure;
   if(rush){
    const side=rush.exitX<this.x?'左':'右';

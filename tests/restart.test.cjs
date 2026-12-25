@@ -117,7 +117,8 @@ for (const start of ['practice', 'go']) test(start + ' accepts either touch orde
     assert.equal(g.block.type, 'phone');
     assert.equal(g.running, false);
     assert.equal(ui.text('actLabel'), '前方受阻');
-    assert.equal(ui.text('actSub'), '左右滑动');
+    assert.ok(g.caught?.encounter.brief);
+    assert.equal(ui.text('actSub'), '拉扯中');
   }
 });
 
@@ -328,7 +329,7 @@ test('hall link supports two-finger running, touch cancellation, pause, replay a
   assert.equal(g.z,z);
   ui.touch('act','down',3);
   ui.touch('forward','down',4);
-  ui.tick(600);
+  ui.tick(120); // Turn before reaching the first pair of travellers.
   ui.elements.forward.send('pointermove','',{pointerId:4,clientX:245});
   ui.tick(100);
   assert.ok(g.stride.vx>0);

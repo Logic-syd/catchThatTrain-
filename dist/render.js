@@ -365,11 +365,13 @@ const art=(()=>{
   c.restore();
   text(exit?'换乘':'出口',dir===1?20:340,y-72,white,14)
  }
- function npc(p,y){
+ function npc(p,y,a){
   if(p.state==='gone')return;
   const x=p.x;
   if(p.type==='grandma'||p.type==='grandpa'){
-   drawElders(c,x,y,p.age,p.dir,p.state,p.type);return
+   const scold=a.rebuke?.p===p;
+   const state=scold?'stop':p.type==='grandpa'&&p.stopped&&p.z-a.z<62?'pause':p.state;
+   drawElders(c,x,y,p.age,scold?a.rebuke.side:p.dir,state,p.type);return
   }
   if(p.type==='delivery'){drawDelivery(c,x,y,p.dir,t,!p.stopped);return}
   if(p.type==='cleaner'){drawCleaner(c,x+p.dir*5,y,p.dir,t);return}
@@ -398,6 +400,67 @@ const art=(()=>{
    const leaving=p.state==='leave';
    const ph=p.age*clamp(p.pace/40,.56,1.16)+p.phase;
    person(c,x,y,p.type,ph,p.stopped?0:1,leaving?Math.sign(x-180):0,p.commuter?1.32:1.48)
+  }
+ }
+ function complaint(line,px,py,calm=false){
+  const w=line.length*17+26,x=clamp(Math.round(px),w/2+6,354-w/2);
+  const y=Math.max(26,Math.round(py)),tail=clamp(px,x-w/2+12,x+w/2-12);
+  const bg=calm?'#215855':'#992f2a',edge=calm?mint:'#ffbf52';
+  plate(x-w/2-2,y-20,w+4,42,ink);
+  plate(x-w/2,y-19,w,38,bg,edge);
+  for(let j=0;j<10;j++)r(tail-10+j,y+19+j,21-2*j,1,ink);
+  for(let j=0;j<8;j++)r(tail-8+j,y+18+j,17-2*j,1,edge);
+  for(let j=0;j<6;j++)r(tail-6+j,y+16+j,13-2*j,1,bg);
+  text(line,x,y,white,17)
+ }
+ // Keep the passenger planted where contact happened. The upper body
+ // comes forward and the hand closes over the nearest backpack strap.
+ function jostle(p,x,hy,view,passengerX){
+  const e=p.encounter,dir=e.side;
+  const s=view?.scale(p.z-e.z)??1;
+  const pos=view?.project?.(p.x,p.z);
+  const bx=view?(pos?.x??view.X(p.x,s)):p.x+passengerX(p.z);
+  const by=view?(pos?.y??view.Y(s)):hy+e.z-p.z;
+  const out=e.brief?smooth((e.age-.43)/.25):smooth(((e.reply??0)-.16)/.44);
+  const step=smooth(e.age/.22)*(1-out),grip=smooth((e.age-.06)/.19)*(1-out);
+  const pull=Math.sin(Math.min(1,Math.max(0,e.age-.21)/.25)*Math.PI)*grip;
+  const px=roundMix(bx,x+dir*48,step),py=roundMix(by,hy-19,step);
+  const size=s+(1-s)*step;
+  c.save();c.translate(px,py);c.scale(size,size);
+  if(elder(p))drawElders(c,0,0,t,-dir,'stop',p.type);
+  else person(c,0,0,p.type,t,0,-dir,1.48);
+  c.restore();
+  return {px,py,grip,dir,pull}
+ }
+ function roundMix(from,to,k){return Math.round(from+(to-from)*k)}
+ function tug(p,pose,x,hy){
+  const {px,py,grip,dir}=pose,e=p.encounter;
+  if(grip>.02){
+   const sx=px-dir*10,sy=py-27;
+   const gx=roundMix(sx,x+dir*12,grip),gy=roundMix(sy+12,hy-33,grip);
+   const coat=p.type==='grandma'?'#d95170':p.type==='grandpa'?'#467bb1':'#5c7197';
+   for(const [w,k] of [[5,ink],[3,coat]])for(let i=0;i<15;i++){
+    const q=i/14;
+    r(sx+(gx-sx)*q-w,sy+(gy-sy)*q+Math.sin(q*Math.PI)*6-w,2*w,2*w,k)
+   }
+   plate(gx-6,gy-5,12,11,'#eb905e');r(gx-4,gy-3,7,5,'#ffcb94');
+   r(gx-4,gy-3,6,2,white);
+   if(e.age<.52)for(let i=0;i<3;i++)r(gx-5+i*6,gy-14-Math.abs(1-i)*3,3,5,gold)
+  }
+  const calm=e.reply!=null&&e.reply>.2;
+  const line=calm?'下次看着点！':p.type==='grandma'?'哎哟！撞着我了！':
+   p.type==='grandpa'?'撞了人还想跑？':'挤什么挤！';
+  if(e.age>.09)complaint(line,px,Math.min(hy-109,py-88),calm)
+ }
+ function brush(a,x,hy){
+  const {p,age,side}=a.rebuke;
+  const line=p.type==='grandma'?'挤什么挤呀！':p.type==='grandpa'?'没长眼啊！':
+   p.type==='case'?'别蹭我箱子！':'走路看着点！';
+  const u=clamp(x-side*58,33,327);
+  complaint(line,u,hy-105-8*smooth(age/.15)-10*smooth((age-.75)/.3));
+  if(age<.4)for(let i=0;i<3;i++){
+   r(x-side*(23+i*4),hy-38-i*7,4,5,ink);
+   r(x-side*(23+i*4),hy-39-i*7,3,4,gold)
   }
  }
  function dialogue(p,y,game,view){
@@ -649,12 +712,12 @@ const art=(()=>{
   }
   for(let i=a.waves.length-1;i>=0;i--){
    const p=a.waves[i],y=(p.part?farScroll:nearScroll)-p.z;
-   if(p.part>a.stage&&!(p.part===1&&approachingStreet)||y>h+70||y<-1)continue;
+   if(p.encounter?.jostle||p.part>a.stage&&!(p.part===1&&approachingStreet)||y>h+70||y<-1)continue;
    c.save();c.translate(passengerX(p.z),0);
    if(p.type==='family'||p.part>=2&&p.state==='leave'){
     c.beginPath();c.rect(34,0,292,h);c.clip()
    }
-   npc(p,y);c.restore()
+   npc(p,y,a);c.restore()
   }
   return passengerX
  }
@@ -675,6 +738,7 @@ const art=(()=>{
   }
   people.sort((p,q)=>q.z-p.z);
   for(const p of people){
+   if(p.encounter?.jostle)continue;
    c.save();
    if(a.stage===1&&p.part===2)c.globalAlpha=smooth((near-up.z-ESC.length+66)/51);
    if(p.encounter){
@@ -682,14 +746,19 @@ const art=(()=>{
     c.translate(-view.follow,0);npc(p,view.feet+a.z-p.z)
    }else{
     const s=view.scale(p.z-near),pt=view.project?.(0,p.z);
-    c.translate(pt?pt.x:view.X(0,s),Math.round(pt?pt.y:view.Y(s)));
-    c.scale(s,s);
+    // At shoulder height the two sprites must agree with the physical
+    // clearance, even when the camera is following a turn at the edge.
+    const align=p.clearance?1-smooth((Math.abs(p.z-near)-28)/60):0;
+    const scale=s+(1-s)*align;
+    const origin=pt?pt.x:view.X(0,s);
+    c.translate(origin+(view.X(0,1)-origin)*align,Math.round(pt?pt.y:view.Y(s)));
+    c.scale(scale,scale);
     if(p.behind)person(c,p.x,0,p.type,t,p.moving?1:0,0,1.12);
     else if(p.type==='pram')drawPram(c,p.x,0,p.lane===0?1:-1,p.event?.tilt||0,t);
     else if(p.lane!==undefined){
      const moving=p.state==='leaving'||p.state==='walking';
      person(c,p.x,0,p.type,t+p.side,moving?1:0,p.state==='leaving'?Math.sign(p.x-180):0,1.26)
-    }else npc(p,0)
+    }else npc(p,0,a)
    }
    c.restore()
   }
@@ -704,7 +773,9 @@ const art=(()=>{
   const hy=view?view.feet:h-85+Math.round(2*load);
   const passengerX=view?null:overhead(a,h,hy,lesson);
   if(view)pursuit(a,view);
-  const x=view?view.hero:a.x+passengerX(a.z);
+  const base=view?view.hero:a.x+passengerX(a.z);
+  const grab=a.caught?.encounter.jostle?jostle(a.caught,base,hy,view,passengerX):null;
+  const x=base+(grab?Math.round(grab.dir*grab.pull*5):0);
   const scroll=hy+a.z,link=a.link;
   if(load>0){
    for(let i=0;i<Math.round(7*load);i++){
@@ -753,9 +824,10 @@ const art=(()=>{
    }else person(c,x,hy,a.belt||a.ride?.belt?'unpacked':'hero',t,still?0:a.running?2:1,dir,1.64,bow)
   }
   if(a.caught){
-   if(a.caught.type==='child')scolding(a,x,hy);
+   if(grab)tug(a.caught,grab,x,hy);
+   else if(a.caught.type==='child')scolding(a,x,hy);
    else{grabPack(x,hy,a.caught);familyTalk(a,x,hy)}
-   apologyBubble(a,x,hy)
+   if(!a.caught.encounter.brief)apologyBubble(a,x,hy)
   }
   if(a.slip>0)c.restore();
   if(a.gate?.ready&&a.focus){
@@ -801,7 +873,8 @@ const art=(()=>{
     for(let i=0;i<6;i++)r(x+d*(41-i+Math.sin(t*12)*3),hy-25-i,4,2*i+2,i===5?white:'#d4472d')
    }
   }
-  if(!a.focus&&(!a.locked||a.fall)&&!a.detouring)for(const p of a.waves){
+  if(a.rebuke&&!a.caught&&!a.fall&&!a.needs&&!a.ride)brush(a,x,hy);
+  else if(!a.focus&&(!a.locked||a.fall)&&!a.detouring)for(const p of a.waves){
    if(a.fall&&!(a.fall.water?p.type==='cleaner':p.hit&&p.type==='cross'))continue;
    if(p.part>a.stage||p.met||p.z-a.z>205)continue;
    c.save();if(!view)c.translate(passengerX(p.z),0);

@@ -1,7 +1,7 @@
 // A travelling couple. Coordinates refer to the centre of their feet.
 // They keep their places when changing direction, turning just their heads and shoes.
 function drawElders(c,x,y,phase,dir,state,solo){
-  const looking=state==='look',sign=dir<0?-1:1;
+  const looking=state==='look',angry=state==='stop',sign=dir<0?-1:1;
   const k='#192239',n='#303955',v='#535879',g='#7887a1',s='#a8c0ce',
     u='#d4e4e6',w='#fff9e6',skin='#ffd29d',shade='#e68c64',cheek='#ee8c78',br='#914b48',
     pink='#a63a66',ruby='#d95170',rose='#ff8d8c',dust='#682f53',cream='#ffeaa3',
@@ -55,6 +55,13 @@ function drawElders(c,x,y,phase,dir,state,solo){
       r(-6,-8,4,2,cheek);r(9,-7,2,1,cheek);r(5,-8,1,2,shade);
       r(2,-5,5,1,br);dot(1,-6,br);dot(7,-6,br)
     }
+    if(angry){
+      for(let j=0;j<3;j++){
+        r(-5+2*j,(man?-18:-15)+j,3,2,k);
+        r(9-2*j,(man?-18:-15)+j,3,2,k)
+      }
+      box(1,man?-5:-6,8,4,br);r(3,man?-5:-6,5,1,w);r(4,man?-3:-4,4,1,rose)
+    }
   }
   function arm(man,a,swing){
     const y=-21+a*swing,dx=a*(swing*a>1?1:0);
@@ -93,8 +100,9 @@ function drawElders(c,x,y,phase,dir,state,solo){
   }
   function traveller(man){
     const clock=Math.floor(phase*(state==='leave'?11:8)+(man?0:3));
-    const frame=clock&7,step=looking?0:[0,2,3,2,0,-2,-3,-2][frame];
-    const bob=looking?(Math.floor(phase*1.6)&1):([0,0,-1,-1][frame%4]);
+    const still=looking||angry||state==='pause';
+    const frame=clock&7,step=still?0:[0,2,3,2,0,-2,-3,-2][frame];
+    const bob=still?(Math.floor(phase*1.6)&1):([0,0,-1,-1][frame%4]);
     const cx=solo?0:man?(looking&&sign<0?23:19):-19,side=looking&&!man?1:sign;
     c.save();c.translate(cx,0);
     box(-17,-4,34,6,'rgba(25,34,57,.22)',3);

@@ -200,6 +200,7 @@ function guide(a){
  setText(el('stage'),'新手练习');
 }
 function sprintLabel(a){
+ if(a.caught?.encounter.brief)return ['前方受阻','拉扯中'];
  if(a.needs==='steady')return ['扶梯急停',touchDevice?'点车上方':'按 E 扶车'];
  if(a.caught)return ['冲刺',a.caught.encounter.reply!=null?'等一下':a.caught.type==='child'?'被拦住了':'被拉住了'];
  if(a.fall)return ['冲刺',a.fall.age<FALL.rise?'摔倒了':'起身中'];
@@ -470,7 +471,7 @@ function update(){
  target.hidden=!a.precision;
  if(a.precision)target.style.left=((a.gate.xs[a.gate.direct]-50)*100/260)+'%';
  const moveLabel=a.stage===3&&a.speed>HALL.jog+8?'松开急停':'左右滑动';
- setText(el('moveLabel'),a.caught?(a.caught.encounter.reply==null?'先道歉':'鞠躬中'):a.onEscalator?(a.ride.walking?'向上走':'随梯上行'):!a.forward?'按住前进':a.locked?'保持按住':a.precision?'对准绿线':a.focus?'滑动选路':moveLabel);
+ setText(el('moveLabel'),a.caught?.encounter.brief?'被拽住了':a.caught?(a.caught.encounter.reply==null?'先道歉':'鞠躬中'):a.onEscalator?(a.ride.walking?'向上走':'随梯上行'):!a.forward?'按住前进':a.locked?'保持按住':a.precision?'对准绿线':a.focus?'滑动选路':moveLabel);
  const pos=movePointer&&!a.locked?movePointer.target:a.x;
  el('thumb').style.left=((pos-50)*100/260)+'%';
  const [label,sub]=sprintLabel(a);
@@ -600,6 +601,7 @@ function result(){
  setText(el('score'),title);
  const idle=game.events.find(r=>r.name==='check');
  const tips=game.missedAction==='steady'?'婴儿车歪了，点车上方的「扶一把」能更快通行。':
+  game.caught?.encounter.jostle?(game.caught.encounter.brief?'撞上人会被拉住。提前松开冲刺，留出转身的空间。':'撞到老人了！点「对不起！」，等松手后再绕开。'):
   game.caught?.type==='child'?'看到球滚出来，先停一下，等孩子跑过去。撞到人要记得道歉。':
   game.caught?'看到一家三口牵手，松开冲刺，提前从旁边绕开。撞到了就点「对不起！」。':
   game.stage>=3&&!game.ticketGate?(game.hallOnly?'起跑前点「手机查票」，记住检票口再冲。':'下次趁排队点「手机查票」，提前记下检票口。'):
@@ -611,7 +613,7 @@ function result(){
   idle?.wait>2?'安检队里等了 '+STATION.duration(idle.wait)+'。大箱子过检慢，看看背包多的那队。':'下次把冲刺留给安检后的长廊。';
  setText(el('quip'),win?(phone.chats.threads.mom.replied?'刚坐下就给妈妈报了平安。「赶上啦！下次我一定早点出门。」':game.time<2?'刚坐稳，妈妈的消息就来了。「赶上没？」你喘着气回了三个字。「稳得很。」':STATION.departure+'，车开了。你给妈妈回了条消息，「上车啦，到杭州再给你打电话。」'):tips);
  const st=el('stats');st.replaceChildren();
- for(const val of ['受阻 '+game.bump+' 次',game.hallOnly?'长廊试跑':'排队 '+STATION.duration(game.wait),game.link?'绕路 '+Math.ceil(game.link.travelled/12)+' 米':'险过 '+game.near+' 次']){
+ for(const val of ['受阻 '+game.bump+' 次',game.hallOnly?'长廊试跑':'排队 '+STATION.duration(game.wait),game.link?'绕路 '+Math.ceil(game.link.travelled/12)+' 米':(game.crowded?'擦肩 ':'险过 ')+game.near+' 次']){
   const e=document.createElement('span');e.textContent=val;st.appendChild(e)
  }
  art.scene(poster,0,game.outcome,game.ticketGate)

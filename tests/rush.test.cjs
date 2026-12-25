@@ -27,21 +27,125 @@ test('the two elders close the middle, but the runner can still skirt either sid
     assert.ok(man.x<180 && woman.x>180);
     for(let n=0;n<240&&!g.block;n++)g.tick(dt);
     assert.ok(g.block?.crowd && man.x>man.x0 && woman.x<woman.x0);
-    const gap=g.pressure;
+    const person=g.caught,gap=g.block.crowd;
+    assert.ok(person?.encounter.jostle);
     sides.add(gap.side);
-    const stopped=g.z;
+    const stopped=g.z,x=g.x;
+    assert.equal(g.interact('apology'),false);
+    g.place(gap.exitX);
     for(let n=0;n<60;n++)g.tick(dt);
+    assert.equal(g.x,x);
     assert.equal(g.z,stopped);
+    assert.equal(g.needs,'apology');
+    assert.equal(g.interact('apology'),true);
+    assert.equal(g.interact('apology'),false);
+    for(let n=0;n<90;n++)g.tick(dt);
+    assert.equal(g.caught,null);
+    assert.notEqual(person.state,'gone');
+    assert.ok(g.block && g.z<=stopped+1.5);
     for(let n=0;n<210&&g.z<1220;n++){
       g.place(gap.exitX);
       g.tick(dt);
       for(const p of g.waves.filter(p=>p.crowd===gap)){
-        if(p.alongside&&p.z>g.z-45)assert.ok(Math.abs(g.x-p.x)>=35.999);
+        if(p.alongside)assert.ok(Math.abs(g.x-p.x)>=p.clearance-1e-6);
       }
     }
     assert.ok(g.z>=1220 && gap.age<gap.delay);
+    assert.equal(g.bump,1);
+    assert.equal(g.near,0);
   }
   assert.equal(sides.size,2);
+});
+
+test('the screenshot line clips the grandmother’s shoulder even at a walk', () => {
+  for(const sprint of [false,true]){
+    const g=start(501);
+    g.setHold(sprint);
+    g.place(264);
+    for(let i=0;i<320&&!g.caught;i++)g.tick(dt);
+    const p=g.caught;
+    assert.equal(p?.type,'grandma');
+    assert.equal(g.x-p.x,37);
+    assert.ok(p.z-g.z>=73-1e-6);
+    const z=g.z;
+    g.setForward(false);
+    for(let i=0;i<60;i++)g.tick(dt);
+    g.setForward(true);
+    for(let i=0;i<180;i++)g.tick(dt);
+    assert.equal(g.z,z);
+    assert.equal(g.needs,'apology');
+    assert.equal(g.bump,1);
+    assert.equal(g.near,0);
+  }
+});
+
+test('turning into either shoulder is blocked even after crossing the feet', () => {
+  for(const seed of [500,501])for(const offset of [-36,4]){
+    const g=start(seed);
+    const p=g.waves.find(p=>p.part===1&&p.lead);
+    const side=p.crowd.side;
+    g.place(p.crowd.exitX);
+    for(let i=0;i<260&&g.z-p.z<offset;i++)g.tick(dt);
+    assert.ok(!g.caught && g.z-p.z>=offset);
+    assert.equal(p.met,offset>0);
+    g.place(p.x-side*40);
+    for(let i=0;i<60&&!g.caught;i++){
+      g.tick(dt);
+      assert.ok((g.x-p.x)*side>=52-1e-6);
+    }
+    assert.equal(g.caught,p);
+    assert.equal(g.bump,1);
+    assert.equal(g.near,0);
+  }
+});
+
+test('a close pass earns one complaint, with no combo or stop, a wide pass is quiet', () => {
+  for(const seed of [500,501])for(const distance of [52,59,64,78]){
+    const g=start(seed),sounds=[];
+    g.notify=effect=>sounds.push(effect);
+    const p=g.waves.find(p=>p.part===1&&p.lead);
+    const side=p.crowd.side,brush=distance<64;
+    g.place(p.end+side*distance);
+    for(let i=0;i<250&&g.z<p.z+10;i++)g.tick(dt);
+    assert.ok(g.z>p.z);
+    assert.equal(g.rebuke?.p,brush?p:undefined);
+    assert.equal(g.near,Number(brush));
+    assert.equal(g.bestChain,0);
+    assert.equal(g.stuck,0);
+    assert.equal(g.bump,0);
+    assert.ok(g.running);
+    assert.equal(sounds.filter(s=>s==='scold').length,Number(brush));
+    assert.ok(!sounds.includes('dodge'));
+    for(let i=0;i<40;i++)g.tick(dt);
+    g.place(p.x);
+    for(let i=0;i<14;i++)g.tick(dt);
+    assert.ok((g.x-p.x)*side<52); // Once clear the player can turn back.
+    g.setForward(false);
+    for(let i=0;i<140;i++)g.tick(dt);
+    assert.ok(!g.rebuke && !g.caught);
+    assert.equal(g.bump,0);
+  }
+});
+
+test('a stopped runner is neither pushed aside nor blamed when the crowd starts moving', () => {
+  for(const seed of [500,501]){
+    const g=start(seed);
+    const p=g.waves.find(p=>p.part===1&&p.lead);
+    g.place(p.crowd.exitX);
+    for(let i=0;i<260&&g.z<p.z+12;i++)g.tick(dt);
+    assert.ok(p.met && p.alongside);
+    g.setForward(false);
+    const {x,z}=g;
+    for(let i=0;i<480;i++){
+      g.tick(dt);
+      assert.equal(g.x,x);
+      assert.equal(g.z,z);
+      assert.ok(Math.abs(g.x-p.x)>=52-1e-6);
+    }
+    assert.equal(p.state,'leave');
+    assert.equal(g.near,0);
+    assert.equal(g.bump,0);
+  }
 });
 
 function board(g,lane) {
