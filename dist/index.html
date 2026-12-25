@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#162239">
-<title>虹桥狂奔 · 我一定会赶上这趟车</title>
-<meta name="description" content="一名戴鸭舌帽的大学生，一趟回杭州的列车。从地铁车厢跑出来，穿过商业街，过安检、查检票口，赶在停检前刷证上车。">
+<title>我一定会赶上这趟车 · 大学生篇</title>
+<meta name="description" content="一名戴鸭舌帽的大学生，六座忙碌的车站。从地铁车厢跑出来，穿过商业街，过安检、查检票口，赶在停检前刷证上车。">
 <link rel="preload" href="arrival.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="main.css?v=33">
+<link rel="stylesheet" href="main.css?v=34">
 </head>
 <body>
 <main id="box">
@@ -25,7 +25,7 @@
 </header>
 <div id="track"><div id="covered"><b></b></div><i style="left:14%"></i><i style="left:33%"></i><i style="left:51%"></i><i style="left:99%"></i></div>
 <div id="field">
-<canvas id="world" width="360" height="468" aria-label="虹桥站内，戴鸭舌帽、背黄包的大学生是你。用下方蓝色滑轨移动。"></canvas>
+<canvas id="world" width="360" height="468" aria-label="戴鸭舌帽、背黄包的大学生是你。用下方蓝色滑轨移动。"></canvas>
 <button id="reader" hidden aria-keyshortcuts="E" aria-label="刷码"></button>
 <button id="forkLeft" class="way" hidden aria-keyshortcuts="A ArrowLeft"></button>
 <button id="forkRight" class="way" hidden aria-keyshortcuts="D ArrowRight"></button>
@@ -74,7 +74,7 @@
    <button id="dismiss" aria-label="关闭广告，查看时间" aria-keyshortcuts="Escape">×</button>
   </div>
   <div class="pass">
-   <div class="trip">上海虹桥<span id="trainNumber"></span>杭州东</div>
+   <div class="trip"><span id="phoneOrigin">上海虹桥</span><span id="trainNumber"></span><span id="phoneDest">杭州东</span></div>
    <div class="passDetails">
     <div><small>检票口</small><strong id="phoneGate"></strong></div>
     <div><small>停止检票</small><b id="cutoff"></b></div>
@@ -115,16 +115,30 @@
 </div>
 </footer></div>
 <div id="cover">
-<div class="rail"><span><i class="train"></i> 上海虹桥 <b>至</b> 杭州东</span><span class="amber">G7395</span></div>
-<div id="land"><canvas width="360" height="236" id="poster"></canvas>
-<div id="name"><span>我一定会赶上这趟车</span><h1>虹桥狂奔</h1></div></div>
-<div class="paper" id="intro">
-<div class="row"><strong>大学生篇 · 周五</strong><button id="level" aria-label="切换到压线模式">普通模式</button></div>
-<div class="aim"><div class="ticket"><div><small>检票口</small><strong class="pending">待查</strong></div><div><h2>杭州东 <em>正在检票</em></h2><span>看手机查时间和检票口</span></div></div>
-<p><span id="introText">下地铁了，别错过检票！</span><br><span id="street"></span></p></div>
+<div class="rail" aria-live="polite">
+<span><i class="train" aria-hidden="true"></i><span id="ticketOrigin">上海虹桥</span><b>至</b><span id="ticketDest">杭州东</span></span>
+<span class="amber" id="ticketTrain">G7395</span>
+</div>
+<div id="land"><canvas width="360" height="236" id="poster" aria-hidden="true"></canvas>
+<div id="name"><h1>我一定会<span>赶上这趟车</span></h1><b>大学生篇</b></div></div>
+<div id="intro">
+<div class="boardHead">
+<h2 id="boardTitle">选出发站</h2>
+<span id="stationCount">已赶上 0 / 6</span>
+<button id="level" aria-label="切换到压线模式">普通模式</button>
+</div>
+<div id="stationBoard" role="group" aria-labelledby="boardTitle">
+<button id="station-shanghai" aria-pressed="true"><canvas id="icon-shanghai" width="44" height="48" aria-hidden="true"></canvas><span>上海虹桥<small id="trait-shanghai">长廊冲刺</small></span></button>
+<button id="station-beijing" aria-pressed="false"><canvas id="icon-beijing" width="44" height="48" aria-hidden="true"></canvas><span>北京南<small id="trait-beijing">安检选队</small></span></button>
+<button id="station-guangzhou" aria-pressed="false"><canvas id="icon-guangzhou" width="44" height="48" aria-hidden="true"></canvas><span>广州南<small id="trait-guangzhou">连桥抄近道</small></span></button>
+<button id="station-hangzhou" aria-pressed="false"><canvas id="icon-hangzhou" width="44" height="48" aria-hidden="true"></canvas><span>杭州东<small id="trait-hangzhou">连廊辨向</small></span></button>
+<button id="station-wuhan" aria-pressed="false"><canvas id="icon-wuhan" width="44" height="48" aria-hidden="true"></canvas><span>武汉<small id="trait-wuhan">换层赶车</small></span></button>
+<button id="station-zhengzhou" aria-pressed="false"><canvas id="icon-zhengzhou" width="44" height="48" aria-hidden="true"></canvas><span>郑州东<small id="trait-zhengzhou">分区找号</small></span></button>
+</div>
+<p id="boardingTip"><span id="introText">先喊借过，挤下车再上楼刷码！</span><span id="street"></span></p>
 <div id="choices">
-<button id="practice" class="key primary">先练一遍</button>
-<button id="go" class="key">直接赶车</button>
+<button id="practice" class="key">不计时练习</button>
+<button id="go" class="key primary">直接赶车</button>
 </div>
 <p class="footnote" id="device">W 前进　A/D 转向　空格冲刺　Q 手机　E 刷证</p>
 </div>
@@ -134,33 +148,36 @@
 <p id="quip"></p>
 <div id="stats"></div>
 <button id="again" class="key primary">重来</button>
-<div class="links"><button id="backHome" class="minor">回到首页</button></div>
+<div class="links"><button id="backHome" class="minor">回到选站</button></div>
 </div></div>
 <div id="learned" hidden><div class="paper">
-<div class="row"><strong>练习完成</strong><span>上海虹桥站</span></div>
+<div class="row"><strong>练习完成</strong><span id="learnedStation">上海虹桥站</span></div>
 <h2>闸门开了，去赶车吧！</h2>
 <p>刷证、拿包都要到跟前点一下。排队时点手机看时间、查票或回微信。收起手机再刷证，记得留意停检时间。</p>
 <button id="launch" class="key primary">去赶车</button>
-<div class="links"><button id="repeat" class="minor">再练一次</button><button id="home" class="minor">回到首页</button></div>
+<div class="links"><button id="repeat" class="minor">再练一次</button><button id="home" class="minor">回到选站</button></div>
 </div></div>
 <div id="sleep" hidden><div class="paper">
 <h2>暂停一下</h2>
 <p>按住蓝轨前进，左右滑动转向。长廊里松黄键减速，松蓝轨急停。<br>点手机看时间、查票或回微信。收起手机后，点读卡器刷证、点黄包取包。</p>
 <button id="resume" class="key primary">继续赶车</button>
 <button id="retry" class="minor">重来</button>
-<button id="menu" class="minor">回到标题</button>
+<button id="menu" class="minor">回到选站</button>
 </div></div>
 </main>
-<script src="game.js?v=33"></script><script src="people.js?v=25"></script><script src="floor.js?v=10"></script>
-<script src="exit-link.js?v=11"></script><script src="cleaning.js?v=11"></script><script src="delivery.js?v=11"></script>
-<script src="carriage.js?v=10"></script><script src="shops.js?v=10"></script>
-<script src="concourse.js?v=10"></script><script src="route.js?v=12"></script>
-<script src="cross.js?v=6"></script><script src="elders.js?v=30"></script><script src="pram.js?v=28"></script>
-<script src="child.js?v=6"></script><script src="suitcase.js?v=6"></script><script src="coffee.js?v=6"></script>
-<script src="skyline.js"></script><script src="kid.js"></script><script src="train.js?v=9"></script>
-<script src="hall-seats.js?v=27"></script><script src="hall-view.js?v=29"></script>
-<script src="platform.js?v=31"></script><script src="junction.js?v=33"></script>
-<script src="metro-car.js?v=32"></script><script src="car-riders.js?v=32"></script>
-<script src="arcade.js?v=29"></script><script src="transfer-view.js?v=32"></script>
-<script src="render.js?v=32"></script><script src="wechat.js?v=31"></script><script src="input.js?v=33"></script>
+<script src="game.js?v=34"></script><script src="people.js?v=34"></script><script src="floor.js?v=34"></script>
+<script src="exit-link.js?v=34"></script><script src="cleaning.js?v=34"></script><script src="delivery.js?v=34"></script>
+<script src="carriage.js?v=34"></script><script src="shops.js?v=34"></script>
+<script src="concourse.js?v=34"></script><script src="route.js?v=34"></script>
+<script src="cross.js?v=34"></script><script src="elders.js?v=34"></script><script src="pram.js?v=34"></script>
+<script src="child.js?v=34"></script><script src="suitcase.js?v=34"></script><script src="coffee.js?v=34"></script>
+<script src="skyline.js"></script><script src="kid.js"></script><script src="train.js?v=34"></script>
+<script src="hall-seats.js?v=34"></script><script src="city-art.js?v=34"></script>
+<script src="hall-view.js?v=34"></script>
+<script src="platform.js?v=34"></script><script src="junction.js?v=34"></script>
+<script src="metro-car.js?v=34"></script><script src="car-riders.js?v=34"></script>
+<script src="arcade.js?v=34"></script><script src="transfer-view.js?v=34"></script>
+<script src="chapter-view.js?v=34"></script>
+<script src="render.js?v=34"></script><script src="wechat.js?v=34"></script><script src="departures.js?v=34"></script>
+<script src="input.js?v=34"></script>
 </body></html>

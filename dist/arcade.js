@@ -75,7 +75,8 @@ const drawArcade=(()=>{
   }
   return {r,b,icon,clerk}
  }
- return function drawArcade(c,v){
+ return function drawArcade(c,v,a){
+  const skin=a&&typeof cityArt!=='undefined'&&cityArt.theme(a);
   const {r,b,icon,clerk}=painter(c);
   const project=(x,z)=>v.project(x,z,0);
   const roof=(v.drop??257)+183;
@@ -87,7 +88,8 @@ const drawArcade=(()=>{
     const near=742+256*j,far=near+256;
     if(far<v.z-114)break;
     const id=order[side===1?1:0][j];
-    const [name,base,accent,rim]=shops[id];
+    const [standard,paint,accent,edge]=shops[id];
+    const name=skin?.shops[id]||standard,base=skin&&id===1?skin.dark:paint,rim=skin?.trim||edge;
     const A=face(far),B=face(near);
     if(Math.min((A.x-180)*side,(B.x-180)*side)>180+70*A.s)continue;
     // Sample the wall at each mullion so the window lights and kick board
@@ -117,6 +119,11 @@ const drawArcade=(()=>{
      band(289,302,slate);band(295,302,'#ffe7a7');
      band(305,roof-24,'#8e9fa8');band(312,roof-30,'#647888');
      band(322,roof-31,'#748b99');band(330,333,'#8ca5b0');
+     if(skin){
+      band(236,roof-25,skin.dark);band(241,298,skin.main);
+      band(255,259,skin.light);band(284,288,skin.light);
+      band(302,306,skin.trim);band(311,roof-30,skin.glass)
+     }
      band(roof-26,roof-19,slate);band(roof-19,roof-12,paper);
      if(n===0||n===3)band(roof-37,roof-32,'#ffc075');
      post(a,5,151,oak,60);post(a,2,151,cream,61);
@@ -151,6 +158,12 @@ const drawArcade=(()=>{
     const p=face(near,3);
     post(p,20,roof+2,ink);post(p,15,roof,steel);post(p,10,roof,ice);
     post(p,5,roof,paper);post(p,18,27,slate);post(p,18,25,steel,20);
+    if(skin){
+     const px=round(p.x),py=round(p.y-195*p.s);
+     r(px-14*p.s,py-20*p.s,28*p.s,40*p.s,skin.dark);
+     r(px-14*p.s,py+18*p.s,28*p.s,3*p.s,skin.trim);
+     cityArt.emblem(c,skin,px,py,.85*p.s)
+    }
     // Closer signs pass in front of the adjacent storefronts.
     const tag=face(near+(side===1?82:140),[18,21,30][j]);
     if(tag.x< -44||tag.x>404)continue;

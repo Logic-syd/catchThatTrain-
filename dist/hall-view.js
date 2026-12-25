@@ -3,7 +3,7 @@
 // Compress the far distance less than the first few strides, so that feet
 // and wheels are still visible just before contact on a short screen.
 const hallView=(()=>{
- const ink='#19243b',navy='#263b55',slate='#486482',silver='#a7bfcb',light='#e1ece8';
+ const ink='#19243b',light='#e1ece8';
  const cream='#fff8dc',gold='#ffca4e',mint='#84f1c7',teal='#126569',red='#ff7158';
  const round=Math.round;
  function camera(a,h){
@@ -24,6 +24,8 @@ const hallView=(()=>{
  }
 
  function paint(c,a,v){
+  const skin=typeof cityArt!=='undefined'&&cityArt.theme(a);
+  const navy=skin?.dark||'#263b55',slate=skin?.glass||'#486482',silver=skin?.light||'#a7bfcb';
   const {h,horizon,drop,X,Y,scale}=v;
   const z=a.z,finish=a.gate.z,gate=scale(finish-z),back=scale(finish+610-z);
   const roof=drop+235,near=scale(-115);
@@ -56,8 +58,9 @@ const hallView=(()=>{
   // Late sunshine through the departure hall's glass curtain wall.
   function windows(){
    const bottom=Y(back),top=Y(back,roof),sun=X(374,back);
-   r(0,0,360,h,'#99c9dc');
-   const colors=['#86cce3','#acdce6','#d2ebe2','#fff0c1','#ffdb95','#ffbd7e','#efa178'];
+   r(0,0,360,h,skin?.sky||'#99c9dc');
+   const colors=skin?[skin.sky,skin.ceiling,'#fffada',skin.floor,skin.trim,skin.light,skin.glass]:
+    ['#86cce3','#acdce6','#d2ebe2','#fff0c1','#ffdb95','#ffbd7e','#efa178'];
    for(let i=0;i<colors.length;i++){
     const b=(bottom-top)/colors.length;
     r(0,top+i*b,360,b+1,colors[i])
@@ -74,7 +77,7 @@ const hallView=(()=>{
     const x=X(180+i*66,back);
     if(x < -60||x>399)continue;
     const b=64+((i*257+6000)%101);
-    r(x,Y(back,b),58*back,b*back,'#aa8280');
+    r(x,Y(back,b),58*back,b*back,skin?.glass||'#aa8280');
     r(x,Y(back,b),12*back,b*back,'#ffd49f');
     r(x+4,Y(back,b-8),38*back,2,'#ffb780')
    }
@@ -88,7 +91,7 @@ const hallView=(()=>{
    // The blue stripe and lit windows of the train behind the gates.
    section(back,180,4,()=>{
     r(-680,-101,1360,99,navy);r(-680,-96,1360,86,cream);
-    r(-680,-84,1360,50,navy);r(-680,-26,1360,9,'#2587c1');
+    r(-680,-84,1360,50,navy);r(-680,-26,1360,9,skin?.main||'#2587c1');
     for(let i=-9;i<10;i++){
      const x=i*76;
      if(i%5===3){
@@ -104,12 +107,12 @@ const hallView=(()=>{
    // Continuous raised skylight. Long seams, trusses and lights converge
    // together rather than sliding down a pre-painted background.
    const y=Y(back,roof);
-   r(0,0,360,y+1,'#718fa4');
-   band(82,278,roof,'#8bd2ea');
+   r(0,0,360,y+1,skin?.glass||'#718fa4');
+   band(82,278,roof,skin?.sky||'#8bd2ea');
    for(const side of [-1,1]){
     const strip=(x,w,k)=>band(180+side*x,180+side*(x+w),roof,k);
     strip(0,4,slate);strip(5,3,light);strip(52,5,'#b6edf7');
-    strip(92,16,navy);strip(93,7,cream);strip(108,328,'#d9ddd4');
+    strip(92,16,navy);strip(93,7,cream);strip(108,328,skin?.ceiling||'#d9ddd4');
     for(let j=112;j<440;j+=21){strip(j,3,'#9bafba');strip(j+4,3,'#fcf1d9')}
     strip(156,15,slate);strip(158,9,cream);strip(186,23,'#688699');
     strip(197,7,navy);strip(241,45,slate);strip(248,21,'#ffd495');strip(252,12,cream);
@@ -124,7 +127,7 @@ const hallView=(()=>{
   function tiles(){
    const edge=Y(back);
    r(0,edge,360,h-edge,'#91a7b2');
-   band(-295,655,0,'#a5b8bc');band(12,348,0,'#cad4d2');
+   band(-295,655,0,skin?.stone||'#a5b8bc');band(12,348,0,skin?.floor||'#cad4d2');
    // Vary the stone across the light troughs, not the camera.
    for(let k=finish+595,n=0;k>=z-170;k-=74,n++){
     const s=scale(k-z),s2=scale(k-z-74),y=Y(s);
@@ -140,7 +143,8 @@ const hallView=(()=>{
    }
    for(const side of [-1,1]){
     const strip=(x,w,k)=>band(180+side*x,180+side*(x+w),0,k);
-    strip(164,16,'#63798c');strip(162,3,'#304f68');strip(166,4,'#f1bc64');
+    strip(164,16,skin?.main||'#63798c');strip(162,3,skin?.dark||'#304f68');strip(166,4,skin?.trim||'#f1bc64');
+    if(skin){strip(104,34,skin.main+'2e');strip(105,3,skin.main+'95');strip(134,3,skin.main+'95')}
     strip(143,5,'#fff3c780');strip(155,1,slate);
     strip(69,29,'#ffeab04a');strip(80,5,'#fffbe67a');
     strip(5,38,'#dbedf445');strip(47,4,'#f8ffed6e');
@@ -161,7 +165,7 @@ const hallView=(()=>{
     for(const dir of [-1,1])for(let i=0;i<2;i++){
      const x=180+dir*121,d=k-z-i*13;
      const a0=scale(d),a1=scale(d-23),a2=scale(d-8);
-     poly('#466e826f',X(x,a0),Y(a0),X(x-13,a1),Y(a1),X(x-13,a1),Y(a1)+5*s,
+     poly(skin?skin.main+'bf':'#466e826f',X(x,a0),Y(a0),X(x-13,a1),Y(a1),X(x-13,a1),Y(a1)+5*s,
        X(x,a2),Y(a2),X(x+13,a1),Y(a1)+5*s,X(x+13,a1),Y(a1))
     }
    }
@@ -171,6 +175,8 @@ const hallView=(()=>{
    const beam=(x,y,u,b,size,k)=>bar(x,y,u,b,Math.max(1,size*s),k);
    // One truss at each pair of columns. A row of V-shaped braces supports
    // the raised roof, white along the sunlit edges, cool on the underside.
+   if(skin)cityArt.truss(skin,mid,t,s,index,{bar,r});
+   else{
    r(mid-span,t,span*2,16*s,navy);
    r(mid-span,t,span*2,8*s,'#bad0d4');
    r(mid-span,t,span*2,3*s,cream);
@@ -179,6 +185,7 @@ const hallView=(()=>{
    for(let j=0;j<14;j++){
     const x=mid-span+j*span/7;
     beam(x,t+(j%2?13:44)*s,x+span/7,t+(j%2?44:13)*s,4,'#68899d')
+   }
    }
    for(const side of [-1,1]){
     const x=mid+span*side,left=x-17*s;
@@ -211,14 +218,22 @@ const hallView=(()=>{
     r(lamp-22*s,t+50*s,44*s,7*s,'#fffddf');
     r(lamp-26*s,t+57*s,52*s,4*s,'#ffec8c70');
     // Wayfinding flags alternate along the two sides of the concourse.
-    if(index>=1&&index<=4&&(index%2?1:-1)===side){
+    if(index>=1&&index<=4&&(index%2?1:-1)===side&&(!skin||s>.37)){
+     c.save();
+     if(skin)c.globalAlpha*=clamp((s-.37)*11,0,1);
      const u=x-side*36*s,w=94*s,by=Y(s,182);
-     const name=(parseInt(a.gate.labels[0],10)-index)+'A';
+     const zone=skin&&a.zone&&(skin.id==='hangzhou'||skin.id==='zhengzhou');
+     const name=skin?(zone?a.zone.replace(/区?$/,'区'):index%2?a.city.name:'检票口'):(parseInt(a.gate.labels[0],10)-index)+'A';
      r(Math.min(u,x),by,w*.45,6*s,navy);
      r(u-w/2,by-9*s,w,58*s,ink);
-     r(u-w/2+3*s,by-6*s,w-6*s,51*s,'#274765');
+     r(u-w/2+3*s,by-6*s,w-6*s,51*s,skin?.dark||'#274765');
      r(u-w/2,by+40*s,w,6*s,gold);
-     label(name,u,by+15*s,cream,29*s)
+     if(skin){
+      r(u-28*s,by-64*s,56*s,56*s,ink);
+      cityArt.emblem(c,skin,u,by-36*s,1.52*s)
+     }
+     label(name,u,by+15*s,cream,(skin?name.length>4?18:24:29)*s);
+     c.restore()
     }
    }
   }
@@ -233,7 +248,8 @@ const hallView=(()=>{
     r(x-7*gate,front-234*gate,14*gate,235*gate,navy);
     r(x-4*gate,front-231*gate,5*gate,229*gate,silver)
    }
-   for(let i=0;i<2;i++){
+   const lanes=a.gate.xs.length;
+   for(let i=0;i<lanes;i++){
     const lane=a.gate.xs[i],name=a.gate.labels[i];
     const known=a.ticketGate===name,wrong=a.focus&&a.lane===i&&a.ticketGate&&!known;
     const open=known&&a.gate.ready;
@@ -241,13 +257,15 @@ const hallView=(()=>{
     const active=known?teal:wrong?'#9b3930':'#243b5a';
     // The pair of illuminated numbers must be legible before the
     // individual readers are visible, even on a compact phone.
-    const w=Math.max(33,138*gate),b=Math.max(21,65*gate);
-    const cx=mid+Math.sign(lane-180)*Math.max(w/2+1,Math.abs(lane-180)*gate);
+    const w=lanes===3?Math.max(38,(a.gate.xs[1]-a.gate.xs[0]-5)*gate):Math.max(33,138*gate);
+    const b=Math.max(21,65*gate);
+    const spacing=lanes===3?w+2:w/2+1;
+    const cx=mid+Math.sign(lane-180)*Math.max(spacing,Math.abs(lane-180)*gate);
     const top=front-145*gate-b;
     r(cx-w/2,top,w,b,ink);
     r(cx-w/2+2,top+2,w-4,b-4,active);
     r(cx-w/2,top+b-3,w,3,known?gold:glow);
-    label(name,cx,top+b*.47,known?gold:cream,Math.max(13,44*gate));
+    label(name,cx,top+b*.47,known?gold:cream,Math.max(13,(lanes===3&&name.length===3?36:44)*gate));
     if(known){
      const y=top-5;
      for(let j=0;j<7;j++)r(cx-j,y-j,2*j+1,1,ink);
@@ -264,7 +282,7 @@ const hallView=(()=>{
      const x=X(lane+side*(11+exit*45),s);
      c.save();
      c.globalAlpha=clamp((1.4-exit)*2,0,1);
-     person(c,x,Y(s),['office','mom','case','friend'][(n+i)],
+     person(c,x,Y(s),['office','mom','case','friend'][(n+i)%4],
       a.t+.4*n,step>0?1:0,exit>0?side:0,1.34*s);
      c.restore()
     }
@@ -302,8 +320,8 @@ const hallView=(()=>{
     label('检票口',mid,head+sh*.44,cream,12)
    }else{
     const status=a.checkedInAt!=null?'检票成功':a.closingSoon?'即将停检':'正在检票';
-    label(STATION.train,mid-sw*.335,head+sh*.45,gold,26*gate);
-    label('杭州东',mid,head+sh*.45,cream,25*gate);
+    label(a.city?.train||STATION.train,mid-sw*.335,head+sh*.45,gold,26*gate);
+    label(a.city?.dest||'杭州东',mid,head+sh*.45,cream,25*gate);
     label(status,mid+sw*.316,head+sh*.45,a.closingSoon?red:mint,22*gate)
    }
   }
@@ -319,7 +337,8 @@ const hallView=(()=>{
    if(n>=5)continue;
    for(const dz of [137,278,370]){
     const d=k-dz-z;
-    if(d< -120||Math.abs(k-dz-3980)<90)continue;
+    const crossing=3980-(skin?Math.max(0,4700-finish):0);
+    if(d< -120||Math.abs(k-dz-crossing)<90)continue;
     const s=scale(d);
     for(const side of [-1,1]){
      const x=180+side*178;

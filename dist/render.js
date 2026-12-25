@@ -529,8 +529,8 @@ const art=(()=>{
   if(y<-24||y>c.canvas.height+24)return;
   plate(13,y-19,334,39,ink);r(16,y+16,328,2,gold);
   for(const x of [100,207,265])r(x,y-14,2,25,deep);
-  text(STATION.train,57,y-2,white,19);
-  text('杭州东',153,y-2,gold,19);
+  text(a.city.train,57,y-2,white,19);
+  text(a.city.dest,153,y-2,gold,19);
   text(a.ticketGate||'--',236,y-2,a.ticketGate?gold:mist,19);
   text(a.checkedInAt!=null?'检票成功':a.closingSoon?'即将停检':'正在检票',305,y-2,a.closingSoon?'#ff8570':mint,16)
  }
@@ -560,6 +560,7 @@ const art=(()=>{
  function hotspot(a,h){
   const kind=a.needs;
   if(!kind)return null;
+  if(kind==='floor'||kind==='tray')return chapterView.spot(a,h);
   if(a.perspective&&a.stage<3&&kind!=='apology')return transferView.reader(a,h);
   if(kind==='steady'){
    const p=a.gate.riders.find(p=>p.event===a.ride.pram);
@@ -725,6 +726,11 @@ const art=(()=>{
  }
  function pursuit(a,view){
   if(a.fork||(a.turn&&a.turn.revealAt==null)){drawExitFork(c,view,a);return}
+  if(a.ride?.lift){chapterView.lift(c,a,view);return}
+  if(a.detouring&&a.stage===3){
+   hallView.paint(c,{...a,z:a.z+a.link.travelled-a.link.length},view);
+   chapterView.detour(c,a,view);return
+  }
   const transfer=a.stage<3;
   if(transfer)transferView.paint(c,a,view);
   else hallView.paint(c,a,view);
@@ -858,7 +864,8 @@ const art=(()=>{
   if(a.gate?.ready&&a.focus){
    c.save();c.translate(9,-9);plate(x+14,hy-45,17,16,green);r(x+18,hy-37,2,2,white);r(x+20,hy-35,3,2,white);r(x+22,hy-37,2,2,white);r(x+24,hy-39,2,2,white);r(x+26,hy-41,2,2,white);c.restore();
   }
-  if(a.needs&&!a.caught)scanner(hotspot(a,h));
+  if(a.tray||a.floorCheck)chapterView.action(c,a,h);
+  else if(a.needs&&!a.caught)scanner(hotspot(a,h));
   if(a.inDoor&&a.opening.called!=null&&!a.caught&&a.z<108){
    const gap=view.cabin(180+PLATFORM.aim*a.opening.side,PLATFORM.sill);
    const y=Math.min(gap.y-17,hy-81*view.zoom)+Math.sin(t*9)*3;
@@ -926,7 +933,7 @@ const art=(()=>{
    if(!view&&a.z<110)direction(29,'铁路出发',1,'#166456');
    if(link&&!a.turn&&(a.detouring||a.stage===0)){
     const next=link.travelled>link.post;
-    direction(29,next?'返回商业街':'绕行 '+(link.length/12)+' 米',next?0:link.side,'#86442f')
+    direction(29,next?(link.returnTo?'返回岔口':'返回'+a.city.street):'绕行 '+(link.length/12)+' 米',next?0:link.side,'#86442f')
    }else if(!view&&a.stage===1&&a.z<910)direction(29,'虹桥商业街',-1,'#694030');
    if(!view&&a.z>=1060&&a.z<1252)direction(29,'铁路出发',1,'#24496b');
    if(!view&&a.z>=1734&&a.z<1940)direction(29,'进站安检',-1,'#145e60');
@@ -934,7 +941,7 @@ const art=(()=>{
   if(!view&&a.stage===3&&a.z<3040&&a.hallStart)departureBoard(29,a);
   if(!view&&a.stage===3&&a.closingSoon&&a.z>=3040){
    const left=STATION.remaining(a.time);
-   if(left>106||left<=60&&left>46)sign('杭州东  '+(a.ticketGate||'')+'  即将停检',180,32,214,ink,16)
+   if(left>106||left<=60&&left>46)sign(a.city.dest+'  '+(a.ticketGate||'')+'  即将停检',180,32,226,ink,16)
   }
   if(a.crowded&&(a.block?.crowd||a.ride?.pram?.braked)){
    const pulse=1+Math.sin(t*7.5);
@@ -950,9 +957,9 @@ const art=(()=>{
    r(0,0,360,4,flash?gold:red);r(0,h-4,360,4,flash?gold:red);
   }
  }
- function scene(canvas,seconds,end,ticketGate){
+ function scene(canvas,seconds,end,ticketGate,city){
   c=canvas.getContext('2d',{alpha:false});c.imageSmoothingEnabled=false;
-  if(end){drawDeparture(c,seconds,end==='win',ticketGate);return}
+  if(end){drawDeparture(c,seconds,end==='win',ticketGate,city);return}
   drawShanghai(c,seconds);
   const x=133+Math.round(4*Math.sin(seconds*4));
   r(x-1,222,72,5,'#8e747a');r(x+5,227,57,2,'#bf9685');

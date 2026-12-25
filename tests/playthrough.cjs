@@ -1,0 +1,277 @@
+// End-to-end playthrough with synthetic pointer events, real input.js handlers,
+// a small in-memory DOM, and native Canvas keyframes. This does not test CSS.
+// No assigned game state, teleports, clock jumps within a run, or skipped gates.
+//
+// From the project root (tested with Node 24):
+//   npm install --no-save --package-lock=false @napi-rs/canvas@0.1.100
+//   node tests/playthrough.cjs
+//   MENU=1 SERIES=1 MODES=normal SIZES=320x568 node tests/playthrough.cjs
+//   WRONG=all WRONGLANE=1 DELAYLOOKUP=1 TRAYINTERRUPT=1 MODES=normal node tests/playthrough.cjs
+//   CITY=wuhan LIFT=1 IMAGES=1 JSON=out.json node tests/playthrough.cjs
+// A copied script can locate dist via GAME_DIST=/absolute/path/to/dist.
+// DETAIL=1 traces every turn. DRAW=all draws every frame, DRAW=none disables
+// playfield images. SLOW=1 joins Beijing's slowest security queue.
+'use strict';
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const {createCanvas,Path2D,GlobalFonts}=require('@napi-rs/canvas');
+const path=require('node:path'),env=process.env;
+const dir=path.resolve(env.GAME_DIST||path.join(__dirname,'../dist'))+path.sep;
+const html=fs.readFileSync(dir+'index.html','utf8');
+const cityList='shanghai,beijing,guangzhou,hangzhou,wuhan,zhengzhou'.split(',');
+const files=Array.from(html.matchAll(/script src="([^"?]+)/g), ([,file])=>{
+  let code=fs.readFileSync(dir+file,'utf8');
+  if(file==='input.js')code=code.replace("'use strict';", "'use strict'; window.inspect=()=>({mode,game,phone,movePointer,actionPointer});");
+  return new vm.Script(code,{filename:file});
+});
+GlobalFonts.registerFromPath(dir+'arrival.woff2','Arrival');
+const nil=()=>{},shared=new Map(),cleared=new Set();
+function run(city,mode,seed,width,height){
+ const tight=mode==='tight', menu=tight||env.MENU, prefix='playthrough-'+city+'-'+mode+'-'+width+'-'+seed;
+ const lift=env.LIFT===undefined?tight:env.LIFT==='1';
+ const el={},data=env.SERIES?shared:new Map(),storage={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,String(v)),removeItem:k=>data.delete(k)};
+ let tm=0,raf;
+ function mock(e={}){
+  const events={},classes=new Set();
+  return Object.assign(e,{firstElementChild:{style:{}},classList:{add:k=>classes.add(k),remove:k=>classes.delete(k),
+   toggle(k,v=!classes.has(k)){if(v)classes.add(k);else classes.delete(k)},contains:k=>classes.has(k)},
+   dataset:{},style:{setProperty(k,v){this[k]=v}},parentElement:{classList:{toggle(){}}},textContent:'',children:[],
+   getBoundingClientRect:()=>({width:360,left:0}),addEventListener:(k,fn)=>(events[k]??=[]).push(fn),attrs:{},
+   setAttribute(k,v){this.attrs[k]=v},getAttribute(k){return this.attrs[k]},removeAttribute(k){delete this.attrs[k]},
+   setPointerCapture:nil,releasePointerCapture:nil,focus:nil,blur:nil,appendChild(ch){this.children.push(ch)},
+   replaceChildren(...ch){this.children=ch},send(k,data){for(const fn of events[k]||[])fn({target:this,currentTarget:this,type:k, preventDefault:nil,stopPropagation:nil,pointerId:1,...data})}})
+ }
+ for(const [raw,tag,id] of html.matchAll(/<([a-z0-9]+)[^>]*?\bid="([^"]+)"[^>]*>/g)){
+  const [w,h]=['width','height'].map(k=>Number(new RegExp(k+'="([0-9]+)"').exec(raw)?.[1]));
+  el[id]=mock(tag==='canvas'?createCanvas(w||360,h||236):{});
+  if(/ hidden[ >]/.test(raw))el[id].hidden=true;
+ }
+ const doc=mock({createElement:s=>s==='canvas'?createCanvas(1,1):mock(),getElementById:id=>el[id],body:mock(),documentElement:mock()});
+ const win=mock({location:{search:(env.MENU?'':'?station='+city)+(menu?'':'&start=metro')},localStorage:storage});
+ const c=vm.createContext({window:win,document:doc,console,URLSearchParams,Math:Object.create(Math),Date:class extends Date{getHours(){return +(env.HOUR||12)}},
+  localStorage:storage,innerWidth:width,innerHeight:height,navigator:{maxTouchPoints:3},Path2D,performance:{now:()=>tm},requestAnimationFrame:cb=>raf=cb,
+  getComputedStyle:()=>({paddingBottom:'0',paddingTop:'0',paddingLeft:'0',paddingRight:'0'})});
+ c.Math.random=()=>seed/4294967296;
+ for(const script of files)script.runInContext(c);
+ const state=win.inspect,art=vm.runInContext('art',c),draw=art.draw;
+ if(env.DRAW!=='all')art.draw=nil;
+ const tick=ms=>{tm+=ms;raf(tm)};
+ const ratio=Math.min(1.37,width/360,height/618);
+ const rail={left:(width-360*ratio)/2+33*ratio,width:156*ratio};
+ el.rail.getBoundingClientRect=()=>rail;
+ const touch=(id,type,num,clientX=111)=>el[id].send('pointer'+type,{pointerId:num,clientX,button:0});
+ function tap(id){
+  const target=el[id];assert(target,'not in HTML '+id);assert(!target.hidden,'hidden tap '+id);assert(!target.disabled,'disabled tap '+id);
+  if(['reader','forkLeft','forkRight'].includes(id)){
+   const [x,y,w,h]=['left','top','width','height'].map(k=>parseFloat(target.style[k]));
+   assert(x>=0&&y>=0&&w>0&&h>0&&x+w<=360&&y+h<=el.world.height,'invalid target '+[id,x,y,w,h]);
+  }
+  touch(id,'down',8);touch(id,'up',8);
+  const event={detail:1,button:0,preventDefault:nil,target,currentTarget:target};
+  target.send('click',event);
+  target.onclick?.(event);
+ }
+ tick(50);
+ if(menu){
+  if(env.MENU)tap('station-'+city);
+  if(tight)tap('level');
+  tick(50);
+  assert.equal(el['station-'+city].getAttribute('aria-pressed'),'true');
+  assert.equal(cityList.filter(id=>el['station-'+id].getAttribute('aria-pressed')==='true').length,1);
+  if(env.SERIES)assert.equal(el.stationCount.textContent,'已赶上 '+cleared.size+' / 6');
+  tap('go');tick(40)
+ }
+ const g=state().game,frames=new Set(),wrongKinds=new Set(),goal=180+g.opening.side*66;
+ let paused=false,interrupted=false,looked=false,choices=0,previous='',via=goal,wrongSeen=0,wrongLane=false,interruptions=0,rechecks=0;
+ const trace=()=>[g.t.toFixed(2),Math.round(g.x),Math.round(g.z),g.landmark,g.fork?.kind,g.needs,g.block?.type,g.caught?.type,g.fall?.age,el.hint.textContent].join(' ');
+ function save(tag){
+  if(frames.has(tag))return;
+  frames.add(tag);
+  if(env.DRAW!=='none')draw(el.world,g);
+  if(env.IMAGES)fs.writeFileSync(prefix+'-'+tag+'.png',el.world.toBuffer('image/png'));
+ }
+ function aim(x){
+  const v=rail.left+(x-50)/260*rail.width;
+  touch('forward',state().movePointer?'move':'down',4,v);
+  if(state().actionPointer===null&&g.sprintButtonActive)touch('act','down',5);
+ }
+ const id=()=>state().game.city?.id||'shanghai';
+ assert.equal(id(),city,'wrong city');
+ if(!env.SERIES)assert.equal(g.seed,seed);
+ assert.equal(g.stage,0);assert(g.inDoor);
+ assert.equal(el.ticketOrigin.textContent,g.city.name);assert.equal(el.ticketDest.textContent,g.city.dest);
+ assert.equal(el.ticketTrain.textContent,g.city.train);
+ assert.equal(el.phoneOrigin.textContent,g.city.name);assert.equal(el.phoneDest.textContent,g.city.dest);
+ const first=g.seed;
+ const accidents=game=>new Set(game.waves.filter(e=>e.incident).map(e=>e.type));
+ const firstAccidents=accidents(g);
+ const fresh=(previous,next)=>{
+  assert(previous.size||next.size,'no new accident');
+  for(const name of previous)assert(!next.has(name),'repeated accident '+name)
+ };
+ try{
+  tap('world');tick(450);assert.equal(g.t,0);assert.equal(g.z,0);assert.equal(g.forward,false);
+  save('start');assert.equal(g.needs,'excuse');tap('reader');tick(80);aim(goal);
+  for(let n=0;n<1500&&!g.outcome;n++){
+   tick(+(env.STEP||60));
+   const signature=[g.stage,g.landmark,g.caught?.type,g.fall?.water,g.block?.type,g.focus,g.lane,g.needs,g.ride?.lane,g.fork?.kind,g.detouring].join('/');
+   if(env.DETAIL&&(signature!==previous||n%20===0))console.log(trace());
+   previous=signature;
+   if(g.outcome)break;
+   if(g.recheck){rechecks++;tap('lookup');assert(state().phone.open && g.ticketGate);tick(100);tap('lookup');continue}
+   if(g.needs){
+    const action=g.needs;
+    save('act-'+action);
+    if(action==='tray'){
+     const {left,top,width,height}=el.reader.style;
+     assert(!el.reader.hidden && parseFloat(left)>=0 && parseFloat(top)>=0 && parseFloat(width)>0 && parseFloat(height)>0 &&
+       parseFloat(left)+parseFloat(width)<=360 && parseFloat(top)+parseFloat(height)<=el.world.height);
+     if(env.TRAYINTERRUPT){
+      touch('reader','down',8);tick(305);assert(g.tray?.held&&g.tray?.progress>.2);
+      touch('reader','cancel',8);assert(!g.tray?.held&&g.tray?.progress===0);
+      touch('reader','down',8);tick(240);tap('pause');tick(800);tap('resume');assert(!g.tray?.held&&g.tray?.progress===0)
+     }
+     touch('reader','down',8);for(let hold=0;hold<28&&g.needs==='tray';hold++)tick(50);touch('reader','up',8);
+     assert.notEqual(g.needs,'tray','held tray never completed');
+    }else{
+     tap('reader');
+     if(state().phone.call){interruptions++;tick(110);tap('textMom');tick(90);assert.equal(g.needs,'metro');tap('reader')}
+    }
+    continue;
+   }
+   if(g.caught||g.fall)continue;
+   if(!paused&&g.climbing){
+    const snapshot=JSON.stringify([g.z,g.x,g.t,g.waves,g.opening]);
+    tap('pause');tick(800);assert.equal(state().mode,'paused');
+    assert.equal(JSON.stringify([g.z,g.x,g.t,g.waves,g.opening]),snapshot);
+    tap('resume');assert(!g.forward&&!g.holding);assert.equal(state().mode,'run');paused=true;
+   }
+   if(!interrupted&&g.stage===1&&g.z>917&&!g.detouring&&!g.fork&&!g.turn){
+    const snapshot=JSON.stringify([g.z,g.x,g.t,g.waves]);
+    doc.hidden=true;doc.send('visibilitychange');tick(2400);assert.equal(state().mode,'paused');
+    assert.equal(JSON.stringify([g.z,g.x,g.t,g.waves]),snapshot);
+    doc.hidden=false;doc.send('visibilitychange');tick(600);assert.equal(state().mode,'paused');
+    tap('resume');assert(!g.forward&&!g.holding);assert.equal(state().mode,'run');
+    assert.equal(JSON.stringify([g.z,g.x,g.t,g.waves]),snapshot);interrupted=true;
+   }
+   if(!looked && (env.DELAYLOOKUP?g.stage>=3:g.focus&&g.gate.kind==='metro') && g.canUsePhone){
+    if(g.fork){
+     save('blocked-fork');assert(el.forkLeft.hidden&&el.forkRight.hidden);
+     const z=g.z;tick(300);assert.equal(g.z,z);assert(g.fork)
+    }
+    tap('lookup');assert(state().phone.open && g.ticketGate);assert.equal(el.phoneGate.textContent,g.ticketGate);assert.equal(el.trainNumber.textContent,g.city.train);
+    tick(80);tap('lookup');looked=true;
+   }
+   if(g.fork){
+    ++choices;save('fork-'+choices);
+    const z=g.z;tick(200);assert.equal(g.z,z);assert(g.fork);
+    // Follow the sign shown to the player. A route wired backwards must fail.
+    const kind=g.fork.kind||city;
+    const names={
+     shanghai:'铁路出发',beijing:'西侧入口',guangzhou:'中央近路',
+     hangzhou:'东广场',wuhan:'2F 出发',
+     wing:parseInt(g.ticketGate,10)>15?'16–30':'01–15',
+     corridor:(g.ticketGate||'').slice(-1)+'区连廊'
+    };
+    const matches=['forkLeft','forkRight'].map(id=>el[id].getAttribute('aria-label').includes(names[kind]));
+    assert.equal(matches.filter(Boolean).length,1,'missing or duplicate sign '+names[kind]);
+    const correct=matches[0]?-1:1;
+    assert.equal(correct,g.fork.direct,'route conflicts with ticket or sign');
+    const wrong=(env.WRONG==='all'||+env.WRONG===choices)&&!wrongKinds.has(kind),side=correct*(wrong?-1:1);
+    if(wrong){wrongSeen++;wrongKinds.add(kind)}
+    tap(side===1?'forkRight':'forkLeft');continue;
+   }
+   if(g.detouring){via=180+g.link.side*110;save('detour')}
+   else if(g.focus){
+    const gate=g.gate;
+    let lane;
+    if(gate.labels)lane=gate.labels.indexOf(g.ticketGate);
+    else if(gate.kind==='up'){
+     if(gate.liftLane===2)lane=env.LEFT?0:lift?2:1;
+     else lane=gate.traffic?.[1]==='stairs'?1:(gate.fast??1);
+    }else if(gate.single)lane=gate.direct;
+    else lane=gate.qs.reduce((p,q,i)=>q.end<gate.qs[p].end?i:p,0);
+    if(env.SLOW&&gate.kind==='check'&&city==='beijing')lane=gate.qs.findIndex(q=>q.service==='慢线');
+    if(gate.labels&&city==='zhengzhou'&&env.WRONGLANE&&gate.rejected==null){lane=(lane+1)%3;wrongLane=true}
+    via=gate.xs[lane];save('gate-'+gate.kind);
+   }
+   else if(g.stage===0){
+    via=g.z<219?goal:180-g.opening.stairSide*96;
+    if(g.block)via=g.block.x>180?60:300;
+   }
+   else{
+    if(g.stage===1&&g.z>905)save('approach');
+    if(g.stage===3&&g.z>3200)save('hall');
+    if(g.ride)save('ride-'+g.ride.lane);
+    const front=g.waves.filter(p=>p.part===g.stage&&!p.met&&p.z>=g.z&&p.z-g.z<300&&p.state!=='gone'&&p.state!=='hidden');
+    const cross=front.find(p=>p.type==='cross'&&!p.hit);
+    const obstacle=front.find(p=>!p.crowd&&['bag','case','phone','office'].includes(p.type)&&p.z>g.z+50);
+    if(g.pressure)via=g.pressure.exitX;
+    else if(cross)via=cross.dir<0?306:54;
+    else if(obstacle&&Math.abs(via-obstacle.x)<65)via=obstacle.x<180?302:58;
+    else if(g.block)via=g.block.x<180?302:58;
+    else if(g.waves.some(p=>p.type==='family'&&p.part===g.stage&&!p.met&&p.z-g.z<245&&p.z>g.z))via=306;
+   }
+   aim(via);
+  }
+  const elapsed=g.elapsed.toFixed(2),events=g.events.map(e=>e.name), margin=+(g.limit-g.elapsed).toFixed(2);
+  if(!env.QUIET)console.log(g.outcome,city,mode,width,g.seed,'time',elapsed,'limit',g.limit,'margin',margin,'ticket',g.ticketGate,'bumps',g.bump,'events',events.join(' '));
+  assert.equal(state().mode,'result');
+  assert.equal(g.outcome,'win','failed to finish '+prefix);
+  assert(paused&&interrupted&&looked&&choices>0);
+  for(const name of ['excuse','door','metro','check','bag','end'])assert(events.includes(name),'missing event '+name);
+  assert.equal(interruptions,1,'expected Mom to interrupt scan once');
+  if(city==='beijing'){
+   assert(events.includes('tray'));
+   const gate=g.gates.find(p=>p.kind==='check');
+   if(env.SLOW)assert.equal(gate.qs[gate.chosen].service,'慢线');
+   else assert.equal(gate.qs[gate.chosen].end,Math.min(...gate.qs.map(q=>q.end)));
+  }
+  if(city==='wuhan')assert(events.includes('floor'));
+  if(city==='guangzhou'&&wrongSeen)assert(events.includes('bridge')&&!events.includes('up'));
+  if(city==='hangzhou')assert(choices>=2);
+  if(city==='zhengzhou'&&env.WRONGLANE)assert(wrongLane&&rechecks>=1);
+  if(env.WRONG)assert(wrongSeen,'no alternative route tested');
+  if(lift&&!env.LEFT&&['guangzhou','wuhan'].includes(city)&&!events.includes('bridge'))assert(events.includes('lift'),'did not ride lift');
+  if(env.WRONG&&city==='zhengzhou')assert(rechecks>0,'wrong wing did not invalidate ticket');
+  if(env.WRONG&&city!=='guangzhou')assert(g.detourDistance>0,'wrong turn without detour');
+  if(env.TIMEOUT!=='0'){
+   tap('again');assert.equal(id(),city);assert.notEqual(state().game.seed,first);assert.equal(state().game.limit,g.limit);
+   const next=state().game.gates[3];
+   assert.notEqual(next.labels[next.correct],g.ticketGate);
+   assert.equal(state().game.z,0);assert(!state().game.forward);
+   const secondAccidents=accidents(state().game);fresh(firstAccidents,secondAccidents);
+   tap('reader');for(let i=0;i<80&&state().mode==='run';i++)tick(1000);
+   assert.equal(state().mode,'result');assert.equal(state().game.outcome,'lose');
+   const lastSeed=state().game.seed;tap('again');assert.equal(id(),city);
+   assert.equal(state().game.z,0);assert.notEqual(state().game.seed,lastSeed);
+   fresh(secondAccidents,accidents(state().game));
+   tap('pause');tap('retry');assert.equal(id(),city);assert.equal(state().game.z,0);
+  }
+  if(state().mode==='run'){tap('pause');tap('menu')}else tap('backHome');
+  assert.equal(state().mode,'menu');
+  if(env.SERIES)cleared.add(city);
+  assert.equal(el.stationCount.textContent,'已赶上 '+(env.SERIES?cleared.size:1)+' / 6');
+  assert(el['station-'+city].classList.contains('cleared'));
+  return {city,mode,width,height,seed:g.seed,elapsed,margin,choices,wrongSeen,rechecks,events};
+ }catch(e){if(env.DETAIL||!env.QUIET)console.error('stopped',prefix,trace());throw e}
+}
+const ok=[],bad=[];
+const seeds=(env.SEEDS||env.SEED||'500').split(',').map(Number);
+const sizes=(env.SIZES||'320x568,390x926').split(',');
+const modes=(env.MODES||'normal,tight').split(',');
+for(const city of (env.CITY?.split(',')||cityList))for(const mode of modes)for(const size of sizes){
+ assert(cityList.includes(city),'unknown city');
+ assert(['normal','tight'].includes(mode),'unknown mode');
+ const [w,h]=size.split('x').map(Number);
+ for(const seed of seeds){
+  try{ok.push(run(city,mode,seed,w,h))}
+  catch(e){
+   bad.push([city,mode,size,seed,e.message]);
+   if(env.FAILFAST)throw e;
+   console.error(String(e.stack).split('\n').slice(0,5).join('\n'))
+  }
+ }
+}
+if(env.JSON)fs.writeFileSync(env.JSON,JSON.stringify({ok,bad},null,2));
+console.log('PASS',ok.length,'FAIL',bad.length,JSON.stringify(bad.slice(0,6)));
+if(bad.length)process.exitCode=1;

@@ -1,34 +1,46 @@
 // Each run owns its conversations. Arrival times use the simulation clock so
 // pausing, starting over and checking in never leave real timers behind.
 const contacts={mom:'妈妈',friend:'朋友',advisor:'辅导员'};
-const scripts={
+// Personal details belong to the selected ticket, not the last playthrough.
+const hometowns={
+ shanghai:{from:'虹桥',to:'杭州',stop:'东站',photo:'西湖',shop:'虹桥茶铺',tip:['你又在虹桥跑百米？','年年体测都靠它','哈哈哈哈哈']},
+ beijing:{from:'北京南',to:'上海',stop:'虹桥',photo:'外滩',shop:'京味茶铺',tip:['南站别光挑短队啊！','我先数数箱子','大箱子过机最慢了。']},
+ guangzhou:{from:'广州南',to:'深圳',stop:'北站',photo:'深圳湾',shop:'南站糖水',tip:['你上次卡在楼梯口了吧？','这次有连桥！','绕点路还能少挤一回。']},
+ hangzhou:{from:'杭州东',to:'南京',stop:'南站',photo:'秦淮河',shop:'东站龙井',tip:['东站这回别跑错廊了','我看票上字母','好，先看再跑啊。']},
+ wuhan:{from:'武汉站',to:'长沙',stop:'南站',photo:'橘子洲',shop:'江城茶铺',tip:['武汉站又把你绕晕了？','我在找出发层','看楼层！别跟着人走。']},
+ zhengzhou:{from:'郑州东',to:'西安',stop:'北站',photo:'大雁塔',shop:'东站茶铺',tip:['东站那两边长得一模一样','我对着票找','别把数字看反了啊！']}
+};
+function routeChats({to,stop,photo,tip}){
+ return {
  mom:[
   ['到哪儿啦？赶得上吗？',null,'好，别急，注意看路。'],
-  ['杭州下雨了，伞带了没？','没带，出站接我嘛','行，我带把大的。'],
+  [to+'下雨了，伞带了没？','没带，出站接我嘛','行，我带把大的。'],
   ['晚饭吃了没有呀？','想吃你煮的面','好，给你卧两个蛋。'],
-  ['到东站从哪个口出来？','老地方见！','我知道了，南边那个。'],
+  ['到'+stop+'从哪个口出来？','老地方见！','我知道了，南边那个。'],
   ['上了车给我发个消息啊','好，上车就说'],
   ['别跑太快，鞋带系好！','知道啦！']
  ],
  friend:[
   ['你充电器是不是落寝室了？','帮我收一下！','塞你抽屉啦。'],
   ['周一早八记得带电脑！','靠你叫我了','我自己都起不来哈哈'],
-  ['你又在虹桥跑百米？','年年体测都靠它','哈哈哈哈哈'],
+  tip,
   ['食堂二楼那家又开了！','周一一起去？','走！'],
   ['过安检记得拿包啊哈哈','这次忘不了！'],
-  ['到杭州给我拍张西湖呗','要看夜景吗？']
+  ['到'+to+'给我拍张'+photo+'呗','要看夜景吗？']
  ],
  advisor:[
-  ['周末离沪的同学请报备。','老师，周末回杭州','收到，路上注意安全。'],
+  ['周末离校的同学请报备。','老师，周末回'+to,'收到，路上注意安全。'],
   ['离校登记表发班群了。','好的，老师','到家再填就行。'],
   ['班会教室改到三教了。','收到，谢谢老师'],
   ['周一记得交实习意向表。','好的，周一交'],
   ['还有，到校后记得销假。','收到！'],
   ['到家后报个平安。','好，谢谢老师']
  ]
-};
+ }
+}
 class RunChats{
- constructor(random,limit){
+ constructor(random,limit,city){
+  const scripts=routeChats(hometowns[city?.id]||hometowns.shanghai);
   this.threads={};
   this.active='mom';
   this.queue=[];
@@ -103,22 +115,24 @@ class RunChats{
 }
 // Local, fictional app notifications. They have their own random stream,
 // never become chat messages and never open links.
-const notices=[
+function notices(from){return [
  ['外卖红包','满 50 减 2，别忘了领！'],
  ['校园运动','你又被室友超越了！'],
- ['相册回忆','去年的今天，你也在虹桥'],
+ ['相册回忆','去年的今天，你也在'+from],
  ['校园集市','有人收藏了你的高数书'],
  ['周末特惠','你有一张奶茶券待领取'],
  ['校园热帖','食堂阿姨又出新菜了']
-];
-const offers=[
- ['广告 · 虹桥茶铺','第二杯半价','珍珠奶茶加料免费'],
+]}
+function offers(shop){return [
+ ['广告 · '+shop,'第二杯半价','凭学生证可再打折'],
  ['广告 · 站前汉堡','学生价 9.9','凭学生证送薯条']
-];
+]}
 class RunNotices{
- constructor(random){
+ constructor(random,city){
+  const local=hometowns[city?.id]||hometowns.shanghai;
   this.random=random;
-  this.pool=notices.slice();
+  this.pool=notices(local.from);
+  this.offers=offers(local.shop);
   this.nextAt=5.5+random()*2;
   this.banner=null;
   this.offer=null;
@@ -130,7 +144,7 @@ class RunNotices{
   this.banner=null;
   if(fromChat||(a.needs&&a.needs!=='excuse')||a.time<=4||!this.order.length||a.t<this.eligibleAt)return;
   if(--this.opensUntilOffer>0)return;
-  this.offer=offers[this.order.shift()];
+  this.offer=this.offers[this.order.shift()];
   this.eligibleAt=a.t+12;
   this.opensUntilOffer=this.random()<.5?1:2
  }

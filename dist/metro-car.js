@@ -3,9 +3,10 @@
 function drawMetroCar(c,v,a){
  const z=v.z,sill=v.cabin?PLATFORM.sill:80;
  if(z>=sill+80)return;
+ const skin=typeof cityArt!=='undefined'&&cityArt.theme(a);
  const ink='#19263d',slate='#355068',steel='#66869b',chrome='#9bbaca',
-   ice='#d4e9e9',pearl='#edeee2',white='#fffee9',aqua='#50c2c0',teal='#147985',
-   mint='#9deacb',lime='#84c438',leaf='#ccf37f',green='#167655',
+   ice='#d4e9e9',pearl='#edeee2',white='#fffee9',aqua=skin?.light||'#50c2c0',teal=skin?.main||'#147985',
+   mint='#9deacb',lime=skin?.light||'#84c438',leaf=skin?.trim||'#ccf37f',green=skin?.main||'#167655',
    red='#e94a41',gold='#ffc440',light='#fff69a';
  const base=(v.cabin||v.project)(180,sill),s=base.s;
  const ease=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
@@ -111,7 +112,7 @@ function drawMetroCar(c,v,a){
   glass(45,top+19,174,high-110);
   // Reflected platform fascia, bright landmarks and the line band.
   const stripe=Math.round(top*.52);
-  r(52,stripe,160,20,'#25385899');r(52,stripe+20,160,5,'#91d55d88');
+  r(52,stripe,160,20,'#25385899');r(52,stripe+20,160,5,skin?skin.light+'99':'#91d55d88');
   for(let j=0;j<4;j++){
    r(61+40*j,stripe-13,5,50,'#ceebf23b');
    r(59+40*j,stripe+7,12,4,'#ffecaaab');r(72+40*j,stripe+7,4,4,'#ffecaaab')
@@ -120,7 +121,16 @@ function drawMetroCar(c,v,a){
   for(let i=0;i<3;i++)r(22,-125+i*4,8,2,steel);
   box(22,-111,8,8,red);
   for(let j=0;j<3;j++)r(22,-58+j*8,9,3,green);
-  for(let i=0;i<18;i++)r(47+i*7,top-55,4,23,steel);
+  if(skin){
+   // The line map carries the same local pictogram as the concourse.
+   box(45,top-64,130,44,ink,4);box(48,top-61,124,38,skin.dark,3);
+   cityArt.emblem(c,skin,X(shift+side*68),Y(top-42),1.08*s);
+   r(88,top-44,82,5,lime);r(86,top-36,84,2,teal);
+   for(let j=0;j<4;j++){
+    box(87+j*22,top-48,12,13,ink);
+    box(89+j*22,top-46,8,9,j?white:gold)
+   }
+  }else for(let i=0;i<18;i++)r(47+i*7,top-55,4,23,steel);
   box(6,top-48,26,20,ink,4);box(9,top-45,20,14,slate,3);
   box(11,top-43,16,10,open<1?gold:lime);r(13,top-42,12,3,open<1?light:leaf);
   // Projecting steel handrail, divider and teal bench seats.
@@ -156,9 +166,10 @@ function drawMetroCar(c,v,a){
  box(-88,top-53,33,31,lime,4);
  r(-49,top-22,135,3,green);r(-49,top-22,78,3,lime);
  c.textAlign='center';c.textBaseline='middle';
- c.font=rnd(26*s)+'px Arrival,sans-serif';c.fillStyle=ink;c.fillText('2',X(-72),Y(top-37));
+ const number=skin?String(a.city.line):'2';
+ c.font=rnd((number.length>1?21:26)*s)+'px Arrival,sans-serif';c.fillStyle=ink;c.fillText(number,X(-72),Y(top-37));
  c.font=rnd(24*s)+'px Arrival,sans-serif';
- c.fillStyle=white;c.fillText('虹桥火车站',X(16),Y(top-40));
+ c.fillStyle=white;c.fillText(skin?a.city.name+'站':'虹桥火车站',X(16),Y(top-40));
  box(78,top-44,10,10,green);r(80,top-42,6,6,mint);
  c.restore()
 }

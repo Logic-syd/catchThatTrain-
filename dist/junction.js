@@ -1,8 +1,9 @@
 // The two routes share a concourse. Draw the boards and their approach
 // from the same coordinates used by the accessible station buttons.
 function drawExitFork(c,v,a){
- const ink='#19263d',deep='#32506a',steel='#7795aa',silver='#c2d7d9',
-   white='#fffbe8',mint='#9feac9',teal='#087167',gold='#ffc348',round=Math.round;
+ const skin=typeof cityArt!=='undefined'&&cityArt.theme(a);
+ const ink='#19263d',deep=skin?.dark||'#32506a',steel=skin?.glass||'#7795aa',silver=skin?.stone||'#c2d7d9',
+   white='#fffbe8',mint='#9feac9',teal=skin?.main||'#087167',gold='#ffc348',round=Math.round;
  const {h}=v,sign=round(h*.29),floor=round(h*.665),head=sign-41;
  const turn=a.turn,u=smooth(turn?.progress||0),dir=turn?.side||0;
  const waiting=a.fork?a.t-a.fork.arrivedAt:0;
@@ -80,7 +81,7 @@ function drawExitFork(c,v,a){
  const zoom=1+u*1.35;
  c.translate(180,sign+50);c.scale(zoom,zoom);
  c.translate(-180-dir*u*82,-sign-50-u*24);
- r(-240,-80,840,h+180,'#94b4c3');
+ r(-240,-80,840,h+180,skin?.ceiling||'#94b4c3');
  for(let j=-6;j<=6;j++){
   const x=180+j*68;
   face(deep,x-3,-20,x+3,-20,180+j*36+2,head+7,180+j*36-2,head+7);
@@ -88,7 +89,7 @@ function drawExitFork(c,v,a){
  }
  for(let j=1;j<=4;j++)r(-70,head-j*j*5,500,j+1,steel);
  r(-90,head,540,floor-head,deep);
- r(-180,floor,720,h,'#bdd6d3');
+ r(-180,floor,720,h,skin?.floor||'#bdd6d3');
  for(let i=-6;i<=6;i++){
   face('#7d9fa1',179+i*40,floor,181+i*40,floor,182+i*130,h,179+i*130,h);
   if(i>=0){
@@ -97,8 +98,9 @@ function drawExitFork(c,v,a){
   }
  }
  for(const side of [-1,1]){
-  const {name,x}=a.forkSpot(side,h),rail=name==='铁路出发';
-  const glow=rail?'#ffd180':'#83d8e6',wall=rail?'#af7452':'#4388a8';
+  const {name,x,detail}=a.forkSpot(side,h),rail=detail?side<0:name==='铁路出发';
+  const glow=skin?(rail?skin.trim:skin.light):rail?'#ffd180':'#83d8e6';
+  const wall=skin?(rail?skin.main:skin.glass):rail?'#af7452':'#4388a8';
   const start=head+12,base=floor-47,inside=start+(base-start)*.54;
   c.save();c.translate(x,0);
   // Two receding corridors with different destinations in the distance.
@@ -142,11 +144,12 @@ function drawExitFork(c,v,a){
   r(x-13,head,8,floor-head-6,white);r(x+10,head,5,floor-head-3,steel);
   r(x-15,floor-12,31,11,deep);r(x-15,floor-49,31,9,teal);
   if(x===180){
-   box(163,floor-80,34,32,teal);label('B1',180,floor-64,white,16)
+   box(163,floor-80,34,32,teal);
+   label(a.stage===3?'2F':a.city?.id==='wuhan'?'1F':'B1',180,floor-64,white,16)
   }
  }
  for(const side of [-1,1]){
-  const {name,x,y,tab}=a.forkSpot(side,h),rail=name==='铁路出发';
+  const {name,x,y,tab,detail}=a.forkSpot(side,h),rail=!!detail||name==='铁路出发';
   const en=rail?'Railway Departures':name==='虹桥机场'?'Terminal 2':'Bus Terminal';
   const chosen=dir===side,trim=chosen||!dir?gold:steel;
   for(const d of [-1,1]){
@@ -154,14 +157,21 @@ function drawExitFork(c,v,a){
   }
   box(x-84,y-39,168,79,deep,ink,3);box(x-81,y-36,162,72,ink,trim,2);
   r(x-78,y+29,156,5,chosen||!dir?gold:steel);
-  c.save();c.translate(x-side*59,y-10);icon(name);c.restore();
+  if(skin)cityArt.emblem(c,skin,x-side*59,y-10,.95);
+  else{c.save();c.translate(x-side*59,y-10);icon(name);c.restore()}
   label(name,x,y-10,white,21);
-  label(en,x,y+14,rail?mint:'#badff2',13);
+  label(detail||en,x,y+14,rail?mint:'#badff2',detail?16:13);
   arrow(x+side*(60+round(2*Math.sin(a.t*6))),y-10,side,gold);
-  if(!dir||chosen)action(x,tab,side,chosen);
+  if(a.fork&&a.stage===3&&!a.ticketGate){box(x-65,tab-17,130,34,deep);label('先查手机',x,tab,white,17)}
+  else if(!dir||chosen)action(x,tab,side,chosen);
   else r(x-81,y-36,162,72,'#16233e80')
  }
- if(remind){
+ if(a.fork?.prompt){
+  const lookup=a.stage===3&&!a.ticketGate;
+  const message=lookup?(a.recheck?'走错了，重新查票':'先点手机查检票口'):a.stage===3?a.ticketGate+'   '+a.fork.prompt:(remind?'点路牌选方向':a.fork.prompt);
+  const y=Math.max(22,sign-71);
+  box(42,y-20,276,40,ink,deep);label(message,180,y,lookup?gold:white,18)
+ }else if(remind){
   const y=sign-73;
   box(73,y-19,214,38,ink,deep);
   label('点一下路牌选方向',180,y,white,18);
