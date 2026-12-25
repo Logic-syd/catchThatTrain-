@@ -1,0 +1,134 @@
+// The two routes share a concourse. Draw the boards and their approach
+// from the same coordinates used by the accessible station buttons.
+function drawExitFork(c,v,a){
+ const ink='#19263d',deep='#32506a',steel='#7795aa',silver='#c2d7d9',
+   white='#fffbe8',mint='#9feac9',teal='#087167',gold='#ffc348',round=Math.round;
+ const {h}=v,sign=round(h*.29),floor=round(h*.665),head=sign-41;
+ const turn=a.turn,u=smooth(turn?.progress||0),dir=turn?.side||0;
+ const r=(x,y,w,b,k)=>{
+  const l=round(x),t=round(y);
+  c.fillStyle=k;c.fillRect(l,t,round(x+w)-l,round(y+b)-t)
+ };
+ function box(x,y,w,b,k,edge=ink,trim=2){
+  r(x,y,w,b,edge);r(x+trim,y+trim,w-2*trim,b-2*trim,k)
+ }
+ function face(k,x,y,...p){
+  c.fillStyle=k;c.beginPath();c.moveTo(round(x),round(y));
+  for(let i=0;i<p.length;i+=2)c.lineTo(round(p[i]),round(p[i+1]));
+  c.closePath();c.fill()
+ }
+ function label(msg,x,y,k,size){
+  c.font=size+'px Arrival,sans-serif';c.textAlign='center';
+  c.textBaseline='middle';c.fillStyle=k;c.fillText(msg,round(x),round(y))
+ }
+ function arrow(x,y,d,k){
+  r(x-10,y-2,20,5,k);
+  for(let j=0;j<10;j++)r(x+(9-j)*d-2,y-j,5,2*j+1,k);
+  for(let j=0;j<6;j++){
+   r(x+(3-j)*d-2,y-j-5,5,5,k);
+   r(x+(3-j)*d-2,y+j+1,5,5,k)
+  }
+ }
+ function icon(kind){
+  if(kind==='虹桥机场'){
+   for(let j=0;j<10;j++)r(8-j*2,-10+j*2,5,5,white);
+   for(let j=0;j<13;j++){
+    r(-11+j,-6+Math.floor(j/3),2,3,white);
+    r(2-Math.floor(j/3),j-1,3,2,white)
+   }
+   r(-10,6,6,2,white);r(-7,7,2,5,white)
+  }else{
+   const train=kind==='铁路出发';
+   box(-10,-12,21,21,white,white);r(-8,-10,17,7,ink);
+   if(train)r(-1,-10,3,7,white);
+   r(-7,2,4,4,ink);r(4,2,4,4,ink);
+   for(let j=0;j<5;j++)for(const d of [-1,1])r(d*(train?4+j:7)-1,8+j,3,1,white);
+   if(train)r(-8,11,17,2,white)
+  }
+ }
+ c.save();
+ // Pan towards the selected tunnel as its lintel comes overhead.
+ const zoom=1+u*1.35;
+ c.translate(180,sign+50);c.scale(zoom,zoom);
+ c.translate(-180-dir*u*82,-sign-50-u*24);
+ r(-240,-80,840,h+180,'#94b4c3');
+ for(let j=-6;j<=6;j++){
+  const x=180+j*68;
+  face(deep,x-3,-20,x+3,-20,180+j*36+2,head+7,180+j*36-2,head+7);
+  face(white,x+8,-10,x+27,-10,180+j*36+14,head,180+j*36+4,head)
+ }
+ for(let j=1;j<=4;j++)r(-70,head-j*j*5,500,j+1,steel);
+ r(-90,head,540,floor-head,deep);
+ r(-180,floor,720,h,'#bdd6d3');
+ for(let i=-6;i<=6;i++){
+  face('#7d9fa1',179+i*40,floor,181+i*40,floor,182+i*130,h,179+i*130,h);
+  if(i>=0){
+   const y=floor+i*22+i*i*4;
+   r(-200,y,760,2,'#83a0a9');r(-200,y+2,760,2,'#eef5eb')
+  }
+ }
+ for(const side of [-1,1]){
+  const {name,x}=a.forkSpot(side,h),rail=name==='铁路出发';
+  const glow=rail?'#ffd180':'#83d8e6',wall=rail?'#af7452':'#4388a8';
+  const start=head+12,base=floor-47,inside=start+(base-start)*.54;
+  c.save();c.translate(x,0);
+  // Two receding corridors with different destinations in the distance.
+  box(-90,start,180,floor-start,wall,ink,4);
+  face(silver,-86,start,86,start,30,inside,-30,inside);
+  face(rail?'#f1cb9f':'#a0c4d5',-86,floor,86,floor,26,base,-26,base);
+  for(const d of [-1,1]){
+   for(let i=0;i<4;i++){
+    const b=d*(84-15*i),top=start+(inside-start)*i*.25,bottom=floor-12*i;
+    face(ink,b,top,b-d*13,top+9,b-d*13,bottom-12,b,bottom);
+    face(glow,b,top+7,b-d*11,top+13,b-d*11,top+24,b,top+21);
+    face('#8eb6bf',b,top+25,b-d*11,top+29,b-d*11,bottom-17,b,bottom-7);
+    r(b-1,top,3,bottom-top,silver);
+    r(b-2,top+7,3,11,white)
+   }
+   face('#fffffbb3',d*36,start,d*49,start,d*14,inside,d*10,inside);
+   face('#fff3b798',d*30,floor,d*45,floor,d*12,base,d*9,base)
+  }
+  box(-29,inside,58,base-inside,steel);
+  for(let i=-2;i<2;i++)r(i*13.5+1,inside+3,11,base-inside-6,glow);
+  r(-26,inside+12,52,4,white);
+  person(c,-24+Math.sin(a.t*.7)*9,base+7,'office',a.t,1,0,.79);
+  person(c,22+Math.cos(a.t)*6,base+16,rail?'case':'bag',a.t+.5,1,0,.96);
+  c.restore();
+  // Painted direction arrows and grooved tactile paths.
+  for(let j=0;j<6;j++){
+   const line=(k,w)=>face(k,180+side*(14+j*3),floor+137,180+side*(14+j*3+w),floor+137,
+     x+side*(j*2+w),floor,x+side*j*2,floor);
+   line('#ad8543',3);line('#ffd373',2)
+  }
+  const ax=180+side*119;
+  for(const k of [0,1]){
+   const b=floor+32+18*k;
+   face(k?'#dbfaf0':teal,ax-side*20,b,ax-side*10,b-13,ax+side*23,b-13,
+    ax+side*12,b,ax+side*8,b-7,ax-side*5,b-7)
+  }
+ }
+ // Square column carrying the level marker between the passages.
+ for(const x of [0,180,360]){
+  box(x-17,head,34,floor-head+2,silver);
+  r(x-13,head,8,floor-head-6,white);r(x+10,head,5,floor-head-3,steel);
+  r(x-15,floor-12,31,11,deep);r(x-15,floor-49,31,9,teal);
+  if(x===180){
+   box(163,floor-80,34,32,teal);label('B1',180,floor-64,white,16)
+  }
+ }
+ for(const side of [-1,1]){
+  const {name,x,y}=a.forkSpot(side,h),rail=name==='铁路出发';
+  const en=rail?'Railway Departures':name==='虹桥机场'?'Terminal 2':'Bus Terminal';
+  const chosen=dir===side,trim=chosen?gold:steel;
+  for(const d of [-1,1]){
+   r(x+d*48-3,-12,7,head+18,deep);r(x+d*48-2,-12,2,head+18,white)
+  }
+  box(x-84,y-39,168,79,deep,ink,3);box(x-81,y-36,162,72,ink,trim,2);
+  r(x-78,y+29,156,5,chosen||!dir?gold:steel);
+  c.save();c.translate(x-side*59,y-10);icon(name);c.restore();
+  label(name,x,y-10,white,21);
+  label(en,x,y+14,rail?mint:'#badff2',13);
+  arrow(x+side*(60+round(2*Math.sin(a.t*6))),y-10,side,gold);
+ }
+ c.restore()
+}

@@ -75,8 +75,8 @@ small{font-size:14px}
 #track i{position:absolute;top:-2px;background:#fff8df;width:3px;height:11px}
 #field{position:relative;flex:none}
 #world{cursor:default;pointer-events:none}
-#reader{position:absolute;background:transparent;border:0;touch-action:none}
-#reader:focus-visible{outline:3px solid #fffae8;outline-offset:-3px}
+#reader,.way{position:absolute;background:transparent;border:0;touch-action:none}
+#reader:focus-visible,.way:focus-visible{outline:3px solid #fffae8;outline-offset:-3px}
 #covered{position:relative}
 #covered b{width:12px;height:11px;border:2px solid var(--ink);background:var(--gold);position:absolute;right:-5px;top:-2px;border-radius:3px}
 #box.short .ticket{padding:5px 0}

@@ -9,6 +9,28 @@ const { Rush, art, transferView, hallView } = vm.runInNewContext(code +
   '\n;({ Rush, art, transferView, hallView })');
 
 for (const h of [383, 470, 591]) {
+  test('door and fork controls stay over the matching traveller and signs at ' + h, () => {
+    for (const seed of [500,505]) {
+      const g = new Rush(seed);
+      g.crowdedRoute('full');
+      const person = g.waves.find(p => p.role === 'yield');
+      for (const z of [0, 65]) for (const x of [112, 180, 248]) {
+        g.z = z;
+        g.x = x;
+        const r = art.hotspot(g,h);
+        const head = transferView.camera(g,h).project(person.x,person.z,70);
+        assert.equal(r.kind, 'excuse');
+        assert.ok(Math.abs(r.x - head.x) <= 1 && r.y < head.y);
+        assert.ok(r.left >= 0 && r.left + r.w <= 360 && r.top >= 0 && r.top + r.h <= h);
+      }
+      g.passage(g.gate);
+      const left = g.forkSpot(-1,h), right = g.forkSpot(1,h);
+      assert.ok(left.left >= 0 && left.left + left.w < right.left && right.left + right.w <= 360);
+      assert.ok(left.top >= 0 && left.top + left.h <= h);
+      assert.equal(g.forkSpot(g.fork.direct,h).name,'铁路出发');
+    }
+  });
+
   test('the camera climbs the stairs and hands off to the hall without moving the runner at ' + h, () => {
     const g=new Rush(501);
     g.crowdedRoute('rush');

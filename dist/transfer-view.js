@@ -10,7 +10,9 @@ const transferView=(()=>{
   const view=hallView.camera(a,h);
   const z=a.detouring?a.z+a.link.travelled-a.link.length:a.z;
   const base=a.gates[1].z,curve=stationRoute.centre;
-  const rise=pos=>clamp((pos-base)/ESC.length,0,1)*90;
+  const rise=pos=>a.stage===0&&a.opening?
+   clamp((pos-PLATFORM.start)/(PLATFORM.top-PLATFORM.start),0,1)*PLATFORM.rise:
+   clamp((pos-base)/ESC.length,0,1)*90;
   const altitude=rise(z),centre=curve(z);
   function project(x,pos,height=0){
    const d=pos-z,s=view.scale(d);
@@ -25,6 +27,11 @@ const transferView=(()=>{
  }
  function reader(a,h){
   const v=camera(a,h),g=a.gate,kind=a.needs;
+  if(kind==='excuse'){
+   const p=v.project(a.opening.x,153,70);
+   const x=round(p.x),y=round(p.y-34);
+   return {x,y,left:x-56,top:y-32,w:112,h:86,kind,name:'借过！'}
+  }
   if(kind==='steady'){
    const p=g.riders.find(p=>p.event===a.ride.pram);
    const car=v.project(p.x,p.z,79);
@@ -374,7 +381,8 @@ const transferView=(()=>{
     }
    }
    if(passed)return;
-   if(sub&&z<142){
+   if(sub&&z<(g.concourse?PLATFORM.start:142)){
+    if(g.concourse)return;
     box(mid.x-34,mid.y-94,68,31,green);
     label('↑ 出站',mid.x,mid.y-79,white,16);return
    }
@@ -400,13 +408,15 @@ const transferView=(()=>{
    for(let i=0;i<g.xs.length;i++){
     const x=cx+pitch*(i-(g.xs.length-1)/2);
     const sel=g.active&&i===a.lane;
-    const exit=g.exits?.[i],closed=exit?.closed,direct=g.direct===i;
+    const exit=g.exits?.[i],closed=exit?.closed,direct=g.direct===i&&(!g.concourse||g.single);
     const k=closed?'#623945':direct?green:sel?'#265176':deep;
     box(x-width/2,y,width,b,k,sel?gold:ink);
     r(x-width/2+3,y+22,width-6,1,sel?gold:steel);
     if(sub){
-     label((i+1)+'号出口',x,y+12,direct?mint:white,14);
-     label(closed?'暂未开放':exit.name,x,y+36,closed?'#ffbeb5':white,16)
+     const count=g.qs[i].remaining.length;
+     label((i+1)+(g.concourse?'号闸机':'号出口'),x,y+12,direct?mint:white,14);
+     const status=count?count+'人排队':'可通行';
+     label(closed?'暂未开放':g.concourse?status:exit.name,x,y+36,closed?'#ffbeb5':white,16)
     }else{
      label((i?'右':'左')+'侧安检',x,y+12,sel?gold:white,16);
      const q=g.qs[i].remaining,count=q.filter(p=>p.type==='case').length;
@@ -452,6 +462,7 @@ const transferView=(()=>{
    tiles(metro.z,end,1);
    ceiling(-200,end,false);
    metroWalls(-200,end,false);
+   if(a.opening)drawPlatformStairs(c,v);
    gates(metro)
   }else{
    if(z>landing-105)security();

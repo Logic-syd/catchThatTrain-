@@ -1,6 +1,6 @@
 const art=(()=>{
  const ink='#192239',white='#fff8df',green='#11786f',mint='#72e7bf',gold='#ffc341',red='#ee6151',deep='#364d67',blue='#6e91b1',mist='#cde1e0';
- let c,t;
+ let c,t,forkLayer;
  function r(x,y,w,h,color){c.fillStyle=color;c.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h))}
  function plate(x,y,w,h,body,edge=ink){
   r(x+2,y,w-4,h,edge);r(x,y+2,w,h-4,edge);r(x+2,y+2,w-4,h-4,body)
@@ -579,7 +579,7 @@ const art=(()=>{
  function scanner(s){
   const {x,y,kind,name}=s,bag=kind==='bag';
   const flash=Math.sin(t*7)>0;
-  if(kind==='steady'){
+  if(kind==='steady'||kind==='excuse'){
    plate(x-48,y-25,96,50,ink,flash?gold:white);
    plate(x-46,y-23,92,46,'#ffb835');
    r(x-41,y-20,82,3,'#fff0ab');r(x-42,y+16,84,4,'#c95727');
@@ -722,6 +722,7 @@ const art=(()=>{
   return passengerX
  }
  function pursuit(a,view){
+  if(a.fork||(a.turn&&a.turn.revealAt==null)){drawExitFork(c,view,a);return}
   const transfer=a.stage<3;
   if(transfer)transferView.paint(c,a,view);
   else hallView.paint(c,a,view);
@@ -762,7 +763,21 @@ const art=(()=>{
    }
    c.restore()
   }
-  if(a.stage===0&&a.z<=160)drawMetroCar(c,view,a)
+  if(a.stage===0&&a.z<=160)drawMetroCar(c,view,a);
+  // Blend the whole junction away as the camera turns, keeping the
+  // runner and controls crisp in front of both environments.
+  // Finish the dissolve even if the player releases the rail halfway.
+  if(a.turn&&a.t-a.turn.revealAt<.2){
+   if(!forkLayer)forkLayer=document.createElement('canvas');
+   if(forkLayer.width!==360||forkLayer.height!==view.h){
+    forkLayer.width=360;forkLayer.height=view.h
+   }
+   const layer=forkLayer.getContext('2d');
+   layer.imageSmoothingEnabled=false;
+   drawExitFork(layer,view,a);
+   c.save();c.globalAlpha=smooth(Math.min((1-a.turn.progress)/.45,1-(a.t-a.turn.revealAt)/.2));
+   c.drawImage(forkLayer,0,0);c.restore()
+  }
  }
  function draw(canvas,a){
   c=canvas.getContext('2d',{alpha:false});c.imageSmoothingEnabled=false;
@@ -806,7 +821,8 @@ const art=(()=>{
    const still=a.speed<5||a.belt||a.ride?.belt||a.onEscalator&&!a.ride.walking;
    const reply=a.caught?.encounter.reply??0;
    const bow=Math.round(5*smooth(reply/.21)*(1-smooth((reply-.29)/.28)));
-   const dir=Math.abs(a.face)>.3?a.face:lean*1.6;
+   const squeezing=a.opening&&a.z>PLATFORM.wait&&a.z<190&&!a.caught&&a.speed>0;
+   const dir=squeezing?a.opening.side:Math.abs(a.face)>.3?a.face:lean*1.6;
    if(hall&&!a.caught&&!a.slip){
     const stride=a.stride,brake=stride.brake/HALL.plant;
     const dash=a.running||a.coasting;
@@ -834,6 +850,11 @@ const art=(()=>{
    c.save();c.translate(9,-9);plate(x+14,hy-45,17,16,green);r(x+18,hy-37,2,2,white);r(x+20,hy-35,3,2,white);r(x+22,hy-37,2,2,white);r(x+24,hy-39,2,2,white);r(x+26,hy-41,2,2,white);c.restore();
   }
   if(a.needs&&!a.caught)scanner(hotspot(a,h));
+  if(a.inDoor&&a.opening.called!=null&&!a.caught){
+   const gap=view.project(180+60*a.opening.side,150);
+   const y=gap.y-13+Math.sin(t*9)*3;
+   hintArrow(gap.x,y,green);hintArrow(gap.x,y+8,gold)
+  }
   if(a.ride?.pram?.helped){
    const p=a.ride.pram;
    const pos=view?.project(a.gate.xs[a.ride.lane],a.z+74,85);
@@ -874,7 +895,7 @@ const art=(()=>{
    }
   }
   if(a.rebuke&&!a.caught&&!a.fall&&!a.needs&&!a.ride)brush(a,x,hy);
-  else if(!a.focus&&(!a.locked||a.fall)&&!a.detouring)for(const p of a.waves){
+  else if(!a.focus&&!a.inDoor&&(!a.locked||a.fall)&&!a.detouring)for(const p of a.waves){
    if(a.fall&&!(a.fall.water?p.type==='cleaner':p.hit&&p.type==='cross'))continue;
    if(p.part>a.stage||p.met||p.z-a.z>205)continue;
    c.save();if(!view)c.translate(passengerX(p.z),0);
@@ -894,7 +915,7 @@ const art=(()=>{
   }
   if(!lesson){
    if(!view&&a.z<110)direction(29,'铁路出发',1,'#166456');
-   if(link&&(a.detouring||a.stage===0)){
+   if(link&&!a.turn&&(a.detouring||a.stage===0)){
     const next=link.travelled>link.post;
     direction(29,next?'返回商业街':'绕行 '+(link.length/12)+' 米',next?0:link.side,'#86442f')
    }else if(!view&&a.stage===1&&a.z<910)direction(29,'虹桥商业街',-1,'#694030');

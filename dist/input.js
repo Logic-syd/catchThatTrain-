@@ -9,6 +9,8 @@ const heldKeys=new Set();
 let started=false,learned=false,finishAt=0,shownReader=null;
 const isPractice=()=>game instanceof Practice;
 const touchDevice=navigator.maxTouchPoints>0;
+const options=window.location?.search?new URLSearchParams(window.location.search):null;
+const entry=options?.get('start'),classic=options?.get('view')==='top';
 try{learned=localStorage.getItem('hq-lesson-v3')==='done'}catch{}
 let movePointer=null,actionPointer=null,pressAt=0;
 const heldAxis=()=>Number(heldKeys.has('KeyD')||heldKeys.has('ArrowRight'))-Number(heldKeys.has('KeyA')||heldKeys.has('ArrowLeft'));
@@ -200,6 +202,7 @@ function guide(a){
  setText(el('stage'),'新手练习');
 }
 function sprintLabel(a){
+ if(a.fork)return ['选方向',touchDevice?'点上方路牌':'按 A / D'];
  if(a.caught?.encounter.brief)return ['前方受阻','拉扯中'];
  if(a.needs==='steady')return ['扶梯急停',touchDevice?'点车上方':'按 E 扶车'];
  if(a.caught)return ['冲刺',a.caught.encounter.reply!=null?'等一下':a.caught.type==='child'?'被拦住了':'被拉住了'];
@@ -222,15 +225,24 @@ function sprintLabel(a){
  if(a.holding&&a.block)return ['前方受阻','左右滑动'];
  return ['按住冲刺',touchDevice?'松开蓄力':'空格键'];
 }
-// The same world coordinates drive the drawing and its single accessible
-// hit target. No global pointer handler is attached to the station.
+// The signs and the readers own their hit areas. Touching the surrounding
+// station cannot move the runner or select the wrong passage.
 const reader=el('reader');
 function syncReader(a){
+ for(const side of [-1,1]){
+  const button=el(side<0?'forkLeft':'forkRight');
+  button.hidden=!a.fork||phone.open||!!phone.call||mode!=='run'||!!a.outcome;
+  if(button.hidden)continue;
+  const spot=a.forkSpot(side,world.height);
+  button.style.left=spot.left+'px';button.style.top=spot.top+'px';
+  button.style.width=spot.w+'px';button.style.height=spot.h+'px';
+  button.setAttribute('aria-label',(side<0?'向左，':'向右，')+spot.name)
+ }
  if(phone.call){reader.hidden=true;shownReader=null;return}
  const spot=phone.open?null:art.hotspot(a,world.height);
  if(!spot){reader.hidden=true;shownReader=null;if(movePointer)movePointer.atReader=null;return}
  // A few pixels of thumb wobble shouldn't make a lit reader disappear.
- if(spot.kind!=='apology'&&movePointer&&!movePointer.atReader)movePointer.atReader={target:movePointer.target,lane:a.x};
+ if(spot.kind!=='apology'&&spot.kind!=='excuse'&&movePointer&&!movePointer.atReader)movePointer.atReader={target:movePointer.target,lane:a.x};
  if(!shownReader||shownReader.x!==spot.x||shownReader.y!==spot.y||shownReader.kind!==spot.kind){
   reader.style.left=spot.left+'px';reader.style.top=spot.top+'px';
   reader.style.width=spot.w+'px';reader.style.height=spot.h+'px';
@@ -248,6 +260,7 @@ function tapReader(){
   phone.call='ringing';phone.nextRing=game.t;
   reader.blur();update();return
  }
+ if(now.kind==='excuse')startClock();
  if(game.interact(shownReader.kind)){reader.blur();update()}
 }
 reader.addEventListener('pointerdown',e=>{
@@ -261,10 +274,12 @@ const lookup=el('lookup');
 let phone;
 function startClock(){
  if(started)return;
- if(game.hallOnly||game.rushStart)wake();
+ wake();
  started=true;prev=performance.now();acc=0
 }
 function quickReply(a){
+ if(a.fork||a.turn)return '刚出闸，找路呢！';
+ if(a.climbing)return '在上楼，快到出站口了！';
  if(a.stage===4&&a.needs==='end')return '到检票口啦！';
  if(a.stage>=3)return '在找 '+a.ticketGate+'，快到了！';
  if(a.stage===2)return a.belt||a.ride?'等拿包呢！':'在过安检啦！';
@@ -293,6 +308,12 @@ function phoneTap(id,fn){
  button.onclick=e=>{if(!e?.detail)fn()}
 }
 phoneTap('lookup',togglePhone);
+function takeWay(side){
+ if(mode!=='run'||phone.open||phone.call||!game.chooseDirection(side))return;
+ el(side<0?'forkLeft':'forkRight').blur();update()
+}
+phoneTap('forkLeft',()=>takeWay(-1));
+phoneTap('forkRight',()=>takeWay(1));
 function answerMom(){
  if(mode!=='run'||phone.call!=='ringing')return;
  phone.call='talking';tone(880,.09,.04);update()
@@ -370,7 +391,7 @@ function showThread(a){
 function syncNotices(a){
  const {chats,notices}=phone;
  const alert=chats.alert,banner=el('banner'),offer=notices.offer;
- const allowed=mode==='run'&&a.canUsePhone&&!phone.open&&!phone.call&&!a.needs;
+ const allowed=mode==='run'&&a.canUsePhone&&!phone.open&&!phone.call&&(!a.needs||a.needs==='excuse');
  const important=alert&&(alert.at===0?a.t>=.55&&a.t<2.8:a.t-alert.at<=2.1)&&chats.threads[alert.id].unread;
  // Leave the banner clear for the next incoming chat, even in a short gap.
  const quietGap=notices.banner||!chats.queue.length||chats.queue[0].at-a.t>=1.2;
@@ -430,21 +451,22 @@ function syncPhone(a){
 function phoneHint(a,touch){
  if(phone.call==='ringing')return touch?'妈妈来电话了，处理后再刷码':'按 1 接听，或按 2 挂断并回微信';
  if(phone.call==='talking')return touch?'点一下回话，挂断后再刷码':'按 1 回话并挂断，再按 E 刷码';
- if(a.needs==='metro'&&phone.handledCall&&!phone.open&&a.lane===a.gate.direct)
+ if(a.needs==='metro'&&phone.handledCall&&!phone.open&&(a.gate.concourse||a.lane===a.gate.direct))
   return touch?'电话结束了，再点一次闸机刷码':'电话结束了，再按 E 刷码';
  if(phone.open){
-  if(a.needs)return '收起手机，再'+shownAction(a.needs);
   if(phone.notices.offer)return touch?'点广告右上角的 × 看时间':'点 × 或按 Esc 关闭广告';
+  if(a.fork)return '收起手机，抬头看路牌选方向';
+  if(a.needs)return '收起手机，再'+shownAction(a.needs);
   if(a.block)return '前面被挡住了！收起手机看路';
   if(a.focus&&a.gate.kind==='end')return '收起手机，找 '+a.ticketGate+' 检票口';
   return a.forward&&a.speed>0?'还在往前跑，记得看路！':'看手机时也在走表，点收起继续'
  }
  if(!a.canUsePhone||a.needs||a.block||a.wet||a.slip||a.detouring)return '';
- if(a.focus&&a.gate.kind==='metro'&&a.lane===a.gate.direct&&a.gate.qs[a.lane].remaining.length&&a.speed===0&&!phone.chats.momReplied)
+ if(a.focus&&a.gate.kind==='metro'&&(a.gate.concourse||a.lane===a.gate.direct)&&a.gate.qs[a.lane].remaining.length&&a.speed===0&&!phone.chats.momReplied)
   return touch?'趁排队，点手机回妈妈，免得她打来':'趁排队，按 Q 回妈妈，免得她打来';
  return ''
 }
-function shownAction(kind){return ({metro:'刷码出站',check:'刷身份证',bag:'拿回黄包',end:'刷证检票',steady:'扶一把'})[kind]}
+function shownAction(kind){return ({excuse:'喊借过',metro:'刷码出站',check:'刷身份证',bag:'拿回黄包',end:'刷证检票',steady:'扶一把'})[kind]}
 function update(){
  const a=game,action=a.needs,lesson=isPractice();
  const learnLeft=lesson&&a.lesson<2;
@@ -458,8 +480,9 @@ function update(){
   setText(el('clockLabel'),a.checkedInAt!=null?'检票成功':a.closingSoon?'即将停检':'正在检票');
   setText(el('stage'),a.ticketGate?'杭州东 · '+a.ticketGate:'去杭州东');
   setText(el('meter'),a.landmark+' · '+a.left+'米');
-  const prompt=!touchDevice&&action&&!a.caught&&!(action==='metro'&&a.lane!==a.gate.direct)?'点击亮起处或按 E '+shownAction(action):a.hint(touchDevice);
-  const first=a.rushStart?(touchDevice?'按住蓝轨，左右滑开，赶去上楼！':'按住 W 起跑，左右移，赶去上楼！'):
+  const prompt=!touchDevice&&action&&!a.caught&&!(action==='metro'&&!a.gate.concourse&&a.lane!==a.gate.direct)?'点击亮起处或按 E '+shownAction(action):a.hint(touchDevice);
+  const first=a.inDoor?a.hint(touchDevice):
+   a.rushStart?(touchDevice?'按住蓝轨，左右滑开，赶去上楼！':'按住 W 起跑，左右移，赶去上楼！'):
    a.hallOnly?(touchDevice?'按蓝轨起跑，松黄键减速，松蓝轨停':'按 W 起跑，松空格减速，松 W 停'):
    (touchDevice?'按住蓝轨下车，看手机也会开始计时':'按住 W 下车，按 Q 查票也会开始计时');
   const immediate=wait?first:phoneHint(a,touchDevice);
@@ -468,10 +491,13 @@ function update(){
   if(!cue)setText(el('hint'),immediate||prompt);
  }
  const target=el('opening');
- target.hidden=!a.precision;
+ const door=a.inDoor&&a.opening.called!=null;
+ target.hidden=!a.precision&&!door;
+ if(door)target.style.left=((130+a.opening.side*61)*100/260)+'%';
  if(a.precision)target.style.left=((a.gate.xs[a.gate.direct]-50)*100/260)+'%';
- const moveLabel=a.stage===3&&a.speed>HALL.jog+8?'松开急停':'左右滑动';
+ const moveLabel=door?'滑向绿线':a.stage===3&&a.speed>HALL.jog+8?'松开急停':'左右滑动';
  setText(el('moveLabel'),a.caught?.encounter.brief?'被拽住了':a.caught?(a.caught.encounter.reply==null?'先道歉':'鞠躬中'):a.onEscalator?(a.ride.walking?'向上走':'随梯上行'):!a.forward?'按住前进':a.locked?'保持按住':a.precision?'对准绿线':a.focus?'滑动选路':moveLabel);
+ if(a.fork)setText(el('moveLabel'),'看路牌');
  const pos=movePointer&&!a.locked?movePointer.target:a.x;
  el('thumb').style.left=((pos-50)*100/260)+'%';
  const [label,sub]=sprintLabel(a);
@@ -479,7 +505,7 @@ function update(){
  const sprint=el('act'),available=a.sprintButtonActive;
  sprint.classList.toggle('quiet',!available);
  sprint.setAttribute('aria-disabled',String(!available));
- el('forward').classList.toggle('guide',wait||(lesson&&!action&&(learnLeft||a.gate.ready||!a.forward)));
+ el('forward').classList.toggle('guide',wait&&!a.inDoor||door&&!a.forward||(lesson&&!action&&(learnLeft||a.gate.ready||!a.forward)));
  sprint.classList.toggle('guide',available&&lesson&&a.lesson===2&&a.forward&&!a.holding);
  showEnergy(a);
  syncReader(a);
@@ -567,7 +593,7 @@ function showMenuControls(){
  setText(el('level'),normal?'普通模式':'压线模式');
  el('level').setAttribute('aria-label',normal?'普通模式，切换到压线模式':'压线模式，切换到普通模式');
  setText(el('launch'),'去赶车');
- setText(el('introText'),normal?'下地铁了，趁排队看一眼手机！':'下地铁就晚了，抓紧查票！');
+ setText(el('introText'),classic?'下地铁了，别错过检票！':normal?'先喊借过，挤下车再上楼刷码！':'快挤下车，出闸后看路牌！');
 }
 function title(){
  el('learned').hidden=true;showMenuControls();
@@ -587,7 +613,7 @@ function result(){
  el('name').hidden=true;el('cover').hidden=false;el('play').hidden=true;
  el('endcard').hidden=false;el('intro').hidden=true;
  const win=game.outcome==='win',k=game.rushStart?'hq-rush-v1':game.hallOnly?(game.crowded?'hq-hall-v2':'hq-hall-v1'):
-  (game.crowded?'hq-run-v6-':'hq-run-v5-')+limit;
+  (game.opening?'hq-run-v7-':game.crowded?'hq-run-v6-':'hq-run-v5-')+limit;
  let best=0;
  try{best=Number(localStorage.getItem(k))}catch{}
  if(!(best>0&&best<game.limit))best=0;
@@ -600,7 +626,9 @@ function result(){
  const title=win?STATION.clock(game.time)+' 通过 '+game.ticketGate:game.missedAction==='end'?'就差最后一次刷证！':'还差 '+game.left+' 米…';
  setText(el('score'),title);
  const idle=game.events.find(r=>r.name==='check');
- const tips=game.missedAction==='steady'?'婴儿车歪了，点车上方的「扶一把」能更快通行。':
+ const tips=game.inDoor?'先点「借过！」，再按住蓝轨滑到绿线，趁有空隙挤下车。':
+  game.fork?'出闸后点「铁路出发」的路牌，就能走进商业街。':
+  game.missedAction==='steady'?'婴儿车歪了，点车上方的「扶一把」能更快通行。':
   game.caught?.encounter.jostle?(game.caught.encounter.brief?'撞上人会被拉住。提前松开冲刺，留出转身的空间。':'撞到老人了！点「对不起！」，等松手后再绕开。'):
   game.caught?.type==='child'?'看到球滚出来，先停一下，等孩子跑过去。撞到人要记得道歉。':
   game.caught?'看到一家三口牵手，松开冲刺，提前从旁边绕开。撞到了就点「对不起！」。':
@@ -663,6 +691,9 @@ for(const evt of ['pointerup','pointercancel','lostpointercapture']){
 function onKey(e){
  const code=e.code,down=e.type==='keydown';
  if(down&&!e.repeat){
+  if(mode==='run'&&game.fork&&['KeyA','KeyD','ArrowLeft','ArrowRight'].includes(code)){
+   e.preventDefault();takeWay(code==='KeyA'||code==='ArrowLeft'?-1:1);return
+  }
   if(mode==='run'&&phone.call&&(code==='Digit1'||code==='Digit2')){
    e.preventDefault();
    if(code==='Digit2')finishMomCall(true);
@@ -734,8 +765,6 @@ function frame(ts){
  requestAnimationFrame(frame)
 }
 window.addEventListener('resize',size);renderSound();size();
-const options=window.location?.search?new URLSearchParams(window.location.search):null;
-const entry=options?.get('start'),classic=options?.get('view')==='top';
-if(entry==='hall'||entry==='rush')start(false,entry==='hall',entry==='rush');
+if(entry==='hall'||entry==='rush'||entry==='metro')start(false,entry==='hall',entry==='rush');
 requestAnimationFrame(frame)
 })();

@@ -82,6 +82,7 @@ for (const start of ['practice', 'go']) test(start + ' accepts either touch orde
   assert.equal(button.classList.contains('quiet'), false);
   assert.equal(button.attrs['aria-disabled'], 'false');
   assert.equal(ui.text('actLabel'), '按住冲刺');
+  if (start === 'go') ui.tap('reader');
   ui.touch('act', 'down', 1);
   ui.tick(80);
   assert.equal(g.z, 0);
@@ -122,6 +123,59 @@ for (const start of ['practice', 'go']) test(start + ' accepts either touch orde
   }
 });
 
+test('mobile metro entry waits for the shout, preserves the gap on pause and takes a swipe to leave', () => {
+  const ui = boot(505, undefined, () => 12, '?start=metro');
+  const g = ui.inspect().game;
+  assert.equal(g.needs, 'excuse');
+  assert.match(ui.text('hint'), /借过/);
+  assert.ok(!ui.hidden('reader') && ui.hidden('opening'));
+  ui.tick(800);
+  assert.equal(g.t, 0);
+  ui.tap('reader');
+  ui.tick(400);
+  assert.ok(ui.hidden('reader') && !ui.hidden('opening'));
+  assert.equal(g.z, 0);
+  const snapshot = JSON.stringify([g.t, g.opening, g.waves]);
+  ui.win.send('pagehide');
+  ui.tick(4000);
+  assert.equal(ui.inspect().mode, 'paused');
+  ui.click('resume');
+  assert.equal(JSON.stringify([g.t, g.opening, g.waves]), snapshot);
+  ui.touch('forward', 'down', 1);
+  ui.elements.forward.send('pointermove', '', {pointerId:1, clientX:130 + g.opening.side * 64});
+  ui.tick(850);
+  ui.tick(900);
+  assert.ok(g.z > 130 && ui.hidden('opening') && !g.bump);
+});
+
+test('fork signs wait for a fresh tap after using the phone or returning from pause', () => {
+  const ui = boot(507, undefined, () => 12, '?start=metro');
+  const g = ui.inspect().game;
+  g.z = g.gate.z;
+  g.passage(g.gate);
+  ui.touch('forward', 'down', 1);
+  ui.tick(600);
+  const route = g.fork.direct === 1 ? 'forkRight' : 'forkLeft';
+  assert.match(ui.elements[route].attrs['aria-label'], /铁路出发/);
+  ui.tap('lookup');
+  assert.ok(ui.hidden('forkLeft') && ui.hidden('forkRight'));
+  ui.tap(route);
+  assert.ok(g.fork);
+  ui.tap('lookup');
+  ui.click('pause');
+  ui.tap(route);
+  assert.ok(g.fork);
+  ui.click('resume');
+  assert.ok(!ui.hidden(route));
+  ui.tap(route);
+  ui.tick(600);
+  assert.ok(ui.hidden('forkLeft') && ui.hidden('forkRight'));
+  assert.equal(g.turn.progress, 0);
+  ui.touch('forward', 'down', 2);
+  ui.tick(1000);
+  assert.ok(!g.turn && !g.detouring && g.z > g.gates[0].z);
+});
+
 test('sprint stays available during metro lane selection and returns after scanning and crossing', () => {
   const ui = boot(501);
   ui.click('go');
@@ -152,6 +206,8 @@ test('sprint stays available during metro lane selection and returns after scann
   ui.key('KeyE');
   ui.tick(800);
   assert.equal(g.stage, 1);
+  assert.ok(g.fork);
+  ui.tap(g.fork.direct===1?'forkRight':'forkLeft');
   assert.equal(button.classList.contains('quiet'), false);
   ui.down('Space');
   ui.tick(100);
@@ -590,10 +646,14 @@ test('pause freezes a fall and retry starts on the feet without buffered input',
   const ui = boot(1001);
   ui.click('go');
   const { game } = ui.inspect();
+  ui.key('KeyE');
   ui.down('KeyW');
   ui.down('Space');
-  game.place(100);
-  for (let i = 0; i < 60 && !game.fall; i++) ui.tick(50);
+  game.place(180 + game.opening.side * 64);
+  for (let i = 0; i < 60 && !game.fall; i++) {
+    if (game.z > 210) game.place(100);
+    ui.tick(50);
+  }
   assert.ok(game.fall);
   assert.equal(ui.text('actSub'), '摔倒了');
   const { age } = game.fall, { z } = game;
@@ -851,6 +911,8 @@ for (const late of [false,true]) test(late ? 'a last-second scan holds at 18:54:
       assert.equal(ui.hidden('gateNumber'), false);
       assert.equal(ui.hidden('phone'), true);
     }
+    if (g.inDoor) g.place(180 + g.opening.side * 64);
+    if (g.fork) ui.key(g.fork.direct===1?'KeyD':'KeyA');
     if (g.needs) {
       if (g.needs === 'end') {
         ui.up('KeyW');

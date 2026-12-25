@@ -128,7 +128,7 @@ class RunNotices{
  }
  open(a,fromChat){
   this.banner=null;
-  if(fromChat||a.needs||a.time<=4||!this.order.length||a.t<this.eligibleAt)return;
+  if(fromChat||(a.needs&&a.needs!=='excuse')||a.time<=4||!this.order.length||a.t<this.eligibleAt)return;
   if(--this.opensUntilOffer>0)return;
   this.offer=offers[this.order.shift()];
   this.eligibleAt=a.t+12;
