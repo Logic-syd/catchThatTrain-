@@ -286,3 +286,66 @@ footer{height:166px;flex-shrink:0;padding:0 10px 12px;background:var(--ink);colo
 #box.short .key{height:56px}
 #box.short #stats{padding:7px 4px}
 @media (hover:hover){.key:hover{filter:brightness(1.05)}}
+/* Three travellers share the station board. Keep the centre of the
+   platform clear so even a short display shows the whole character. */
+#roles{top:62px;bottom:auto;inset-inline:9px}
+#roles button{width:109px;height:40px}
+#name h1{margin-top:11px}
+#box.short #name h1{font-size:30px;margin-top:8px}
+#box.short #roles{top:51px}
+#boardingTip.travel{display:grid;grid-template-columns:1fr 102px;grid-template-rows:1fr 1fr;gap:0 6px;text-align:left}
+.travel #introText,.travel #street{white-space:nowrap;grid-column:1;font-size:14px}
+#albumOpen{grid-column:2;grid-row:1/3;font-size:15px;line-height:1;height:100%;max-height:47px;color:#ffdd85;border:2px solid #557688;background:#263d58;border-radius:6px;box-shadow:inset 0 -3px #162139}
+#stationBoard .photographed::before{background:#176461;box-shadow:0 0 0 1px #8df8db}
+#stationBoard .photographed::after{width:12px;height:10px;right:6px;top:7px;transform:none;border:0;background:#ffe48b;clip-path:polygon(0 100%,0 20%,24% 20%,24% 0,68% 0,68% 20%,100% 20%,100% 100%,51% 100%,51% 76%,68% 76%,68% 41%,32% 41%,32% 76%,51% 76%,51% 100%)}
+#outing,#album{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--ink);color:var(--paper)}
+#outing .rail button,#album .rail button{align-self:stretch;color:#a6e3d8;min-width:57px;text-align:left}
+#outing .rail #nightSound{min-width:34px;width:34px;height:34px;align-self:center}
+#outing #nightPause,#nightTime,#albumCount{justify-content:flex-end;text-align:right;min-width:57px;color:var(--gold)}
+#nightScene{height:306px;flex:none}
+#nightStrip{background:#29445d;border-block:3px solid #111b31;font-size:16px;line-height:34px;text-align:center;color:#a6eddc}
+#nightCard{flex:1;display:grid;grid-template-rows:minmax(0,1fr) clamp(118px,50%,152px);gap:7px;padding:4px 11px 12px;color:var(--ink)}
+#nightText{align-self:center;line-height:1.42;padding:0 6px}
+#nightLead{font-weight:400;color:#ffd567;font-size:17px}
+#nightQuote{font-size:18px;color:var(--paper);margin:3px 0 0;white-space:pre-line}
+#box.short #nightQuote{font-size:17px}
+#nightChoice{display:grid;grid-template-rows:repeat(2,1fr);gap:6px}
+#box #nightChoice .key,#box #alarms .key{height:100%;display:flex;align-items:center;text-align:left;justify-content:space-between;font-size:20px;padding:0 12px 3px}
+#nightCard small{font-size:14px;color:#235056}
+#nightCard .primary small{color:#67350c}
+#alarms{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+#box #alarms .key{flex-direction:column;justify-content:center;text-align:center;font-size:18px;padding:0 1px 5px;line-height:1.56}
+#alarms small:last-child{font-size:15px}
+#box #nightCard>.key{width:100%;align-self:center;height:76%;min-height:78px;font-size:24px}
+#box #wakeUp:disabled{background:#526e8b;box-shadow:inset 0 3px #7094b8,inset 0 -5px #354864;color:white;opacity:1}
+#box #shutter.hit,#box #wakeUp:enabled{background:#83f3ce;box-shadow:inset 0 4px #d4ffed,inset 0 -6px #327968,0 0 0 2px var(--gold)}
+#album{background:repeating-linear-gradient(45deg,#242f4d 0 11px,#243554 11px 12px)}
+#postcard{margin:auto 14px;transform:rotate(-1.5deg);background:var(--paper);padding:10px;box-shadow:0 8px #1119326e;color:var(--ink)}
+#souvenir{width:100%;background:#203459}
+#souvenirText{padding:10px 6px;line-height:1.5}
+#albumPlace{font-size:22px;border-bottom:2px dashed #c3ad85;padding:2px 0 8px;margin-bottom:9px}
+#albumStory{font-size:17px;white-space:pre-line;min-height:54px}
+#film{display:flex;gap:4px;justify-content:center;padding:11px 0;border-block:4px dashed #8a9db0;background:#10192d}
+#film button{border:2px solid #6c8499;border-radius:4px;background:var(--deep);width:52px;height:50px;font-size:14px}
+#film button[aria-pressed=true]{color:var(--ink);background:#ffd878;border-color:#fff2b0}
+#albumKeys{padding:15px 11px 18px;display:grid;grid-template-columns:1fr 1fr;gap:7px;color:var(--ink)}
+#albumKeys .key{font-size:20px}
+#wayHelp{position:absolute;bottom:9px;inset-inline:9px;display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#box #wayHelp button{height:56px;font-size:18px;line-height:1.1;padding-top:1px}
+#wayHelp small{font-size:14px;display:block;color:#264763;margin-top:1px}
+#wayHelp #routeAsk{background:#fff7d9;box-shadow:inset 0 -5px #dbbd78,inset 0 3px #fff,0 3px #17243b}
+#stopHere{display:flex;align-items:center;gap:3px;height:65px;min-width:139px;padding:2px 8px 4px 4px;border:3px solid #1a2a3e;border-radius:7px;background:#fff2c9;box-shadow:inset 0 -4px #d9b677,0 3px #18283a77;position:absolute;right:8px;top:9px;text-align:left}
+#stopIcon{width:38px;height:44px}
+#stopName{font-weight:400;font-size:18px}
+#stopPrice{font-size:14px;display:block;color:#83411c;margin-top:2px}
+#stopFill{position:absolute;height:5px;bottom:0;left:0;background:#159b76}
+#stopHere.resting{background:#cdf6e2;box-shadow:inset 0 -5px #a8cabc}
+#stopHere.resting small{color:#175449}
+#pocketMap{width:100%;margin-top:4px}
+#play.tourist #advisor .avatar{background:#fcb653;box-shadow:inset 0 0 0 2px #bb6b49}
+#play.tourist #advisor .avatar::before{inset:4px;clip-path:polygon(0 0,33% 20%,66% 0,100% 20%,100% 100%,66% 80%,33% 100%,0 80%);background:var(--green);width:auto;height:auto}
+#play.tourist #advisor .avatar::after{display:none}
+#play.tourist #hint.calling{font-size:15px;gap:6px}
+#play.tourist #energy{grid-template-columns:58px 1fr 47px;gap:5px}
+#play.tourist #energyState{font-size:14px;white-space:pre;line-height:15px}
+#play.tourist #energyState::first-line{color:var(--paper)}

@@ -18,7 +18,7 @@ const chapterView=(()=>{
  function spot(a,h){
   const kind=a.needs,tray=kind==='tray';
   const x=180,y=Math.round(h*.46);
-  return {x,y,left:x-120,top:y-66,w:240,h:135,kind,name:tray?(a.work?'按住放稳行李':'按住放稳黄包'):'确认 2F 出发'}
+  return {x,y,left:x-120,top:y-66,w:240,h:135,kind,name:tray?(a.profile?'按住放稳行李':'按住放稳黄包'):'确认 2F 出发'}
  }
  function action(c,a,h){
   const {rect,box,label}=tools(c),{x,y}=spot(a,h);
@@ -35,7 +35,9 @@ const chapterView=(()=>{
    box(10,-10,98,20,steel,ice,2);
    for(let i=0;i<5;i++)rect(20+i*17,-4,9,7,'#243b5c');
    c.save();c.translate(Math.round(-61+120*smooth(f)),-5);
-   if(a.work){
+   if(a.tour){
+    touristView.carry(c,12,0,2);touristView.pack(c,-15,0,1.83)
+   }else if(a.work){
     workerView.luggage(c,6,0,1.9,a.work.gift);workerView.computer(c,-15,2,1.45)
    }else{
    box(-10,-49,20,15,ink,orange);
@@ -47,7 +49,7 @@ const chapterView=(()=>{
    if(f<.3)for(let i=0;i<9;i++)rect(-5+i,-27+i,4,18-2*i,yellow);
    box(-116,18,232,47,orange);
    rect(-113,21,226,32,yellow);
-   label(a.tray.held?'放稳再松手':a.work?'按住放行李':'按住放包',0,38,ink,21);
+   label(a.tray.held?'放稳再松手':a.profile?'按住放行李':'按住放包',0,38,ink,21);
    rect(-108,54,216,7,ink);rect(-108,54,f*216,7,mint)
   }else{
    label('2F',-69,-19,yellow,38);rect(-29,-47,2,52,color);

@@ -27,6 +27,7 @@ const hallView=(()=>{
   const skin=typeof cityArt!=='undefined'&&cityArt.theme(a);
   const navy=skin?.dark||'#263b55',slate=skin?.glass||'#486482',silver=skin?.light||'#a7bfcb';
   const {h,horizon,drop,X,Y,scale}=v;
+  const night=!!a.tour;
   const z=a.z,finish=a.gate.z,gate=scale(finish-z),back=scale(finish+610-z);
   const roof=drop+235,near=scale(-115);
   function r(x,y,w,b,color){
@@ -58,6 +59,10 @@ const hallView=(()=>{
   // Late sunshine through the departure hall's glass curtain wall.
   function windows(){
    const bottom=Y(back),top=Y(back,roof),sun=X(374,back);
+   if(night){
+    r(0,0,360,h,'#233052');
+    cityNight.panes(c,a.city.id,top,bottom-40*back,X(180,back)-180);
+   }else{
    r(0,0,360,h,skin?.sky||'#99c9dc');
    const colors=skin?[skin.sky,skin.ceiling,'#fffada',skin.floor,skin.trim,skin.light,skin.glass]:
     ['#86cce3','#acdce6','#d2ebe2','#fff0c1','#ffdb95','#ffbd7e','#efa178'];
@@ -80,6 +85,7 @@ const hallView=(()=>{
     r(x,Y(back,b),58*back,b*back,skin?.glass||'#aa8280');
     r(x,Y(back,b),12*back,b*back,'#ffd49f');
     r(x+4,Y(back,b-8),38*back,2,'#ffb780')
+   }
    }
    for(let i=-12;i<=12;i++){
     const x=X(180+i*113,back);
@@ -107,13 +113,13 @@ const hallView=(()=>{
    // Continuous raised skylight. Long seams, trusses and lights converge
    // together rather than sliding down a pre-painted background.
    const y=Y(back,roof);
-   r(0,0,360,y+1,skin?.glass||'#718fa4');
-   band(82,278,roof,skin?.sky||'#8bd2ea');
+   r(0,0,360,y+1,night?'#273657':skin?.glass||'#718fa4');
+   band(82,278,roof,night?'#1e2b51':skin?.sky||'#8bd2ea');
    for(const side of [-1,1]){
     const strip=(x,w,k)=>band(180+side*x,180+side*(x+w),roof,k);
-    strip(0,4,slate);strip(5,3,light);strip(52,5,'#b6edf7');
-    strip(92,16,navy);strip(93,7,cream);strip(108,328,skin?.ceiling||'#d9ddd4');
-    for(let j=112;j<440;j+=21){strip(j,3,'#9bafba');strip(j+4,3,'#fcf1d9')}
+    strip(0,4,slate);strip(5,3,light);strip(52,5,night?'#586f98':'#b6edf7');
+    strip(92,16,navy);strip(93,7,cream);strip(108,328,night?'#435476':skin?.ceiling||'#d9ddd4');
+    for(let j=112;j<440;j+=21){strip(j,3,night?'#2d4262':'#9bafba');strip(j+4,3,night?'#8297ac':'#fcf1d9')}
     strip(156,15,slate);strip(158,9,cream);strip(186,23,'#688699');
     strip(197,7,navy);strip(241,45,slate);strip(248,21,'#ffd495');strip(252,12,cream);
     strip(337,26,navy);strip(341,14,'#adc7ca')
@@ -127,16 +133,17 @@ const hallView=(()=>{
   function tiles(){
    const edge=Y(back);
    r(0,edge,360,h-edge,'#91a7b2');
-   band(-295,655,0,skin?.stone||'#a5b8bc');band(12,348,0,skin?.floor||'#cad4d2');
+   band(-295,655,0,night?'#6c87a1':skin?.stone||'#a5b8bc');band(12,348,0,night?'#96abbe':skin?.floor||'#cad4d2');
+   if(night&&skin)band(12,348,0,skin.main+'2a')
    // Vary the stone across the light troughs, not the camera.
    for(let k=finish+595,n=0;k>=z-170;k-=74,n++){
     const s=scale(k-z),s2=scale(k-z-74),y=Y(s);
     if(y>h)break;
     if(n%2)band(14,346,0,'#718c9c19',s,s2);
-    if(n%6<3)band(-240,635,0,'#ffe7b34d',s,s2);
+    if(n%6<3)band(-240,635,0,night?'#dfeeff32':'#ffe7b34d',s,s2);
     if(n%6===1){
      const x=X(8,s),l=X(357,s);
-     poly('#fff4ba7d',x,y,l,y-6*s,X(357,s2),Y(s2),X(8,s2),Y(s2)+12*s);
+     poly(night?'#e1fcff58':'#fff4ba7d',x,y,l,y-6*s,X(357,s2),Y(s2),X(8,s2),Y(s2)+12*s);
     }
     r(0,y,360,Math.max(1,2*s),'#566f8266');
     if(s>.47)r(0,y+2*s,360,1,'#fff9e591')
@@ -147,7 +154,7 @@ const hallView=(()=>{
     if(skin){strip(104,34,skin.main+'2e');strip(105,3,skin.main+'95');strip(134,3,skin.main+'95')}
     strip(143,5,'#fff3c780');strip(155,1,slate);
     strip(69,29,'#ffeab04a');strip(80,5,'#fffbe67a');
-    strip(5,38,'#dbedf445');strip(47,4,'#f8ffed6e');
+    strip(5,38,night?'#677fc245':'#dbedf445');strip(47,4,'#f8ffed6e');
     for(let i=38;i<280;i+=76){
      strip(i,1.3,'#445f7588');strip(i+1.8,1.3,'#fffffa77')
     }

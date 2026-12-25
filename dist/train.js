@@ -1,5 +1,5 @@
 // Final shot on the departure platform. All signage and reflections live on the same pixel grid.
-function drawDeparture(c, seconds, win, ticketGate, city, work) {
+function drawDeparture(c, seconds, win, ticketGate, city, work, tour) {
   c.save();
   c.imageSmoothingEnabled=false;
   c.beginPath();c.rect(0,0,360,236);c.clip();
@@ -58,6 +58,13 @@ function drawDeparture(c, seconds, win, ticketGate, city, work) {
     // Reflected sunset runs along the roof; warm lighting and seat backs behind the glass.
     r(0,0,360,236,'#fffada');
     for(let i=0;i<9;i++)r(0,i*5,360,5,['#698caa','#89a6b8','#a7c7cb','#d0e0d9','#e5eddc','#fff0bc','#fffbde','#fff8df','#f7f7dc'][i]);
+    if(tour){
+     for(let i=0;i<8;i++)r(0,i*6,360,6,['#111f37','#273855','#314864','#425471','#61779c','#7d9bb8','#a7bfca','#cce0d4'][i]);
+     for(let j=0;j<7;j++){
+      const x=(j*110+Math.floor(t*22))%760-42;
+      r(x,14,39,7,'#92d0ef45');r(x+3,16,31,2,'#c7edff')
+     }
+    }
     r(0,26,360,2,white);r(0,33,360,2,'#d8c8a9');
     r(0,46,360,149,n);r(0,46,360,4,'#748ca5');r(0,50,360,3,v);
     r(0,189,360,6,ink);r(0,195,360,12,'#d4e4e0');r(0,203,360,4,'#aec7ce');
@@ -81,7 +88,10 @@ function drawDeparture(c, seconds, win, ticketGate, city, work) {
     };
     c.save();c.beginPath();c.rect(22,67,202,110);c.clip();
     seat(29,91);seat(159,100);
-    if(work){
+    if(tour){
+      touristView.portrait(c,109,212,2.52,t,'sit');
+      touristView.pack(c,185,173,2.3)
+    }else if(work){
       workerView.portrait(c,109,219,2.7,t,1,true);
       if(work.gift)workerView.bundle(c,184,167,2.25,work.gift)
     }else{
@@ -134,6 +144,7 @@ function drawDeparture(c, seconds, win, ticketGate, city, work) {
       r(x+5,y-4,9,4,'#965e74');
       for(let j=y+2;j<133;j+=5){r(x+7,j,2,2,clay);r(x+11,j,2,2,i%4?clay:sun)}
     }
+    if(tour)cityNight.panes(c,city.id,19,136,0);
     for(let i=0;i<36;i++)disk(i*11,132-i%4,8+i%6,'#464563');
     for(let y=119;y<151;y+=10)r(0,y,360,1,v);
     for(let x=4;x<360;x+=36)r(x,116,2,28,n);
@@ -185,6 +196,10 @@ function drawDeparture(c, seconds, win, ticketGate, city, work) {
     // Reverse three-quarter view. Cap, white patch and pack match the running student.
     p('#826379',0,225,78,208,126,210,133,217,46,236,0,236);
     box(65,210,74,10,'#73536c',4);
+    if(tour){
+      touristView.actor(c,{tour,speed:0},99,208,2.34,t,0,3);
+      c.restore();return
+    }
     if(work){
       workerView.actor(c,{work,speed:0},99,211,2.42,t,0,2);
       c.restore();return

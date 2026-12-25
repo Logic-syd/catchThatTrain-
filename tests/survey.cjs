@@ -5,13 +5,23 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const {Rush}=require('../dist/game.js');
 const {Packing,Workday}=require('../dist/work.js');
+const {Tourist,NightTrip}=require('../dist/tourist.js');
 const {env}=process;
 const hours=(env.HOURS||'12,7,10,16,19').split(',').map(Number);
 const count=+(env.COUNT||30),seeds=env.SEEDS?env.SEEDS.split(',').map(Number):Array.from({length:count},(_,i)=>Math.imul(i+1+Number(env.OFFSET||0),2654435761)>>>0);
-const reaction=+(env.DELAY||.22),hold=+(env.STEP||7);
+// The profile adds uncertainty to the traveller's decisions without ever
+// consuming a random number from the game. Compare identical crowds.
+const style=env.TOURIST&&({
+ fluent:{read:.7,wrong:0,miss:0,rest:0,delay:.27,step:12},
+ new:{read:2.2,wrong:.08,miss:.1,rest:.28,delay:.52,step:18},
+ distracted:{read:3.2,wrong:.23,miss:.26,rest:.54,delay:.82,step:26}
+})[env.STYLE];
+if(env.STYLE)assert(style,'Unknown tourist input model');
+const reaction=+(env.DELAY||style?.delay||.22),hold=+(env.STEP||style?.step||7);
 const cities=(env.CITY||'shanghai,beijing,guangzhou,hangzhou,wuhan,zhengzhou').split(',');
 const limits=(env.LIMITS||'54,45').split(',').map(Number);
 function steer(g,lane,last){
+ if(g.tour?.route.segment)return g.tour.route.segment.side>0?275:85;
  if(g.detouring)return 180+g.link.side*110;
  if(g.work?.atJoint(g))return 180+g.work.joint.side*(env.JAM?-108:108);
  if(g.focus){
@@ -58,9 +68,26 @@ function steer(g,lane,last){
  return last;
 }
 function simulate(city,seed,hour,limit){
+ let input=(seed^0x6a267162)>>>0;
+ function sample(){
+  input=(Math.imul(input,1664525)+1013904223)>>>0;
+  return input/4294967296
+ }
+ const stops=style&&{coffee:sample()<style.rest,seat:sample()<style.rest,wheel:true};
+ let lag=0,badChoices=0;
+ const seenPeople=new Set();
  const g=new Rush(seed,()=>{},limit,hour);
  g.crowdedRoute('full',city);
- if(env.WORKER){
+ if(env.TOURIST){
+  const trip=new NightTrip(g.city);
+  const nap=+(env.NAP??2);
+  if(nap){
+   trip.act('sleep');trip.act(nap);trip.tick(3);
+   if(env.MISS){trip.tick(4);assert(trip.act('return'))}
+   else assert(trip.act('wake'))
+  }else{trip.act('watch');trip.tick(2.2);trip.act('shutter')}
+  new Tourist(g,trip)
+ }else if(env.WORKER){
   const packing=new Packing(g.city);
   const choices=env.PACK||'101';
   for(let i=0;i<3;i++)packing.choose(i,choices[i]==='1');
@@ -72,7 +99,7 @@ function simulate(city,seed,hour,limit){
  g.setForward(true);g.setHold(!env.WALK);
  let last=180+g.opening.side*66,wait=0,sign=0,choices=0,lookups=0,prev='',z=0,idle=0,longest=0,at=[],stuck='';
  let seen=0;
- for(let frame=0;frame<10000&&!g.outcome;frame++){
+ for(let frame=0;frame<Math.max(10000,g.limit*120+2)&&!g.outcome;frame++){
   if(frame%hold===0){
    if(env.DEBUG&&(frame%120===0||prev!==[g.landmark,g.caught?.type,g.needs,g.fork?.kind,g.ride?.lane,g.block?.type].join('/'))){
     prev=[g.landmark,g.caught?.type,g.needs,g.fork?.kind,g.ride?.lane,g.block?.type].join('/');
@@ -89,6 +116,10 @@ function simulate(city,seed,hour,limit){
      assert(w.respond(g,w.call||w.request,action));seen=0
     }
    }else seen=0;
+   if(g.tour){
+    const kind=g.tour.available(g);
+    if(kind&&(stops?stops[kind]:kind==='seat'?env.SEAT:kind==='coffee'?env.COFFEE:env.REPAIR))assert(g.tour.begin(g,kind))
+   }
    if(g.needs){
     wait+=hold;
     if(wait>=120*(reaction+(g.needs==='steady'?.23:0))){
@@ -100,13 +131,26 @@ function simulate(city,seed,hour,limit){
     }
    }else wait=0;
    if(g.fork){
-    sign+=hold;
-    if(sign>=120*(reaction+.3)){
+    const maze=g.tour?.route;
+    if(maze?.active&&!maze.revealed&&!maze.reading&&!env.BLIND){
+     assert(maze.read(g,env.ASK?'ask':'sign',maze.rev))
+    }
+    if(!maze?.reading)sign+=hold;
+    if(sign>=120*(style?.read??(reaction+.3))){
      choices++;
-     g.chooseDirection(g.fork.direct*(choices===+env.WRONG?-1:1));sign=0;
+     const wrong=style?sample()<style.wrong:choices===+env.WRONG;
+     if(wrong)badChoices++;
+     g.chooseDirection(g.fork.direct*(wrong?-1:1));sign=0;
     }
    }else if(!g.locked){
-    last=steer(g,g.lane,last);
+    if(style&&!g.tour.route.active&&!g.focus&&!g.detouring){
+     for(const p of g.waves)if(p.part===g.stage&&!p.met&&p.z>=g.z&&p.z-g.z<=248&&
+       p.state!=='gone'&&p.state!=='hidden'&&!seenPeople.has(p)){
+      seenPeople.add(p);
+      if(sample()<style.miss)lag=frame+90
+     }
+    }
+    if(frame>=lag||g.focus||g.tour?.route.active)last=steer(g,g.lane,last);
     g.place(last);
    }
    if(!g.forward)g.setForward(true);
@@ -118,12 +162,13 @@ function simulate(city,seed,hour,limit){
    z=g.z;
   }
   g.tick(1/120);
+  if(g.tour)assert(g.energy>=0&&g.energy<=35&&g.tour.fatigue>=0&&g.tour.fatigue<=100);
   if(g.work)assert(g.energy>=0&&g.energy<=60&&g.work.reserve>=0&&g.work.reserve<=10);
   if(g.stage>0&&!at[g.stage-1])at[g.stage-1]=+g.t.toFixed(2);
   assert(g.x>=49&&g.x<=311,'out of bounds');
  }
  assert(g.outcome,'non-terminating game');
- return {city,seed,hour,limit:g.limit,won:g.outcome==='win',period:g.period,bump:g.bump,t:+g.elapsed.toFixed(2),z:Math.round(g.z),at,stuck,longest:+(longest/120).toFixed(2),landmark:g.landmark,need:g.needs,choices,lookups,events:g.events.map(e=>e.name)};
+ return {city,seed,hour,mode:limit===54?'normal':'tight',limit:g.limit,won:g.outcome==='win',period:g.period,bump:g.bump,t:+g.elapsed.toFixed(2),z:Math.round(g.z),at,stuck,longest:+(longest/120).toFixed(2),landmark:g.landmark,need:g.needs,choices,badChoices,lookups,events:g.events.map(e=>e.name)};
 }
 const mean=a=>a.length?(a.reduce((s,n)=>s+n,0)/a.length).toFixed(1):'–',total=[];
 for(const city of cities)for(const limit of limits){

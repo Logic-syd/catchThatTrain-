@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#162239">
-<title>我一定会赶上这趟车 · 大学生篇与打工人篇</title>
-<meta name="description" content="大学生赶车，打工人返工。两段旅程，六座忙碌的车站。从地铁车厢跑出来，穿过商业街，过安检、查检票口，赶在停检前刷证上车。">
+<title>我一定会赶上这趟车 · 大学生篇、打工人篇和游客篇</title>
+<meta name="description" content="大学生赶车，打工人返工，游客赶末班车。三段旅程，六座忙碌的车站。从地铁车厢跑出来，穿过商业街，过安检、查检票口，赶在停检前刷证上车。">
 <link rel="preload" href="arrival.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="main.css?v=35">
+<link rel="stylesheet" href="main.css?v=36">
 </head>
 <body>
 <main id="box">
@@ -29,6 +29,14 @@
 <button id="reader" hidden aria-keyshortcuts="E" aria-label="刷码"></button>
 <button id="forkLeft" class="way" hidden aria-keyshortcuts="A ArrowLeft"></button>
 <button id="forkRight" class="way" hidden aria-keyshortcuts="D ArrowRight"></button>
+<div id="wayHelp" hidden role="group" aria-label="确认铁路出发方向">
+ <button class="key" id="routeSign" aria-keyshortcuts="F">看指示牌<small>用时 8 秒</small></button>
+ <button class="key" id="routeAsk" aria-keyshortcuts="G">问站务<small>用时 12 秒</small></button>
+</div>
+<button id="stopHere" aria-keyshortcuts="E" hidden>
+ <canvas id="stopIcon" width="38" height="44" aria-hidden="true"></canvas>
+ <span><strong id="stopName"></strong><small id="stopPrice"></small></span><i id="stopFill"></i>
+</button>
 <section id="phone" hidden aria-label="我的手机">
  <section id="callScreen" hidden aria-label="妈妈的微信语音通话">
   <div class="callStatus" id="callStatus" role="status">微信语音来电</div>
@@ -88,6 +96,7 @@
     <button id="friend"><i aria-hidden="true" class="avatar friend"></i><span id="friendName">朋友</span><b id="friendCount" hidden></b></button>
     <button id="advisor"><i aria-hidden="true" class="avatar advisor"></i><span id="advisorName">辅导员</span><b id="advisorCount" hidden></b></button>
    </div>
+   <canvas id="pocketMap" width="292" height="124" hidden role="img"></canvas>
    <div id="messages" role="log" tabindex="0"></div>
    <button id="reply"></button>
    <div id="workActions" hidden>
@@ -128,6 +137,7 @@
 <div id="name"><h1>我一定会<span>赶上这趟车</span></h1><div id="roles" role="group" aria-label="选择角色">
  <button id="studentRole" aria-pressed="true">大学生篇</button>
  <button id="workerRole" aria-pressed="false">打工人篇</button>
+ <button id="touristRole" aria-pressed="false">游客篇</button>
 </div></div></div>
 <div id="intro">
 <div class="boardHead">
@@ -143,7 +153,7 @@
 <button id="station-wuhan" aria-pressed="false"><canvas id="icon-wuhan" width="44" height="48" aria-hidden="true"></canvas><span>武汉<small id="trait-wuhan">换层赶车</small></span></button>
 <button id="station-zhengzhou" aria-pressed="false"><canvas id="icon-zhengzhou" width="44" height="48" aria-hidden="true"></canvas><span>郑州东<small id="trait-zhengzhou">分区找号</small></span></button>
 </div>
-<p id="boardingTip"><span id="introText">先喊借过，挤下车再上楼刷码！</span><span id="street"></span></p>
+<p id="boardingTip"><span id="introText">先喊借过，挤下车再上楼刷码！</span><span id="street"></span><button id="albumOpen" hidden aria-controls="album">夜景册</button></p>
 <div id="choices">
 <button id="practice" class="key">不计时练习</button>
 <button id="go" class="key primary">直接赶车</button>
@@ -156,8 +166,51 @@
 <p id="quip"></p>
 <div id="stats"></div>
 <button id="again" class="key primary">重来</button>
-<div class="links"><button id="backHome" class="minor">回到选站</button></div>
+<div class="links">
+ <button id="backHome" class="minor">回到选站</button>
+ <button id="resultPhoto" class="minor" aria-controls="album" hidden>看刚拍的夜景</button>
+</div>
 </div></div>
+<section id="outing" aria-label="游客的末班车" hidden>
+ <div class="rail">
+  <button id="nightBack">‹ 选站</button>
+  <span id="nightTitle"></span>
+  <button class="mini" id="nightSound" aria-label="关闭声音"></button>
+  <button id="nightPause" hidden aria-keyshortcuts="P">暂停</button>
+  <span id="nightTime" class="amber">末班车</span>
+ </div>
+ <canvas id="nightScene" width="360" height="306" role="img"></canvas>
+ <div id="nightStrip"></div>
+ <div id="nightCard">
+  <div id="nightText" role="status"><strong id="nightLead"></strong><p id="nightQuote"></p></div>
+  <div id="nightChoice">
+   <button id="stayAwake" class="key primary">撑着不睡<small>拍夜景，记住第一段路</small></button>
+   <button id="takeNap" class="key">地铁上补觉<small>设闹钟，恢复体力</small></button>
+  </div>
+  <div id="alarms" hidden>
+   <button class="key" id="alarm3">提前 3 站<small>体力 +8</small><small>最稳妥</small></button>
+   <button class="key primary" id="alarm2">提前 2 站<small>体力 +14</small><small>睡一会</small></button>
+   <button class="key" id="alarm1">提前 1 站<small>体力 +20</small><small>容易坐过</small></button>
+  </div>
+  <button class="key primary" id="shutter" aria-keyshortcuts="Space" hidden>按快门</button>
+  <button class="key primary" id="wakeUp" aria-keyshortcuts="Space" hidden>快醒醒！</button>
+  <button class="key primary" id="turnBack" hidden>换到对面，坐回去</button>
+  <button class="key primary" id="alight" hidden>到站了，挤下车！</button>
+  <button class="key" id="nightResume" hidden>继续</button>
+ </div>
+</section>
+<section id="album" aria-label="旅行夜景册" hidden>
+ <div class="rail"><button id="albumBack">‹ 选站</button><span>我的夜景册</span><span id="albumCount" class="amber"></span></div>
+ <div id="postcard">
+  <canvas id="souvenir" width="360" height="208" role="img"></canvas>
+  <div id="souvenirText"><h2 id="albumPlace"></h2><p id="albumStory"></p></div>
+ </div>
+ <div id="film" role="group" aria-label="六站底片"></div>
+ <div id="albumKeys">
+  <button id="albumPrev" class="key">上一张</button>
+  <button id="albumNext" class="key primary">下一张</button>
+ </div>
+</section>
 <section id="packing" aria-label="返工前的玄关" hidden>
  <div class="rail">
   <button id="packBack" aria-label="返回选站">‹ 选站</button>
@@ -190,20 +243,22 @@
 <button id="menu" class="minor">回到选站</button>
 </div></div>
 </main>
-<script src="game.js?v=35"></script><script src="people.js?v=35"></script><script src="floor.js?v=35"></script>
-<script src="exit-link.js?v=35"></script><script src="cleaning.js?v=35"></script><script src="delivery.js?v=35"></script>
-<script src="carriage.js?v=35"></script><script src="shops.js?v=35"></script>
-<script src="concourse.js?v=35"></script><script src="route.js?v=35"></script>
-<script src="cross.js?v=35"></script><script src="elders.js?v=35"></script><script src="pram.js?v=35"></script>
-<script src="child.js?v=35"></script><script src="suitcase.js?v=35"></script><script src="coffee.js?v=35"></script>
-<script src="skyline.js"></script><script src="kid.js"></script><script src="train.js?v=35"></script>
-<script src="hall-seats.js?v=35"></script><script src="city-art.js?v=35"></script>
-<script src="hall-view.js?v=35"></script>
-<script src="platform.js?v=35"></script><script src="junction.js?v=35"></script>
-<script src="metro-car.js?v=35"></script><script src="car-riders.js?v=35"></script>
-<script src="arcade.js?v=35"></script><script src="transfer-view.js?v=35"></script>
-<script src="chapter-view.js?v=35"></script>
-<script src="work.js?v=35"></script><script src="worker-view.js?v=35"></script><script src="home.js?v=35"></script>
-<script src="render.js?v=35"></script><script src="wechat.js?v=35"></script><script src="departures.js?v=35"></script>
-<script src="input.js?v=35"></script>
+<script src="game.js?v=36"></script><script src="people.js?v=36"></script><script src="floor.js?v=36"></script>
+<script src="exit-link.js?v=36"></script><script src="cleaning.js?v=36"></script><script src="delivery.js?v=36"></script>
+<script src="carriage.js?v=36"></script><script src="shops.js?v=36"></script>
+<script src="concourse.js?v=36"></script><script src="route.js?v=36"></script>
+<script src="cross.js?v=36"></script><script src="elders.js?v=36"></script><script src="pram.js?v=36"></script>
+<script src="child.js?v=36"></script><script src="suitcase.js?v=36"></script><script src="coffee.js?v=36"></script>
+<script src="skyline.js"></script><script src="kid.js"></script><script src="train.js?v=36"></script>
+<script src="hall-seats.js?v=36"></script><script src="city-art.js?v=36"></script>
+<script src="hall-view.js?v=36"></script>
+<script src="platform.js?v=36"></script><script src="junction.js?v=36"></script>
+<script src="metro-car.js?v=36"></script><script src="car-riders.js?v=36"></script>
+<script src="arcade.js?v=36"></script><script src="transfer-view.js?v=36"></script>
+<script src="chapter-view.js?v=36"></script>
+<script src="work.js?v=36"></script><script src="worker-view.js?v=36"></script><script src="home.js?v=36"></script>
+<script src="tourist.js?v=36"></script><script src="tourist-view.js?v=36"></script>
+<script src="night.js?v=36"></script><script src="passage-view.js?v=36"></script>
+<script src="tourist-ui.js?v=36"></script><script src="render.js?v=36"></script><script src="wechat.js?v=36"></script><script src="departures.js?v=36"></script>
+<script src="input.js?v=36"></script>
 </body></html>

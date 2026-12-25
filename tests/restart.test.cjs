@@ -52,9 +52,12 @@ function boot(seed, localStorage, getHour = () => 12, search = '') {
   });
   vm.runInContext(read('game.js'), context);
   vm.runInContext(read('work.js'), context);
+  vm.runInContext(read('tourist.js'), context);
+  context.cityNight = { paint: noop, poster: noop, reset: noop };
+  vm.runInContext(read('tourist-ui.js'), context);
   vm.runInContext(read('wechat.js'), context);
   // Observe the closure without replacing game logic, the event handlers or the timer.
-  vm.runInContext(input.replace(/(['"])use strict\1;/, '$& window.inspect = () => ({game, mode});'), context);
+  vm.runInContext(input.replace(/(['"])use strict\1;/, '$& window.inspect = () => ({game, mode, trip, tourist});'), context);
   const tick = ms => frame(now += ms);
   const down = code => win.send('keydown', code), up = code => win.send('keyup', code);
   const key = code => { down(code); up(code); };
@@ -1381,5 +1384,68 @@ test('while carrying a parcel the same E key distinguishes tap, cancel and long 
   ui.down('KeyE');ui.tick(mode==='tie'?900:90);ui.up('KeyE');assert.equal(g.stage,3);
   assert.equal(g.work.parcel.bound,mode==='tie');
   assert.equal(g.work.parcel.carried,mode==='carry');
+ }
+});
+
+test('Tourist link opens a third role, practice is untimed and exiting returns to that role',()=>{
+ const ui=boot(531,null,()=>7,'?role=tourist&station=hangzhou');
+ assert.equal(ui.inspect().mode,'menu');
+ assert.equal(ui.elements.touristRole.attrs['aria-pressed'],'true');
+ assert.equal(ui.elements.studentRole.attrs['aria-pressed'],'false');
+ assert.equal(ui.elements.workerRole.attrs['aria-pressed'],'false');
+ assert.equal(ui.text('street'),'只开一个出口 · 对准绿线');
+ ui.click('practice');assert(ui.inspect().game.tour.practice);
+ assert.equal(ui.inspect().game.limit,Infinity);
+ assert.equal(ui.inspect().game.energyMax,35);assert(!ui.hidden('skip'));
+ ui.click('skip');assert.equal(ui.inspect().trip.phase,'bench');
+ ui.click('nightBack');assert.equal(ui.inspect().mode,'menu');
+ ui.click('workerRole');ui.click('go');assert.equal(ui.inspect().mode,'packing');
+ ui.click('packBack');ui.click('studentRole');ui.click('go');
+ assert(!ui.inspect().game.tour&&!ui.inspect().game.work);
+ assert.equal(ui.inspect().game.energyMax,100);assert(ui.hidden('stopHere')&&ui.hidden('wayHelp'))
+});
+
+test('Missed or mistimed shutters never block alighting and a retry is a fresh trip',()=>{
+ const store=new Map();
+ const ui=boot(596,{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},()=>19,'?role=tourist&station=wuhan&start=metro');
+ ui.click('nightSound');assert.equal(ui.elements.nightSound.attrs['aria-label'],'开启声音');
+ ui.key('Digit1');ui.tick(270);ui.key('Space');
+ const q=ui.inspect().trip;assert(q.ready&&!q.photo&&q.shot!==null);
+ ui.key('Enter');assert.equal(ui.inspect().mode,'run');
+ assert.equal(ui.inspect().game.city.id,'wuhan');assert.equal(ui.text('charge'),'15/35');
+ ui.click('pause');ui.click('retry');assert.equal(ui.inspect().trip.phase,'bench');
+ assert.notEqual(q,ui.inspect().trip);
+ ui.click('stayAwake');for(let i=0;i<5;i++)ui.tick(1000);
+ assert(ui.inspect().trip.ready);assert.equal(ui.inspect().trip.shot,null);
+ ui.click('alight');ui.tap('reader');ui.tick(450);
+ for(let i=0;i<80&&ui.inspect().mode==='run';i++)ui.tick(1000);
+ assert.equal(ui.inspect().game.outcome,'lose');
+ assert.equal(ui.text('finishTitle'),'22:42 已停检');
+ assert(!store.has('tourist-photos')&&!store.has('tourist-cleared'))
+});
+
+test('Suspending during sleep, alarm, and a delayed animation frame keeps the same wake-up window',()=>{
+ const ui=boot(17,null,()=>12,'?role=tourist&start=metro');
+ ui.key('Digit2');ui.key('Escape');assert.equal(ui.inspect().trip.phase,'bench');
+ ui.key('Digit2');ui.key('Digit1');ui.tick(400);ui.tick(9500);
+ const trip=ui.inspect().trip;
+ assert(trip.paused);assert.equal(trip.age,.4);
+ ui.key('KeyP');ui.tick(1000);ui.tick(900);assert.equal(trip.phase,'ring');
+ ui.tick(500);ui.win.send('pagehide');ui.tick(3200);
+ assert(trip.paused&&trip.age===.5);ui.key('Enter');ui.key('Space');
+ assert(trip.ready&&!trip.missed);ui.click('alight');
+ const g=ui.inspect().game;
+ assert.equal(g.elapsed,0);assert.equal(g.energy,35);
+ ui.tap('lookup');assert.equal(ui.text('departure'),'22:47');assert.equal(ui.text('cutoff'),'22:42');
+ ui.tap('pocket');assert.equal(ui.text('clockLabel'),'末班车检票')
+});
+
+test('A malformed album cannot create a fake station, replace the current ticket or prevent a new run',()=>{
+ for(const bad of ['{','null','[false]',JSON.stringify({bogus:{x:180,t:1},shanghai:{x:400,t:3}})]){
+  const ui=boot(617,{getItem:k=>k==='tourist-photos'?bad:null},()=>12,'?role=tourist');
+  assert.equal(ui.text('albumOpen'),'夜景册 0/6');
+  ui.click('go');assert.equal(ui.inspect().trip.city.id,'shanghai');
+  ui.click('takeNap');ui.click('alarm2');ui.tick(900);ui.tick(950);ui.key('Space');ui.click('alight');
+  assert.equal(ui.inspect().mode,'run')
  }
 });

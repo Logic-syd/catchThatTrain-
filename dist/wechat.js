@@ -59,13 +59,35 @@ function returnChats({to,from},work){
   advisor:[]
  }
 }
+function visitorChats({to,from},tour){
+ const trip=tour.trip;
+ return {
+  mom:[
+   [trip.missed?'你是不是坐过站了？':'都退房了，别错过末班车啊。',trip.missed?'刚坐回来，别急！':'知道啦，我在赶车','别摔着，慢点儿。'],
+   ['今天走了两万多步，累坏了吧。','上车就睡一觉'],
+   ['到哪儿啦？',null],
+   ['别把包落在安检那儿。','我照看着呢！'],
+   ['上车再回，先赶车。','好，先收手机！'],
+   ['到了'+to+'给我发个消息。','好！']
+  ],
+  friend:[
+   [trip.photo?'最后那张拍到了吗？':trip.asleep?'你刚才是不是睡着了？':'没拍到也别回头啊！',trip.photo?'上车发给你！':trip.asleep?'醒了醒了！':'下回再拍','到家再聊！'],
+   [from+'的通道特别绕。','我有站内图！','人多的路不一定对。'],
+   ['我箱子轮刚才都差点磕掉了。','我走慢点！'],
+   ['要不要给你留杯咖啡？','我赶车，来不及了'],
+   ['你看检票口了吗？','这就再核对一次'],
+   ['我到家啦，你上车说一声。','好！']
+  ],
+  advisor:[]
+ }
+}
 class RunChats{
- constructor(random,limit,city,work){
+ constructor(random,limit,city,work,tour){
   const place=hometowns[city?.id]||hometowns.shanghai;
-  const scripts=work?returnChats(place,work):routeChats(place);
+  const scripts=tour?visitorChats(place,tour):work?returnChats(place,work):routeChats(place);
   this.work=work;
   this.workCursor=0;
-  this.labels=work?{mom:'妈妈',friend:'同事',advisor:'工作群'}:contacts;
+  this.labels=tour?{mom:'妈妈',friend:'旅伴',advisor:'站内图'}:work?{mom:'妈妈',friend:'同事',advisor:'工作群'}:contacts;
   this.threads={};
   this.active='mom';
   this.queue=[];
@@ -82,11 +104,11 @@ class RunChats{
   if(work?.request)this.alert={at:0,id:'advisor',text:work.log[0].text};
   let at=3.1+random();
   while(at<limit){
-   const order=work?['friend','mom']:random()<.5?['friend','advisor','mom']:['advisor','friend','mom'];
+   const order=work||tour?['friend','mom']:random()<.5?['friend','advisor','mom']:['advisor','friend','mom'];
    for(const id of order){
     if(at>=limit)break;
     this.queue.push({id,at});
-    at+=(work?4.7:3.5)+random()*1.55
+    at+=(work||tour?4.7:3.5)+random()*1.55
    }
   }
  }
@@ -175,12 +197,15 @@ function offers(shop){return [
  ['广告 · 站前汉堡','学生价 9.9','凭学生证送薯条']
 ]}
 class RunNotices{
- constructor(random,city,work){
+ constructor(random,city,work,tour){
   const local=hometowns[city?.id]||hometowns.shanghai;
   this.random=random;
   this.pool=notices(local.from);
   this.offers=offers(local.shop);
-  if(work){
+  if(tour){
+   this.pool=[this.pool[0],this.pool[4],['步数排行','今天已经走了 23,487 步'],['旅行助手','您的退房手续已完成'],['相册回忆','整理好了你的旅行照片'],['天气提醒','明早有小雨，记得带伞']];
+   this.offers=[['广告 · '+local.shop,'夜宵半价','凭车票再送一杯'],['广告 · 站前汉堡','末班套餐','加一元换大薯']]
+  }else if(work){
    this.pool=[this.pool[0],this.pool[2],this.pool[4],['招聘助手','附近有 3 个新职位'],['小区物业','请及时领取快递'],['运动排行','同事比你多走了 80 步']];
    this.offers=[['广告 · '+local.shop,'第二杯半价','凭车票送珍珠'],['广告 · 站前汉堡','返工套餐','下午六点后送薯条']]
   }

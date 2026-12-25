@@ -631,7 +631,8 @@ const art=(()=>{
     r(sx,y-7,dir*(7+11*k),2,'#e1ffff')
    }
   }
-  if(a.work)workerView.actor(c,a,x,y,1.64,t,dir,0);
+  if(a.tour)touristView.actor(c,a,x,y,1.64,t,dir,0);
+  else if(a.work)workerView.actor(c,a,x,y,1.64,t,dir,0);
   else person.fall(c,x,y,age,dir,1.64);
   if(fall.water){
    // Two sprays, one from the heel and one on landing.
@@ -799,6 +800,7 @@ const art=(()=>{
   const hall=a.stage===3,lesson=a.lesson!==undefined;
   const load=hall?a.strideLoad:a.running?1:0;
   const h=canvas.height,view=a.perspective?(a.stage<3?transferView:hallView).camera(a,h):null;
+  if(a.tour?.route.active){touristScene.route(c,a,h,t,view);return}
   const hy=view?view.feet:h-85+Math.round(2*load);
   const passengerX=view?null:overhead(a,h,hy,lesson);
   if(view)pursuit(a,view);
@@ -837,7 +839,8 @@ const art=(()=>{
    const bow=Math.round(5*smooth(reply/.21)*(1-smooth((reply-.29)/.28)));
    const squeezing=a.opening&&a.z>PLATFORM.wait&&a.z<190&&!a.caught&&a.speed>0;
    const dir=squeezing?a.opening.side:Math.abs(a.face)>.3?a.face:lean*1.6;
-   if(a.work)workerView.actor(c,a,x,hy,a.work.actorScale*(view?.zoom||1),t,dir,bow);
+   if(a.tour)touristView.actor(c,a,x,hy,1.64*(view?.zoom||1),t,dir,bow);
+   else if(a.work)workerView.actor(c,a,x,hy,a.work.actorScale*(view?.zoom||1),t,dir,bow);
    else if(hall&&!a.caught&&!a.slip){
     const stride=a.stride,brake=stride.brake/HALL.plant;
     const dash=a.running||a.coasting;
@@ -962,9 +965,9 @@ const art=(()=>{
    r(0,0,360,4,flash?gold:red);r(0,h-4,360,4,flash?gold:red);
   }
  }
- function scene(canvas,seconds,end,ticketGate,city,work){
+ function scene(canvas,seconds,end,ticketGate,city,work,tour){
   c=canvas.getContext('2d',{alpha:false});c.imageSmoothingEnabled=false;
-  if(end){drawDeparture(c,seconds,end==='win',ticketGate,city,work);return}
+  if(end){drawDeparture(c,seconds,end==='win',ticketGate,city,work,tour);return}
   drawShanghai(c,seconds);
   const x=133+Math.round(4*Math.sin(seconds*4));
   r(x-1,222,72,5,'#8e747a');r(x+5,227,57,2,'#bf9685');

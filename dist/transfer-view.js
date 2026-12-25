@@ -55,7 +55,7 @@ const transferView=(()=>{
   const bag=kind==='bag'||kind==='laptop',pack=bag&&baggage(g);
   const pad=bag?v.project(pack.x,pack.z,37):v.project(g.xs[a.lane]+34,g.z,53);
   const x=round(pad.x-(bag?0:5)),y=round(pad.y-(bag?77:37));
-  return {x,y,left:x-49,top:y-31,w:98,h:bag?136:85,kind,name:bag?(kind==='laptop'?'电脑包':a.work?'取箱':'拿包'):kind==='metro'?'刷码':'刷证'}
+  return {x,y,left:x-49,top:y-31,w:98,h:bag?136:85,kind,name:bag?(kind==='laptop'?'电脑包':a.tour?'取行李':a.work?'取箱':'拿包'):kind==='metro'?'刷码':'刷证'}
  }
  function paint(c,a,v){
   const skin=typeof cityArt!=='undefined'&&cityArt.theme(a);
@@ -129,7 +129,7 @@ const transferView=(()=>{
    const upper=skin?.main||(shop?'#925f46':'#658393');
    for(let b=end;b>Math.max(start,z-90);b-=95){
     const f=Math.max(start,b-95);
-    strip(-150,510,f,b,skin?.ceiling||(shop?'#dfb992':'#b0c9cd'),roof);
+    strip(-150,510,f,b,a.tour?(shop?'#795345':'#485e79'):skin?.ceiling||(shop?'#dfb992':'#b0c9cd'),roof);
     strip(-150,510,b-6,b,upper,roof);
     strip(-150,510,b-9,b-6,white,roof);
     for(const side of [-1,1]){
@@ -172,16 +172,17 @@ const transferView=(()=>{
   function mezzanine(sub){
    const pos=sub?metro.z+247:landing,p=P(180,pos);
    const b=p.y,top=b-roof*p.s;
-   r(0,0,360,h,'#bed2dc');
+   r(0,0,360,h,a.tour?'#273654':'#bed2dc');
+   if(a.tour)cityNight.panes(c,a.city.id,top,b,p.x-180);
    r(0,b,360,h-b,sub?'#d7ad8a':'#93abbb');
    const pitch=61*p.s;
    for(let j=-10;j<10;j++){
     const x=p.x+j*pitch;
     if(x>360||x+pitch<0)continue;
-    r(x,0,pitch,b,slate);
+    if(!a.tour)r(x,0,pitch,b,slate);
     for(let i=0;i<5;i++){
      const y=b-(5-i)*roof*p.s/5;
-     r(x+1,y,pitch-2,roof*p.s/5+1,['#75abce','#96cef0','#b9dee6','#f9edc9','#ffc48b'][i]);
+     if(!a.tour)r(x+1,y,pitch-2,roof*p.s/5+1,['#75abce','#96cef0','#b9dee6','#f9edc9','#ffc48b'][i]);
      r(x+1,y,pitch-2,2,steel)
     }
     r(x,0,3*p.s,b,deep);r(x+1,0,1.5*p.s,b,ice);
@@ -420,6 +421,9 @@ const transferView=(()=>{
    const pack=check.entered&&!check.passed&&i===check.chosen?baggage(check):null;
    function bag(){
     sprite(P(x,pack.z,23),()=>{
+     if(a.tour){
+      touristView.carry(c,9,0,1.53);touristView.pack(c,-9,2,1.43);return
+     }
      if(a.work){
       const {parcel,gift}=a.work;
       workerView.luggage(c,0,0,1.55,!parcel.loose&&gift);
@@ -577,7 +581,7 @@ const transferView=(()=>{
   function security(){
    // The glass roof and the waiting hall behind the scanner are already
    // visible before the student picks up the backpack.
-   hallView.paint(c,{z,gate,city:a.city,zone:a.zone,time:a.time,t:a.t,ticketGate:a.ticketGate,screening:!check.entered,
+   hallView.paint(c,{z,gate,tour:a.tour,city:a.city,zone:a.zone,time:a.time,t:a.t,ticketGate:a.ticketGate,screening:!check.entered,
      closingSoon:a.closingSoon},v);
    const end=check.z+122;
    tiles(landing,end,2);

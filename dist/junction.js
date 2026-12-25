@@ -4,6 +4,7 @@ function drawExitFork(c,v,a){
  const skin=typeof cityArt!=='undefined'&&cityArt.theme(a);
  const ink='#19263d',deep=skin?.dark||'#32506a',steel=skin?.glass||'#7795aa',silver=skin?.stone||'#c2d7d9',
    white='#fffbe8',mint='#9feac9',teal=skin?.main||'#087167',gold='#ffc348',round=Math.round;
+ const trail=a.tour?.route.active?a.tour.route:null;
  const {h}=v,sign=round(h*.29),floor=round(h*.665),head=sign-41;
  const turn=a.turn,u=smooth(turn?.progress||0),dir=turn?.side||0;
  const waiting=a.fork?a.t-a.fork.arrivedAt:0;
@@ -52,6 +53,13 @@ function drawExitFork(c,v,a){
  }
  function action(x,y,side,chosen){
   // Confirm the direction without signalling that a detour was correct.
+  if(trail?.reading){
+   box(x-62,y-18,124,35,deep,ink,2);label('稍等…',x,y,white,16);return
+  }
+  if(trail?.revealed&&trail.direct===side){
+   box(x-71,y-21,142,42,'#087164',mint,3);
+   tapHand(x-47,y-1);label(side<0?'点此向左':'点此向右',x+11,y-1,white,19);return
+  }
   box(x-66,y-19,132,39,chosen?steel:'#cc682b',ink,3);
   r(x-63,y-16,126,28,chosen?'#b9e8ef':gold);r(x-62,y-16,124,3,white);
   if(chosen)arrow(x-44,y-2,side,deep);
@@ -151,16 +159,17 @@ function drawExitFork(c,v,a){
  for(const side of [-1,1]){
   const {name,x,y,tab,detail}=a.forkSpot(side,h),rail=!!detail||name==='铁路出发';
   const en=rail?'Railway Departures':name==='虹桥机场'?'Terminal 2':'Bus Terminal';
-  const chosen=dir===side,trim=chosen||!dir?gold:steel;
+  const seen=trail?.revealed&&side===trail.direct;
+  const chosen=dir===side,trim=seen?mint:chosen||!dir?gold:steel;
   for(const d of [-1,1]){
    r(x+d*48-3,-12,7,head+18,deep);r(x+d*48-2,-12,2,head+18,white)
   }
-  box(x-84,y-39,168,79,deep,ink,3);box(x-81,y-36,162,72,ink,trim,2);
-  r(x-78,y+29,156,5,chosen||!dir?gold:steel);
+  box(x-84,y-39,168,79,deep,ink,3);box(x-81,y-36,162,72,seen?'#09594f':ink,trim,2);
+  r(x-78,y+29,156,5,trim);
   if(skin)cityArt.emblem(c,skin,x-side*59,y-10,.95);
   else{c.save();c.translate(x-side*59,y-10);icon(name);c.restore()}
   label(name,x,y-10,white,21);
-  label(detail||en,x,y+14,rail?mint:'#badff2',detail?16:13);
+  label(detail||en,x,y+14,seen?gold:rail?mint:'#badff2',detail?(detail.length>8?14:16):13);
   arrow(x+side*(60+round(2*Math.sin(a.t*6))),y-10,side,gold);
   if(a.fork&&a.stage===3&&!a.ticketGate){box(x-65,tab-17,130,34,deep);label('先查手机',x,tab,white,17)}
   else if(!dir||chosen)action(x,tab,side,chosen);
@@ -168,7 +177,7 @@ function drawExitFork(c,v,a){
  }
  if(a.fork?.prompt){
   const lookup=a.stage===3&&!a.ticketGate;
-  const message=lookup?(a.recheck?'走错了，重新查票':'先点手机查检票口'):a.stage===3?a.ticketGate+'   '+a.fork.prompt:(remind?'点路牌选方向':a.fork.prompt);
+  const message=trail?trail.label+' · '+(trail.revealed?'铁路出发往'+trail.marker:trail.reading?'确认方向':remind?'点路牌选方向':'选通道'):lookup?(a.recheck?'走错了，重新查票':'先点手机查检票口'):a.stage===3?a.ticketGate+'   '+a.fork.prompt:(remind?'点路牌选方向':a.fork.prompt);
   const y=Math.max(22,sign-71);
   box(42,y-20,276,40,ink,deep);label(message,180,y,lookup?gold:white,18)
  }else if(remind){

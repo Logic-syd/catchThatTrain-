@@ -19,11 +19,12 @@ const {createCanvas,Path2D,GlobalFonts}=require('@napi-rs/canvas');
 const path=require('node:path'),env=process.env;
 const dir=path.resolve(env.GAME_DIST||path.join(__dirname,'../dist'))+path.sep;
 const html=fs.readFileSync(dir+'index.html','utf8');
+const tourist=!!env.TOURIST,nap=+(env.NAP??0);
 const worker=!!env.WORKER,packing=env.PACK||'101';
 const cityList='shanghai,beijing,guangzhou,hangzhou,wuhan,zhengzhou'.split(',');
 const files=Array.from(html.matchAll(/script src="([^"?]+)/g), ([,file])=>{
   let code=fs.readFileSync(dir+file,'utf8');
-  if(file==='input.js')code=code.replace("'use strict';", "'use strict'; window.inspect=()=>({mode,game,phone,movePointer,actionPointer,worker,packing});");
+  if(file==='input.js')code=code.replace("'use strict';", "'use strict'; window.inspect=()=>({mode,game,phone,movePointer,actionPointer,worker,packing,tourist,trip});");
   return new vm.Script(code,{filename:file});
 });
 GlobalFonts.registerFromPath(dir+'arrival.woff2','Arrival');
@@ -48,8 +49,8 @@ function run(city,mode,seed,width,height){
   el[id]=mock(tag==='canvas'?createCanvas(w||360,h||236):{});
   if(/ hidden[ >]/.test(raw))el[id].hidden=true;
  }
- const doc=mock({createElement:s=>s==='canvas'?createCanvas(1,1):mock(),getElementById:id=>el[id],body:mock(),documentElement:mock()});
- const win=mock({location:{search:(env.MENU?'':'?station='+city)+(menu?'':'&start=metro')+(worker&&!env.MENU?'&role=worker':'')},localStorage:storage});
+ const doc=mock({createElement:s=>s==='canvas'?createCanvas(1,1):mock(),getElementById:id=>el[id]||el.film.children.find(v=>v.id===id),body:mock(),documentElement:mock()});
+ const win=mock({location:{search:(env.MENU?'':'?station='+city)+(menu?'':'&start=metro')+(worker&&!env.MENU?'&role=worker':tourist&&!env.MENU?'&role=tourist':'')},localStorage:storage});
  const c=vm.createContext({window:win,document:doc,console,URLSearchParams,Math:Object.create(Math),Date:class extends Date{getHours(){return +(env.HOUR||12)}},
   localStorage:storage,innerWidth:width,innerHeight:height,navigator:{maxTouchPoints:3},Path2D,performance:{now:()=>tm},requestAnimationFrame:cb=>raf=cb,
   getComputedStyle:()=>({paddingBottom:'0',paddingTop:'0',paddingLeft:'0',paddingRight:'0'})});
@@ -73,7 +74,64 @@ function run(city,mode,seed,width,height){
   target.send('click',event);
   target.onclick?.(event);
  }
+ function picture(id,tag){
+  if(env.IMAGES)fs.writeFileSync(prefix+'-'+tag+'.png',el[id].toBuffer('image/png'))
+ }
+ let attempts=0,passedCart=false,inspectedMap=false,totalPassages=0;
+ function onHoliday(){
+  const q=state().trip;
+  const snap=(id,tag)=>{if(!attempts)picture(id,tag)};
+  assert.equal(state().mode,'outing');
+  assert(!el.outing.hidden&&el.play.hidden&&el.cover.hidden);
+  assert(q&&q.phase==='bench'&&q.energy===15&&q.shot===null);
+  assert.equal(q.city.id,city);
+  snap('nightScene','waterfront');
+  if(nap){
+   tap('takeNap');assert.equal(q.phase,'alarm');
+   if(env.BACKGROUND){tap('nightBack');assert.equal(q.phase,'bench');tap('takeNap')}
+   tap('alarm'+nap);
+   assert.equal(q.phase,'nap');
+   tick(620);snap('nightScene','train');
+   assert(el.wakeUp.disabled);
+   for(let i=0;i<48&&q.phase==='nap';i++)tick(100);
+   assert.equal(q.phase,'ring');
+   assert(!el.wakeUp.hidden&&!el.wakeUp.disabled);
+   tick(150);snap('nightScene','alarm');
+  }else{
+   tap('stayAwake');tick(220);
+   assert.equal(q.phase,'photo');snap('nightScene','before');
+  }
+  if(env.BACKGROUND){
+   const f=q.phase,t=q.age;
+   tap('nightPause');assert(q.paused);tick(2300);tap('nightResume');
+   assert(!q.paused);assert.equal(q.age,t);
+   doc.hidden=true;doc.send('visibilitychange');tick(3500);
+   doc.hidden=false;doc.send('visibilitychange');el.nightScene.send('contextrestored');tick(150);
+   assert(q.paused);assert.equal(q.age,t);assert.equal(q.phase,f);
+   tap('nightResume');assert(!q.paused);
+  }
+  if(!nap){
+   tick(960);tick(940);
+   assert(q.inFrame&&el.shutter.classList.contains('hit'));
+   const point=q.subject;snap('nightScene','frame');
+   tap('shutter');assert(q.photo);assert.equal(point,q.shot)
+  }else if(env.MISS){
+   for(let i=0;i<5&&q.phase==='ring';i++)tick(830);
+   assert(q.missed&&q.penalty===80);
+   snap('nightScene','missed');tap('turnBack')
+  }else tap('wakeUp');
+  assert(q.ready);tick(160);snap('nightScene','arrived');
+  tap('alight');tick(40);
+  assert.equal(state().mode,'run');
+  assert(el.outing.hidden&&!el.play.hidden);
+  const a=state().game;
+  assert.equal(a.tour.trip,q);assert.equal(a.energy,q.energy);assert.equal(a.energyMax,35);
+  assert.equal(a.elapsed,q.penalty/10);
+  assert.equal(el.advisorName.textContent,'站内图');assert.equal(el.friendName.textContent,'旅伴');
+  attempts++;
+ }
  function atHome(){
+  if(tourist)return onHoliday();
   if(!worker)return;
   assert.equal(state().mode,'packing');
   assert(!el.packing.hidden&&el.play.hidden&&el.cover.hidden);
@@ -102,6 +160,8 @@ function run(city,mode,seed,width,height){
  tick(50);
  if(menu){
   if(worker&&env.MENU)tap('workerRole');
+  if(tourist&&env.MENU)tap('touristRole');
+  assert.equal(state().tourist,tourist);
   assert.equal(state().worker,worker);
   if(env.MENU)tap('station-'+city);
   if(tight)tap('level');
@@ -109,7 +169,7 @@ function run(city,mode,seed,width,height){
   assert.equal(el['station-'+city].getAttribute('aria-pressed'),'true');
   assert.equal(cityList.filter(id=>el['station-'+id].getAttribute('aria-pressed')==='true').length,1);
   if(env.SERIES)assert.equal(el.stationCount.textContent,'已赶上 '+cleared.size+' / 6');
-  tap('go');tick(40)
+  picture('poster','poster');tap('go');tick(40)
  }
  atHome();
  const g=state().game,frames=new Set(),wrongKinds=new Set(),goal=180+g.opening.side*66;
@@ -149,6 +209,66 @@ function run(city,mode,seed,width,height){
    if(env.DETAIL&&(signature!==previous||n%20===0))console.log(trace());
    previous=signature;
    if(g.outcome)break;
+   if(g.tour){
+    const v=g.tour,m=v.route;
+    if(v.break){save('stop-'+v.break.kind);continue}
+    const stop=v.available(g);
+    if(stop&&(stop==='coffee'?env.COFFEE:stop==='seat'?env.SEAT:env.REPAIR)){
+     assert(!el.stopHere.hidden);
+     tap('stopHere');assert.equal(v.break?.kind,stop);
+     if(env.BACKGROUND){
+      const t=g.t;tap('pause');tick(1500);tap('resume');assert.equal(g.t,t);
+      tap('lookup');assert(!el.phone.hidden&&el.stopHere.hidden);
+      tick(160);tap('lookup');assert(!el.stopHere.hidden&&v.break.kind===stop);
+     }
+     continue
+    }
+    if(m.active){
+     assert.equal(g.stage,1);assert.equal(el.act.attrs['aria-disabled'],'true');
+     if(m.reading){assert(el.forkLeft.hidden&&el.forkRight.hidden);save('studying');continue}
+     const s=m.segment;
+     if(s){
+      assert(!g.fork&&el.wayHelp.hidden);
+      if(s.cart){
+       if(!passedCart&&env.FORCE){
+        if(!s.blocked){aim(180);save('trolley');continue}
+        save('blocked-cart');const p=s.elapsed;tick(250);assert.equal(s.elapsed,p);
+        passedCart=true;
+       }
+       if(s.elapsed>.18)save('cart');
+      }else if(s.elapsed>.25)save('passage');
+      aim(s.side===1?288:72);
+      continue
+     }
+     if(m.node===1&&!inspectedMap&&!env.DELAYLOOKUP){
+      tap('lookup');assert(state().phone.open);
+      if(!el.offer.hidden)tap('dismiss');
+      tap('advisor');assert(!el.pocketMap.hidden&&el.messages.hidden&&el.reply.hidden);
+      assert(el.pocketMap.attrs['aria-label'].includes('商店岔路'));
+      assert(el.wayHelp.hidden&&el.forkLeft.hidden);
+      picture('pocketMap','map');
+      tap('mom');assert(el.pocketMap.hidden&&!el.messages.hidden);
+      tap('pocket');inspectedMap=true;
+     }
+     if(!m.revealed){
+      assert(!el.wayHelp.hidden&&g.fork);
+      assert(!el.forkLeft.attrs['aria-label'].includes('铁路出发')&&!el.forkRight.attrs['aria-label'].includes('铁路出发'));
+      save('unknown-'+m.node);
+      tap(env.ASK?'routeAsk':'routeSign');assert(el.wayHelp.hidden&&m.reading);
+      if(env.BACKGROUND){
+       tick(320);const t=g.t,p=m.reading.elapsed;tap('pause');tick(800);tap('resume');
+       assert.equal(m.reading.elapsed,p);assert.equal(g.t,t)
+      }
+      continue
+     }
+     assert(el.wayHelp.hidden);
+     save('found-'+m.node);tick(125);
+     const boards=['forkLeft','forkRight'],match=boards.filter(id=>el[id].attrs['aria-label'].includes('铁路出发'));
+     assert.equal(match.length,1);
+     const want=totalPassages===Number(env.LOOP)-1?boards.find(id=>id!==match[0]):match[0];
+     tap(want);totalPassages++;assert(m.segment);continue
+    }
+   }
    if(g.work?.call){
     assert.equal(state().phone.call,'work');
     assert.equal(el.callerName.textContent,'老板');
@@ -243,6 +363,11 @@ function run(city,mode,seed,width,height){
      const z=g.z;tick(300);assert.equal(g.z,z);assert(g.fork)
     }
     tap('lookup');assert(state().phone.open && g.ticketGate);assert.equal(el.phoneGate.textContent,g.ticketGate);assert.equal(el.trainNumber.textContent,g.city.train);
+    if(tourist){
+     if(!el.offer.hidden)tap('dismiss');
+     assert.match(el.phoneTime.textContent,/^22:/);assert.equal(el.cutoff.textContent,'22:42');
+     assert.equal(el.departure.textContent,'22:47');
+    }
     if(g.work?.request==='first'&&env.EARLY){
      assert(!el.workActions.hidden&&!el.workReply.hidden);
      assert(el.workNow.hidden&&el.workLater.hidden);tap('workReply');
@@ -310,7 +435,8 @@ function run(city,mode,seed,width,height){
   if(!env.QUIET)console.log(g.outcome,city,mode,width,g.seed,'time',elapsed,'limit',g.limit,'margin',margin,'ticket',g.ticketGate,'bumps',g.bump,'events',events.join(' '));
   assert.equal(state().mode,'result');
   assert.equal(g.outcome,'win','failed to finish '+prefix);
-  assert(paused&&interrupted&&looked&&choices>0);
+  assert(paused&&interrupted&&looked&&(choices>0||totalPassages>=3));
+  tick(190);picture('poster','win');
   for(const name of ['excuse','door','metro','check','bag','end'])assert(events.includes(name),'missing event '+name);
   if(worker){
    assert.equal(interruptions,packing[2]==='0'&&!env.EARLY?1:0,'wrong number of boss calls at the metro gate');
@@ -327,6 +453,28 @@ function run(city,mode,seed,width,height){
    assert.equal(g.work.calls,interruptions+(env.REPLY==='now'&&!env.IGNORE?0:1));
    assert(data.get('worker-cleared')?.includes(city));assert(!data.has('student-cleared'));
    assert.equal(!!data.get('worker-gifts')?.includes(city),packing[0]==='1')
+  }else if(tourist){
+   const v=g.tour,m=v.route;
+   assert.equal(interruptions,0);
+   assert.equal(m.node,5);assert(!m.active);assert.equal(m.path.length,totalPassages+1);
+   assert.equal(m.wrong,env.LOOP?1:0);
+   if(env.FORCE)assert(passedCart);
+   if(!env.DELAYLOOKUP)assert(inspectedMap);
+   if(env.ASK)assert.equal(m.signs,0);else assert.equal(m.asks,0);
+   if(!env.LOOP)assert.equal(m.asks+m.signs,nap?3:2);
+   for(const name of ['outing','passage','found-exit'])assert(events.includes(name));
+   if(env.COFFEE)assert(v.coffee,'did not get coffee');
+   if(env.SEAT)assert(v.seated,'did not rest');
+   if(env.REPAIR&&events.includes('wheel-skew'))assert(v.repaired);
+   assert(data.get('tourist-cleared')?.includes(city));assert(!data.has('student-cleared')&&!data.has('worker-cleared'));
+   assert.equal(!!data.get('tourist-photos')?.includes(city),!nap)
+   assert.equal(el.resultPhoto.hidden,!!nap);
+   if(!nap){
+    tap('resultPhoto');assert.equal(state().mode,'album');
+    assert(el.albumPlace.textContent.includes(g.tour.trip.info.view));
+    tap('albumBack');assert.equal(state().mode,'result');
+    assert.equal(state().game,g);assert(!el.endcard.hidden)
+   }
   }else assert.equal(interruptions,1,'expected Mom to interrupt scan once');
   if(city==='beijing'){
    assert(events.includes('tray'));
@@ -336,7 +484,7 @@ function run(city,mode,seed,width,height){
   }
   if(city==='wuhan')assert(events.includes('floor'));
   if(city==='guangzhou'&&wrongSeen)assert(events.includes('bridge')&&!events.includes('up'));
-  if(city==='hangzhou')assert(choices>=2);
+  if(city==='hangzhou')assert(choices>=(tourist?1:2));
   if(city==='zhengzhou'&&env.WRONGLANE)assert(wrongLane&&rechecks>=1);
   if(env.WRONG)assert(wrongSeen,'no alternative route tested');
   if(lift&&!env.LEFT&&['guangzhou','wuhan'].includes(city)&&!events.includes('bridge'))assert(events.includes('lift'),'did not ride lift');
@@ -350,6 +498,8 @@ function run(city,mode,seed,width,height){
    const secondAccidents=accidents(state().game);fresh(firstAccidents,secondAccidents);
    tap('reader');for(let i=0;i<80&&state().mode==='run';i++)tick(1000);
    assert.equal(state().mode,'result');assert.equal(state().game.outcome,'lose');
+   if(tourist){assert.match(el.finishTitle.textContent,/22:42/);assert(el.resultPhoto.hidden)}
+   tick(300);picture('poster','lose');
    const lastSeed=state().game.seed;tap('again');atHome();assert.equal(id(),city);
    assert.equal(state().game.z,0);assert.notEqual(state().game.seed,lastSeed);
    fresh(secondAccidents,accidents(state().game));
@@ -367,6 +517,20 @@ function run(city,mode,seed,width,height){
    assert(!el['station-'+city].classList.contains('gifted'));
    tap('workerRole');tap('go');tap('packBack');assert.equal(state().mode,'menu');
    assert.equal(el['station-'+city].attrs['aria-pressed'],'true')
+  }
+  if(tourist){
+   assert.equal(el['station-'+city].classList.contains('photographed'),!nap);
+   tap('albumOpen');assert.equal(state().mode,'album');assert(!el.album.hidden);
+   assert.equal(el.film.children.length,6);
+   assert.equal(el.albumCount.textContent,(nap?0:env.SERIES?cleared.size:1)+' / 6');
+   if(!nap)assert(el.albumPlace.textContent.includes(g.tour.trip.info.view));
+   picture('souvenir','souvenir');tap('albumNext');tap('albumPrev');
+   assert.equal(el.film.children.length,6);tap('albumBack');
+   for(const role of ['student','worker']){
+    tap(role+'Role');assert.equal(el.stationCount.textContent,'已赶上 0 / 6');
+    assert(el.albumOpen.hidden&&!el['station-'+city].classList.contains('photographed'));
+   }
+   tap('touristRole');tap('go');tap('nightBack');assert.equal(state().mode,'menu')
   }
   return {city,mode,width,height,seed:g.seed,elapsed,margin,choices,wrongSeen,rechecks,events};
  }catch(e){if(env.DETAIL||!env.QUIET)console.error('stopped',prefix,trace());throw e}
