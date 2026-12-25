@@ -162,7 +162,6 @@ function paintDepartures(city,cleared=new Set(),gifts=null){
  el('ticketOrigin').textContent=el('phoneOrigin').textContent=city.name;
  el('ticketDest').textContent=el('phoneDest').textContent=city.dest;
  el('ticketTrain').textContent=city.train;
- el('learnedStation').textContent=city.name+'站';
  if(city.hint)el('introText').textContent=city.hint;
  const cities=Object.values(CITIES);
  el('stationCount').textContent='已赶上 '+cleared.size+' / '+cities.length;

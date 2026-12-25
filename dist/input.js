@@ -6,8 +6,7 @@ let mode='menu',game=null,limit=LIMIT,prev=0,acc=0,anim=0,lastPaint=-1;
 let audio=null,sound=true,beat=-1,foot=-1,low=-1;
 // Keep each finger and physical key independent, including during simultaneous presses.
 const heldKeys=new Set();
-let started=false,learned=false,finishAt=0,shownReader=null,idle=0;
-const isPractice=()=>game instanceof Practice;
+let started=false,finishAt=0,shownReader=null,idle=0;
 const touchDevice=navigator.maxTouchPoints>0;
 const options=window.location?.search?new URLSearchParams(window.location.search):null;
 const entry=options?.get('start'),classic=options?.get('view')==='top';
@@ -28,7 +27,6 @@ const studentStops=savedStops('student-cleared'),workerStops=savedStops('worker-
 const delivered=savedStops('worker-gifts');
 const visitorStops=savedStops('tourist-cleared');
 const cleared=()=>tourist?visitorStops:worker?workerStops:studentStops;
-try{learned=localStorage.getItem('hq-lesson-v3')==='done'}catch{}
 let movePointer=null,actionPointer=null,pressAt=0;
 const heldAxis=()=>Number(heldKeys.has('KeyD')||heldKeys.has('ArrowRight'))-Number(heldKeys.has('KeyA')||heldKeys.has('ArrowLeft'));
 function size(){
@@ -204,24 +202,6 @@ function showEnergy(a){
  el('bar').style.width=pct+'%';
  el('cells').setAttribute('aria-valuenow',String(Math.round(pct)));
 }
-function guide(a){
- const left=touchDevice?'蓝色滑轨':'W 键';
- const right=touchDevice?'黄键':'空格';
- const messages=[
-  ['先往前跑',touchDevice?'按住蓝色滑轨中间，松开就停':'按住 W 键，松开就停',a.tour?'戴渔夫帽、拉小绿箱的是你':a.work?'挎电脑包、拉橙色箱子的是你':'戴鸭舌帽、背黄包的就是你'],
-  ['绕开看手机的人',touchDevice?'按着滑轨，往左或往右滑':'按住 W，用 A 或 D 横移','从旅客旁边跑过去'],
-  ['试一次冲刺',touchDevice?'左手别松，右手同时按住黄键':'按住 W 的同时按住空格','留意下方蓄力条，松开'+right+'就能恢复'],
-  ['刷码出地铁',a.gate.ready?'绿灯亮了，继续前进过闸':a.needs?(touchDevice?'点一下闸机上亮起的「刷码」':'点击闸机上的「刷码」或按 E'):'按住'+left+'，跑到闸机跟前',a.gate.ready?'按住'+left+'通过闸机':a.needs?'可以松开左手，再点闸机':'等你到了跟前，扫码器才会亮']
- ];
- const step=Math.min(3,a.lesson),[title,tip,footer]=messages[step];
- setText(el('lessonTitle'),title);
- setText(el('lessonHint'),tip);
- setText(el('hint'),!a.forward&&step>0&&!a.needs?'按住'+left+'继续前进':footer);
- setText(el('clockLabel'),'步骤');
- setText(el('time'),(step+1)+'/4');
- setText(el('meter'),'练习不计时');
- setText(el('stage'),'新手练习');
-}
 function sprintLabel(a){
  if(a.tour?.break)return [a.tour.place,'提前走无收益'];
  if(a.tour?.route.active)return a.fork?['看路牌',a.tour.route.reading?'确认方向':'选好再走']:['慢行','连廊内禁跑'];
@@ -245,7 +225,6 @@ function sprintLabel(a){
   const g=a.gate;
   if(g.kind==='up')return ['冲刺','准备上楼'];
   if(g.kind==='end')return ['冲刺','检票口'];
-  if(isPractice())return ['冲刺','刷码练习中'];
   const queue=g.qs[g.single?g.direct:a.lane];
   return ['冲刺',queue.remaining.length?'正在排队':'过闸后可用']
  }
@@ -286,7 +265,7 @@ function tapReader(){
  if(mode!=='run'||!shownReader||reader.hidden)return;
  const now=art.hotspot(game,world.height);
  if(!now||now.kind!==shownReader.kind||now.x!==shownReader.x||now.y!==shownReader.y)return;
- if(now.kind==='metro'&&!game.profile&&!isPractice()&&!phone.chats.momReplied){
+ if(now.kind==='metro'&&!game.profile&&!phone.chats.momReplied){
   // Interrupt this scan only. Ending the call must not validate the exit.
   phone.call='ringing';phone.nextRing=game.t;
   reader.blur();update();return
@@ -540,20 +519,20 @@ function syncNotices(a){
  }
 }
 function syncPhone(a){
- const available=a.canUsePhone,lesson=isPractice(),chats=phone.chats;
+ const available=a.canUsePhone,chats=phone.chats;
  if(a.outcome)phone.call=null;
  else if(a.work?.call&&!phone.call){phone.call='work';phone.nextRing=a.t}
  if(!available||a.recheck)phone.open=false;
  if(!phone.open)phone.notices.offer=null;
  const newWork=chats.syncWork();
  const workBanner=a.work?.request&&chats.alert?.id==='advisor'&&a.t-chats.alert.at<2.1;
- if(mode==='run'&&!lesson&&!a.outcome&&a.checkedInAt==null&&!newWork&&!workBanner&&
+ if(mode==='run'&&!a.outcome&&a.checkedInAt==null&&!newWork&&!workBanner&&
     !(a.work&&phone.call)&&chats.tick(a.t,!!phone.call)&&!phone.call){
   tone(980,.1,.036,0,'sine');tone(1340,.17,.036,.12,'sine')
  }
  syncCall(a);
  el('phone').hidden=!phone.open&&!phone.call;
- lookup.hidden=lesson||a.checkedInAt!=null;
+ lookup.hidden=a.checkedInAt!=null;
  lookup.disabled=!available||!!phone.call;
  lookup.setAttribute('aria-expanded',String(phone.open||!!phone.call));
  lookup.classList.toggle('urgent',a.stage>=3&&!a.ticketGate);
@@ -607,30 +586,25 @@ function phoneHint(a,touch){
 }
 function shownAction(kind){return ({tray:game?.tour?'按住放行李':'按住放包',floor:'确认楼层',excuse:'喊借过',metro:'刷码出站',check:'刷身份证',bag:game?.tour?'取行李':game?.work?'取行李箱':'拿回黄包',laptop:'拿电脑包',wheel:'提箱',end:'刷证检票',steady:'扶一把'})[kind]}
 function update(){
- const a=game,action=a.needs,lesson=isPractice();
- const learnLeft=lesson&&a.lesson<2;
- const wait=!lesson&&!started;
+ const a=game,action=a.needs,wait=!started;
  syncPhone(a);
  if(typeof visitorUI!=='undefined')visitorUI.controls(a,mode==='run'&&!a.outcome&&!phone.open&&!phone.call,touchDevice);
- el('time').parentElement.classList.toggle('red',!lesson&&a.closingSoon);
- el('covered').style.width=(lesson?25*Math.min(4,a.lesson):100*a.progress)+'%';
- if(lesson){showCue(a,null);guide(a)}
- else{
-  setText(el('time'),a.city.train);
-  setText(el('clockLabel'),a.checkedInAt!=null?'检票成功':a.closingSoon?'即将停检':a.tour?'末班车检票':'正在检票');
-  setText(el('stage'),a.ticketGate?a.city.dest+' · '+a.ticketGate:'去'+a.city.dest);
-  const route=a.tour?.route;
-  setText(el('meter'),route?.active?'连廊 · 已走 '+(route.path.length-1)+' 段':a.landmark+' · '+a.left+'米');
-  const prompt=!touchDevice&&action&&action!=='tray'&&action!=='wheel'&&!a.caught&&!(action==='metro'&&!a.gate.concourse&&a.lane!==a.gate.direct)?'点击亮起处或按 E '+shownAction(action):a.hint(touchDevice);
-  const first=a.inDoor?a.hint(touchDevice):
-   a.rushStart?(touchDevice?'按住蓝轨，左右滑开，赶去上楼！':'按住 W 起跑，左右移，赶去上楼！'):
-   a.hallOnly?(touchDevice?'按蓝轨起跑，松黄键减速，松蓝轨停':'按 W 起跑，松空格减速，松 W 停'):
-   (touchDevice?'按住蓝轨下车，看手机也会开始计时':'按住 W 下车，按 Q 查票也会开始计时');
-  const immediate=wait?first:phoneHint(a,touchDevice);
-  const cue=mode==='run'&&!immediate?a.journeyCue(touchDevice):null;
-  showCue(a,cue);
-  if(!cue)setText(el('hint'),immediate||prompt);
- }
+ el('time').parentElement.classList.toggle('red',a.closingSoon);
+ el('covered').style.width=(100*a.progress)+'%';
+ setText(el('time'),a.city.train);
+ setText(el('clockLabel'),a.checkedInAt!=null?'检票成功':a.closingSoon?'即将停检':a.tour?'末班车检票':'正在检票');
+ setText(el('stage'),a.ticketGate?a.city.dest+' · '+a.ticketGate:'去'+a.city.dest);
+ const route=a.tour?.route;
+ setText(el('meter'),route?.active?'连廊 · 已走 '+(route.path.length-1)+' 段':a.landmark+' · '+a.left+'米');
+ const prompt=!touchDevice&&action&&action!=='tray'&&action!=='wheel'&&!a.caught&&!(action==='metro'&&!a.gate.concourse&&a.lane!==a.gate.direct)?'点击亮起处或按 E '+shownAction(action):a.hint(touchDevice);
+ const first=a.inDoor?a.hint(touchDevice):
+  a.rushStart?(touchDevice?'按住蓝轨，左右滑开，赶去上楼！':'按住 W 起跑，左右移，赶去上楼！'):
+  a.hallOnly?(touchDevice?'按蓝轨起跑，松黄键减速，松蓝轨停':'按 W 起跑，松空格减速，松 W 停'):
+  (touchDevice?'按住蓝轨下车，看手机也会开始计时':'按住 W 下车，按 Q 查票也会开始计时');
+ const immediate=wait?first:phoneHint(a,touchDevice);
+ const cue=mode==='run'&&!immediate?a.journeyCue(touchDevice):null;
+ showCue(a,cue);
+ if(!cue)setText(el('hint'),immediate||prompt);
  const target=el('opening');
  const door=a.inDoor&&a.opening.called!=null;
  const seam=a.work?.atJoint(a)&&!a.work.locked;
@@ -650,8 +624,7 @@ function update(){
  sprint.classList.toggle('quiet',!available);
  sprint.setAttribute('aria-disabled',String(!available));
  const resumeTurn=(a.turn||a.tour?.route.segment)&&!a.forward&&!phone.open&&mode==='run';
- el('forward').classList.toggle('guide',resumeTurn||wait&&!a.inDoor||door&&!a.forward||(lesson&&!action&&(learnLeft||a.gate.ready||!a.forward)));
- sprint.classList.toggle('guide',available&&lesson&&a.lesson===2&&a.forward&&!a.holding);
+ el('forward').classList.toggle('guide',resumeTurn||wait&&!a.inDoor||door&&!a.forward);
  showEnergy(a);
  syncReader(a);
  art.draw(world,a,idle)
@@ -705,7 +678,7 @@ function packPage(){
 function beginPacking(){
  silenceCall();release();game=null;mode='packing';
  packing=new Packing(selected);
- for(const id of ['cover','play','sleep','learned'])el(id).hidden=true;
+ for(const id of ['cover','play','sleep'])el(id).hidden=true;
  el('packing').hidden=false;packPage()
 }
 function choosePack(yes,e){
@@ -713,7 +686,7 @@ function choosePack(yes,e){
  // so that it cannot accept the next offer before its text is visible.
  if(mode!=='packing'||e?.detail>1||!packing.choose(packing.steps.length,yes))return;
  wake();tone(yes?730:520,.065,.028);
- if(packing.ready)start(false,false,false,packing);
+ if(packing.ready)start(false,false,packing);
  else packPage()
 }
 el('packBack').onclick=title;
@@ -723,13 +696,13 @@ let trip=null,nightT=0,ringAt=0,albumId='',seenRevision=-1;
 function beginTrip(){
  silenceCall();release();game=null;mode='outing';
  trip=new NightTrip(selected);nightT=0;prev=performance.now();lastPaint=-100;
- for(const id of ['cover','play','sleep','learned','packing','album'])el(id).hidden=true;
+ for(const id of ['cover','play','sleep','packing','album'])el(id).hidden=true;
  el('outing').hidden=false;visitorUI.page(trip,nightT,touchDevice)
 }
 function tripAction(action){
  if(mode!=='outing'||trip.paused||document.hidden)return;
  if(action==='alight'){
-  if(trip.ready)start(false,false,false,null,trip);
+  if(trip.ready)start(false,false,null,trip);
   return
  }
  if(!trip.act(action))return;
@@ -835,15 +808,15 @@ function nightKeys(e){
  e.preventDefault()
 }
 const studentNotes=el('pauseNotes').innerHTML;
-const studentLesson=el('lessonNotes').textContent;
-function start(lesson=false,hallOnly=game?.hallOnly&&!lesson,rushStart=game?.rushStart&&!lesson,packed=null,outing=null){
- if(tourist&&!lesson&&!outing){beginTrip();return}
+function start(hallOnly=game?.hallOnly,rushStart=game?.rushStart,packed=null,outing=null){
+ if(mode==='welcome')return;
+ if(tourist&&!outing){beginTrip();return}
  el('outing').hidden=true;trip=null;
- if(worker&&!lesson&&!packed){beginPacking();return}
+ if(worker&&!packed){beginPacking();return}
  el('packing').hidden=true;packing=null;
  silenceCall();announced.clear();lastCall=-Infinity;
  if(!hallOnly&&!rushStart)wake();
- release();game=lesson?new Practice(notify):freshChallenge();
+ release();game=freshChallenge();
  if(hallOnly){
   // Direct practice link. Use the same movement, crowd, ticket and reader
   // as a full run, without mixing the two sets of best times.
@@ -852,20 +825,19 @@ function start(lesson=false,hallOnly=game?.hallOnly&&!lesson,rushStart=game?.rus
   game.waves=game.waves.filter(p=>p.part===3);
  }
  const legacy=!tourist&&!worker&&classic&&selected.id==='shanghai';
- if(!lesson&&(!legacy||rushStart))
+ if(!legacy||rushStart)
   game.crowdedRoute(rushStart?'rush':hallOnly?'hall':'full',selected.id);
  if(worker)new Workday(game,packed||new Packing(selected),STATION.rate,limit!==LIMIT);
  if(tourist)new Tourist(game,outing||new NightTrip(selected),STATION.rate,limit!==LIMIT);
  el('play').classList.toggle('tourist',tourist);
- game.perspective=!lesson&&!legacy;
+ game.perspective=!legacy;
  el('play').classList.toggle('worker',worker);
  el('world').setAttribute('aria-label',(tourist?'戴渔夫帽、拉薄荷绿小箱的游客':worker?'挎电脑包、拉橙色行李箱的打工人':'戴鸭舌帽、背黄包的大学生')+'是你。用下方蓝色滑轨移动。');
  el('pauseNotes').innerHTML=tourist?'按住蓝轨前进，左右滑开障碍。出闸后看牌或问站务，点通道牌，再按住前进。<br>手机里有时间、车票和站内图。休息也会走表。<br>键盘 F 看牌、G 问路、E 互动。':worker?'按住蓝轨前进，左右滑动转向。排队时能回工作群。<br>安检后先拿电脑包，再取行李箱。碰到地缝，走绿板或松开冲刺。卡住就按住箱子往上提。':studentNotes;
- setText(el('lessonNotes'),tourist?'正式出发时能拍夜景或补觉。出闸后，点上方路牌选路，按住前进走连廊。手机里能查看车票和站内图。':worker?'正式出发前先在家收拾行李。排队时回老板消息，过安检后取两件行李。地缝前松开冲刺，或走绿板。':studentLesson);
  if(typeof paintDepartures==='function'){
   setText(el('phoneOrigin'),game.city.name);setText(el('phoneDest'),game.city.dest)
  }
- phone={open:false,call:null,handledCall:false,chats:new RunChats(seeded(game.seed^0x31415926),lesson?0:game.limit,game.city,game.work,game.tour),
+ phone={open:false,call:null,handledCall:false,chats:new RunChats(seeded(game.seed^0x31415926),game.limit,game.city,game.work,game.tour),
   notices:new RunNotices(seeded(game.seed^0x6821a23f),game.city,game.work,game.tour)};
  setText(el('friendName'),phone.chats.labels.friend);
  setText(el('advisorName'),phone.chats.labels.advisor);
@@ -873,10 +845,6 @@ function start(lesson=false,hallOnly=game?.hallOnly&&!lesson,rushStart=game?.rus
  el('messages').replaceChildren();
  for(const id of ['phoneGate','phoneTime','reply','railNotice','sender','preview'])setText(el(id),'');
  started=false;mode='run';prev=performance.now();acc=idle=0;
- el('learned').hidden=true;
- el('skip').hidden=el('coach').hidden=!lesson;
- el('play').classList.toggle('practice',lesson);
- setText(el('retry'),lesson?'重新练习':'重来');
  el('cover').hidden=true;el('play').hidden=false;el('sleep').hidden=true;
  beat=foot=low=-1;notify('gate');update();el('go').blur()
 }
@@ -903,18 +871,13 @@ function showPeriod(){
 }
 function showMenuControls(){
  showPeriod();
- el('choices').classList.toggle('mastered',learned);
  el('studentRole').setAttribute('aria-pressed',String(!worker&&!tourist));
  el('touristRole').setAttribute('aria-pressed',String(tourist));
  el('workerRole').setAttribute('aria-pressed',String(worker));
- el('go').classList.toggle('primary',worker||tourist||learned);
- el('practice').classList.toggle('primary',!worker&&!tourist&&!learned);
- setText(el('practice'),learned?'再练一遍':typeof paintDepartures==='function'?'先练一遍':'先练一遍 · 不计时');
  const normal=limit===LIMIT;
- setText(el('go'),tourist?'赶末班车':worker?'收拾行李':learned?'去赶车':'直接赶车');
+ setText(el('go'),tourist?'赶末班车':worker?'收拾行李':'去赶车');
  setText(el('level'),normal?'普通模式':'压线模式');
  el('level').setAttribute('aria-label',normal?'普通模式，切换到压线模式':'压线模式，切换到普通模式');
- setText(el('launch'),tourist?'赶末班车':worker?'收拾行李':'去赶车');
  setText(el('introText'),classic?'下地铁了，别错过检票！':normal?'先喊借过，挤下车再上楼刷码！':'快挤下车，出闸后看路牌！');
  if(typeof paintDepartures==='function')paintDepartures(selected,cleared(),worker?delivered:null);
  if(typeof visitorUI!=='undefined')visitorUI.menu(selected,tourist,el('street').textContent);
@@ -946,19 +909,13 @@ for(const city of Object.values(CITIES)){
 function title(){
  el('outing').hidden=el('album').hidden=true;trip=null;
  el('packing').hidden=true;packing=null;lastPaint=-100;
- el('learned').hidden=true;showMenuControls();
+ showMenuControls();
  release();mode='menu';game=null;
  el('name').hidden=false;el('intro').hidden=false;el('cover').hidden=false;
  el('endcard').hidden=true;el('sleep').hidden=true;el('play').hidden=true
 }
 function result(){
  phone.open=false;el('phone').hidden=true;release();
- if(isPractice()){
-  mode='learned';learned=true;
-  try{localStorage.setItem('hq-lesson-v3','done')}catch{}
-  el('coach').hidden=true;el('learned').hidden=false;
-  showMenuControls();return
- }
  mode='result';finishAt=anim;
  el('name').hidden=true;el('cover').hidden=false;el('play').hidden=true;
  el('endcard').hidden=false;el('intro').hidden=true;
@@ -1078,6 +1035,12 @@ for(const evt of ['pointerup','pointercancel','lostpointercapture']){
 }
 function onKey(e){
  const code=e.code,down=e.type==='keydown';
+ if(mode==='welcome'){
+  if(['Enter','Escape','Space'].includes(code)){
+   e.preventDefault();if(down&&!e.repeat)dismissWelcome()
+  }
+  return
+ }
  if(!down&&code==='KeyE')releaseParcel('keyboard',true);
  if(!down&&code==='KeyE')game?.work?.holdWheel(false);
  if(!down&&code==='KeyE'&&game?.tray)game.holdTray(false);
@@ -1100,7 +1063,7 @@ function onKey(e){
   if(code==='Escape'&&mode==='run'&&phone.notices.offer){e.preventDefault();dismissOffer();return}
   if(code==='Escape'||code==='KeyP'){mode==='paused'?resume():pause();return}
   if(code==='Enter'&&document.activeElement?.tagName!=='BUTTON'){
-   if(mode==='menu')start(!worker&&!tourist&&!learned);else if(mode==='result'||mode==='learned')start();else if(mode==='paused')resume();return
+   if(mode==='menu'||mode==='result')start();else if(mode==='paused')resume();return
   }
   if(code==='KeyQ'&&mode==='run'){e.preventDefault();togglePhone();return}
   if(code==='KeyE'&&mode==='run'){
@@ -1112,7 +1075,7 @@ function onKey(e){
    else tapReader();
    return
   }
-  if(code==='KeyR'&&game){start(isPractice());return}
+  if(code==='KeyR'&&game){start();return}
  }
  if(mode==='run'&&code==='Space'&&down&&!game.sprintButtonActive){e.preventDefault();return}
  if(mode!=='run'||!['KeyA','KeyD','ArrowLeft','ArrowRight','ArrowUp','KeyW','Space'].includes(code))return;
@@ -1147,16 +1110,14 @@ world.addEventListener('contextrestored',()=>{
  restoreSprites();
  if(mode==='paused'||mode==='run')update()
 });
-el('go').onclick=el('skip').onclick=el('launch').onclick=()=>start();
-el('practice').onclick=el('repeat').onclick=()=>start(true);
-el('home').onclick=el('backHome').onclick=title;
-el('again').onclick=el('retry').onclick=()=>start(isPractice());
+el('go').onclick=()=>start();
+el('backHome').onclick=title;
+el('again').onclick=el('retry').onclick=()=>start();
 el('pause').onclick=pause;el('resume').onclick=resume;el('menu').onclick=title;
 el('sound').onclick=el('nightSound').onclick=()=>{sound=!sound;if(sound){wake();tone(800)}else silenceCall();renderSound()};
 el('level').onclick=()=>{
  limit=limit===LIMIT?45:LIMIT;showMenuControls()
 };
-if(touchDevice)setText(el('device'),'蓝轨前进　黄键冲刺　手机看时间、回微信');
 el('threshold').style.left=SPRINT.unlock+'%';showMenuControls();
 function frame(ts){
  // A queued frame can predate resume(). Never rewind the simulation clock.
@@ -1181,16 +1142,50 @@ function frame(ts){
  }else if(mode==='packing'&&!document.hidden&&ts-lastPaint>50){
   if(typeof doorway!=='undefined')doorway.paint(el('homeScene'),packing,anim);
   lastPaint=ts
- }else if((mode==='menu'||mode==='result')&&ts-lastPaint>41){
+ }else if((mode==='menu'||mode==='result'||mode==='welcome')&&ts-lastPaint>41){
   if(mode==='menu'&&Math.floor(ts/1000)!==Math.floor(lastPaint/1000))showPeriod();
-  if(mode==='menu'&&tourist)cityNight.poster(poster,selected,anim);
-  else if(mode==='menu'&&typeof drawDeparturePoster==='function')drawDeparturePoster(poster,selected,anim,worker);
+  if(mode!=='result'&&tourist)cityNight.poster(poster,selected,anim);
+  else if(mode!=='result'&&typeof drawDeparturePoster==='function')drawDeparturePoster(poster,selected,anim,worker);
   else art.scene(poster,mode==='result'?anim-finishAt:anim,game?.outcome,game?.ticketGate,game?.city,game?.work,game?.tour);
   lastPaint=ts
  }
  requestAnimationFrame(frame)
 }
 window.addEventListener('resize',size);renderSound();size();
-if(entry==='hall'||entry==='rush'||entry==='metro')start(false,entry==='hall',entry==='rush');
+// The welcome belongs to the browser, never to a particular route or run.
+const welcomeKey='hq-welcome-v1';
+function returningPlayer(){
+ if(lastChallenge!=null)return true;
+ try{
+  if(localStorage.getItem(welcomeKey)==='done'||localStorage.getItem('hq-lesson-v3')==='done')return true
+ }catch{}
+ try{return window.sessionStorage?.getItem(welcomeKey)==='done'}catch{return false}
+}
+function enterGame(){
+ if(entry==='hall'||entry==='rush'||entry==='metro')start(entry==='hall',entry==='rush')
+}
+function dismissWelcome(){
+ if(mode!=='welcome')return;
+ try{localStorage.setItem(welcomeKey,'done')}catch{
+  try{window.sessionStorage?.setItem(welcomeKey,'done')}catch{}
+ }
+ el('welcome').hidden=true;el('cover').inert=false;mode='menu';
+ enterGame()
+}
+el('understood').onclick=dismissWelcome;
+if(returningPlayer())enterGame();
+else{
+ if(!touchDevice){
+  setText(el('tipStart'),'按 E 喊「借过！」');
+  setText(el('tipAction'),'靠近闸机后，按 E 刷码或刷证。');
+  setText(el('tipMove'),'按住 W 前进');
+  setText(el('tipTurn'),'用 A / D 绕人，松开 W 停下。');
+  setText(el('tipSprint'),'前进时，按住空格冲刺');
+  setText(el('tipRecover'),'松开空格，恢复体力。');
+  setText(el('tipPhone'),'按 Q 看时间、查检票口')
+ }
+ mode='welcome';el('cover').inert=true;el('welcome').hidden=false;
+ el('understood').focus?.({preventScroll:true})
+}
 requestAnimationFrame(frame)
 })();

@@ -27,7 +27,7 @@ function node() {
   };
 }
 
-function boot(seed, localStorage, getHour = () => 12, search = '') {
+function boot(seed, localStorage, getHour = () => 12, search = '', raw = false, touchscreen = true) {
   let now = 0, frame;
   const elements = Object.fromEntries(Array.from(html.matchAll(/\bid="([^"]+)"/g), m => [m[1], node()]));
   const win = node();
@@ -43,7 +43,7 @@ function boot(seed, localStorage, getHour = () => 12, search = '') {
   };
   const context = vm.createContext({
     Date: class { getHours() { return getHour(); } },
-    window: win, URLSearchParams, Math: math, localStorage, innerWidth: 390, innerHeight: 844, navigator: { maxTouchPoints: 2 },
+    window: win, URLSearchParams, Math: math, localStorage, innerWidth: 390, innerHeight: 844, navigator: { maxTouchPoints: touchscreen ? 2 : 0 },
     document: Object.assign(node(), { body: {}, createElement: node, getElementById: id => elements[id] }),
     performance: { now: () => now }, requestAnimationFrame: fn => { frame = fn; },
     getComputedStyle: () => ({ paddingTop: '0', paddingBottom: '0', paddingLeft: '0', paddingRight: '0' }),
@@ -62,6 +62,7 @@ function boot(seed, localStorage, getHour = () => 12, search = '') {
   const down = code => win.send('keydown', code), up = code => win.send('keyup', code);
   const key = code => { down(code); up(code); };
   const click = id => elements[id].onclick();
+  if (!raw && win.inspect().mode === 'welcome') click('understood');
   const text = id => elements[id].textContent;
   const copy = el => [el.textContent, el.attrs['aria-label'], ...el.children.map(copy)].join(' ');
   const labels = (...ids) => (ids.length ? ids : Object.keys(elements)).map(id => copy(elements[id])).join(' ');
@@ -79,14 +80,14 @@ function boot(seed, localStorage, getHour = () => 12, search = '') {
   return { click, key, down, up, tick, finish, text, labels, hidden, tap, touch, elements, win, doc: context.document, inspect: win.inspect, drawNext: n => { candidate = n; } };
 }
 
-for (const start of ['practice', 'go']) test(start + ' accepts either touch order for sprint from the first frame', () => {
+test('a real departure accepts either touch order for sprint from the first frame', () => {
   const ui = boot(501);
-  ui.click(start);
+  ui.click('go');
   const g = ui.inspect().game, button = ui.elements.act;
   assert.equal(button.classList.contains('quiet'), false);
   assert.equal(button.attrs['aria-disabled'], 'false');
   assert.equal(ui.text('actLabel'), '按住冲刺');
-  if (start === 'go') ui.tap('reader');
+  ui.tap('reader');
   ui.touch('act', 'down', 1);
   ui.tick(80);
   assert.equal(g.z, 0);
@@ -95,17 +96,16 @@ for (const start of ['practice', 'go']) test(start + ' accepts either touch orde
   assert.equal(ui.text('actSub'), '同时按前进');
   ui.touch('forward', 'down', 2);
   ui.tick(160);
-  assert.equal(g.speed, start === 'go' ? 94 : 154);
+  assert.equal(g.speed, 94);
   assert.equal(ui.text('actLabel'), '冲刺中');
   const energy = g.energy;
   assert.ok(energy < 100);
   ui.touch('act', 'up', 1);
   ui.tick(100);
-  assert.equal(g.speed, start === 'go' ? 64 : 84);
+  assert.equal(g.speed, 64);
   assert.ok(g.energy > energy);
   ui.touch('act', 'down', 3);
   ui.tick(250);
-  if (start === 'practice') assert.equal(g.lesson, 1);
   assert.equal(g.running, true);
   ui.touch('forward', 'up', 2);
   ui.tick(50);
@@ -116,8 +116,7 @@ for (const start of ['practice', 'go']) test(start + ' accepts either touch orde
   ui.down('Space');
   ui.tick(100);
   assert.equal(g.holding, true);
-  if (start === 'practice') assert.equal(g.running, true);
-  else {
+  {
     // This seed puts a phone user directly in the runner's path.
     assert.equal(g.block.type, 'phone');
     assert.equal(g.running, false);
@@ -294,15 +293,14 @@ test('one replay action replaces the old same-run and separate crowd choices', (
   assert.match(html, /id="retry"[^>]*>重来<\/button>/);
 });
 
-test('a page reload and a practice lesson preserve the last formal draw', () => {
+test('a returning player skips the welcome and preserves the last formal draw', () => {
   const data = new Map();
   const storage = { getItem: k => data.get(k) ?? null, setItem: (k,v) => data.set(k,v) };
   const original = boot(0, storage);
   original.click('go');
   const before = original.inspect().game;
   const reloaded = boot(0, storage);
-  reloaded.click('practice');
-  reloaded.click('skip');
+  reloaded.click('go');
   checkNewRun(before, reloaded.inspect());
 });
 
@@ -703,19 +701,37 @@ test('pause freezes a fall and retry starts on the feet without buffered input',
   assert.equal(next.z, 0);
 });
 
-test('retry and R keep the untimed practice lesson separate from formal runs', () => {
-  const ui = boot(10);
-  ui.click('practice');
-  for (const retry of [() => { ui.click('pause'); ui.click('retry'); }, () => ui.key('KeyR')]) {
-    const before = ui.inspect().game;
-    retry();
-    const { game, mode } = ui.inspect();
-    assert.equal(mode, 'run');
-    assert.notEqual(game, before);
-    assert.equal(game.lesson, 0);
-    assert.equal(game.time, Infinity);
-    assert.deepEqual(types(game), []);
-  }
+test('First visit pauses before selection and the guide stays dismissed across roles and reloads',()=>{
+ const data=new Map(),storage={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)};
+ const ui=boot(31,storage,()=>12,'',true);
+ assert.doesNotMatch(html,/先练一遍|再练一次|不计时练习|跳过练习|id="practice"/);
+ assert.equal(ui.inspect().mode,'welcome');assert(ui.elements.cover.inert);
+ ui.key('KeyW');ui.key('KeyQ');ui.tick(7000);
+ assert.equal(ui.inspect().game,null);assert(!data.has('hq-last-challenge'));
+ ui.click('understood');assert.equal(ui.inspect().mode,'menu');
+ assert(ui.hidden('welcome')&&!ui.elements.cover.inert);
+ assert.equal(boot(31,storage,()=>12,'?role=tourist',true).inspect().mode,'menu');
+ ui.click('touristRole');ui.click('go');assert.equal(ui.inspect().mode,'outing');
+ ui.click('nightBack');ui.click('workerRole');ui.click('go');assert.equal(ui.inspect().mode,'packing');
+ ui.click('packBack');ui.click('studentRole');ui.click('station-wuhan');ui.key('Enter');
+ assert.equal(ui.inspect().game.city.id,'wuhan');
+ for(const retry of [()=>{ui.click('pause');ui.click('retry')},()=>ui.key('KeyR')]){
+  const before=ui.inspect().game;retry();
+  assert.equal(ui.inspect().mode,'run');assert.notEqual(before,ui.inspect().game);
+  assert(ui.hidden('welcome'));assert(Number.isFinite(ui.inspect().game.limit))
+ }
+});
+test('Previous lessons and existing players need no new guide',()=>{
+ for(const data of [{'hq-lesson-v3':'done'},{'hq-last-challenge':'0'}]){
+  const ui=boot(42,{getItem:k=>data[k]},()=>12,'',true);
+  assert.equal(ui.inspect().mode,'menu')
+ }
+});
+test('Blocked persistent storage still allows the first visit and never reopens during a session',()=>{
+ const fail=()=>{throw new Error('No storage')};
+ const ui=boot(44,{getItem:fail,setItem:fail},()=>12,'',true);
+ assert.equal(ui.inspect().mode,'welcome');ui.key('Escape');ui.click('go');
+ ui.click('pause');ui.click('menu');assert.equal(ui.inspect().mode,'menu');assert(ui.hidden('welcome'))
 });
 
 // Exclude the former challenge lengths without rejecting :45 or :54 on a clock.
@@ -785,7 +801,7 @@ for (const [level, start, moving, stopped, resumed] of [
     const ui = boot(10);
     if (level === 'tight') ui.click('level');
     assert.doesNotMatch(html,/\d{2}:\d{2}/);
-    assert.doesNotMatch(ui.labels('introText','launch'),/\d{2}:\d{2}|分钟|分半/);
+    assert.doesNotMatch(ui.labels('introText','go'),/\d{2}:\d{2}|分钟|分半/);
     assert.doesNotMatch(ui.labels(), oldDuration);
     ui.click('go');
     ui.click('pause');
@@ -800,34 +816,16 @@ for (const [level, start, moving, stopped, resumed] of [
   });
 }
 
-test('practice keeps the step counter through idle time and launches with a fresh station clock', () => {
-  const ui = boot(35);
-  ui.click('practice');
-  ui.tick(1000);
-  assert.equal(ui.text('time'), '1/4');
-  ui.down('KeyW');
-  ui.down('KeyA');
-  for (let i = 0; i < 60 && ui.inspect().game.lesson < 2; i++) ui.tick(100);
-  ui.up('KeyA');
-  assert.equal(ui.text('time'), '3/4');
-  ui.down('Space');
-  for (let i = 0; i < 80 && !ui.inspect().game.needs; i++) ui.tick(100);
-  ui.up('Space');
-  assert.equal(ui.text('time'), '4/4');
-  ui.key('KeyE');
-  ui.tick(1000);
-  assert.equal(ui.inspect().mode, 'learned');
-  assert.doesNotMatch(ui.labels(), oldDuration);
-  ui.click('launch');
-  checkTime(ui,'18:46:00');
+test('Keyboard welcome keeps a direct station link, then starts with a fresh clock',()=>{
+ const ui=boot(35,null,()=>12,'?start=metro&station=shanghai',true,false);
+ assert.equal(ui.inspect().mode,'welcome');assert.match(ui.text('tipMove'),/W/);
+ ui.tick(5000);ui.key('Enter');assert.equal(ui.inspect().mode,'run');
+ assert.equal(ui.inspect().game.t,0);checkTime(ui,'18:46:00')
 });
 
 test('checking the phone starts only the clock, handles a reply once and remembers the ticket', () => {
   const ui = boot(3);
-  ui.click('practice');
-  ui.key('KeyQ');
-  assert.ok(ui.hidden('lookup') && ui.hidden('phone'));
-  ui.click('skip');
+  ui.click('go');
   const g = ui.inspect().game;
   assert.ok(!ui.hidden('unread'));
   ui.touch('lookup', 'down', 1);
@@ -1313,7 +1311,7 @@ test('choosing a role does not spend a seed; backing out preserves the selected 
  ui.elements.packYes.onclick({detail:2});assert.equal(ui.text('packStep'),'2 / 3');
  assert.match(ui.text('packLoad'),/枣糕/);
  ui.key('Escape');assert.equal(ui.inspect().mode,'menu');
- assert.equal(data.size,0);
+ assert.deepEqual([...data.keys()],['hq-welcome-v1']);
  ui.click('level');ui.click('go');ui.click('packNo');ui.click('packNo');ui.click('packYes');
  const g=ui.inspect().game;
  assert.equal(g.city.id,'beijing');assert.equal(g.work.level,'tight');
@@ -1361,16 +1359,9 @@ for(const code of ['Digit1','Digit2'])test('boss call via '+code+' never scans t
  assert.equal(g.z,z);assert.equal(g.needs,'metro');assert(!g.gate.ready);
  ui.key('KeyE');assert(g.gate.ready);
 });
-test('worker practice finishes by keyboard, then returns to the departure choices',()=>{
- const ui=boot(501,undefined,()=>12,'?role=worker');
- ui.click('practice');assert.match(ui.text('hint'),/橙色箱子/);assert(ui.hidden('lookup'));
- ui.down('KeyW');ui.down('KeyA');
- for(let i=0;i<80&&ui.inspect().game.lesson<2;i++)ui.tick(100);
- ui.up('KeyA');assert.equal(ui.text('time'),'3/4');ui.down('Space');
- for(let i=0;i<90&&!ui.inspect().game.needs;i++)ui.tick(100);
- ui.up('Space');assert.equal(ui.text('time'),'4/4');
- ui.key('KeyE');ui.tick(1000);assert.equal(ui.inspect().mode,'learned');
- ui.click('launch');assert.equal(ui.inspect().mode,'packing');
+test('Worker direct link waits for one confirmation before packing',()=>{
+ const ui=boot(501,undefined,()=>12,'?role=worker&start=metro',true);
+ assert.equal(ui.inspect().mode,'welcome');ui.key('Space');assert.equal(ui.inspect().mode,'packing');
  assert.equal(ui.text('packStep'),'1 / 3')
 });
 test('while carrying a parcel the same E key distinguishes tap, cancel and long hold',()=>{
@@ -1387,17 +1378,14 @@ test('while carrying a parcel the same E key distinguishes tap, cancel and long 
  }
 });
 
-test('Tourist link opens a third role, practice is untimed and exiting returns to that role',()=>{
+test('Tourist link opens a third role and launches the travel sequence directly',()=>{
  const ui=boot(531,null,()=>7,'?role=tourist&station=hangzhou');
  assert.equal(ui.inspect().mode,'menu');
  assert.equal(ui.elements.touristRole.attrs['aria-pressed'],'true');
  assert.equal(ui.elements.studentRole.attrs['aria-pressed'],'false');
  assert.equal(ui.elements.workerRole.attrs['aria-pressed'],'false');
  assert.equal(ui.text('street'),'只开一个出口 · 对准绿线');
- ui.click('practice');assert(ui.inspect().game.tour.practice);
- assert.equal(ui.inspect().game.limit,Infinity);
- assert.equal(ui.inspect().game.energyMax,35);assert(!ui.hidden('skip'));
- ui.click('skip');assert.equal(ui.inspect().trip.phase,'bench');
+ ui.click('go');assert.equal(ui.inspect().trip.phase,'bench');
  ui.click('nightBack');assert.equal(ui.inspect().mode,'menu');
  ui.click('workerRole');ui.click('go');assert.equal(ui.inspect().mode,'packing');
  ui.click('packBack');ui.click('studentRole');ui.click('go');

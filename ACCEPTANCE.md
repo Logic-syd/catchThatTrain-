@@ -96,7 +96,7 @@ WORKER=1 PACK=110 TIE=1 JAM=1 PAUSECALL=1 DRAW=all SIZES=375x812 STEP=80 MODES=n
 
 ## 试玩
 
-选站页点「游客篇」，或用 `?role=tourist` 进入。加上 `&station=shanghai&start=metro` 可直达虹桥的游客序章。另五站的参数为 `beijing`、`guangzhou`、`hangzhou`、`wuhan` 和 `zhengzhou`。练习不计时，练完回到出发前。原有大学生和打工人入口继续可用。
+选站页点「游客篇」，或用 `?role=tourist` 进入。加上 `&station=shanghai&start=metro` 可直达虹桥的游客序章。另五站的参数为 `beijing`、`guangzhou`、`hangzhou`、`wuhan` 和 `zhengzhou`。首次引导不计时，确认后直接进入对应场景。原有大学生和打工人入口继续可用。
 
 - 体力 15/35、疲劳 70 起步。从地铁上撑着不睡能提前认清第一段路。看到取景框变绿就按快门。赶上车后，选站页和结算页都能看夜景册。每站保存最近一次成功带回的构图和取景时刻。拍照发生在游戏画布中，不调用设备摄像头。
 - 补觉可提前三、二、一站设闹钟，依次回 8、14、20 点体力。越晚叫醒，能反应的时间越短。坐过站要折返，耗费站内时间 1 分 20 秒及 6 点体力。
@@ -158,3 +158,9 @@ TOURIST=1 node tests/playthrough.cjs
 | 全程绘制 | `SIZES=375x812 STEP=80 NAP=2 ASK=1 FORCE=1 DRAW=all` |
 
 用 `MENU=1 IMAGES=1 TIMEOUT=0` 输出普通模式的 320 像素六站拍照记录。在 `nap/` 子目录内追加 `NAP=2 ASK=1 FORCE=1` 再跑一遍。回到上级目录运行 `tests/tourist-sheet.cjs` 可重建 `dist/tourist.png`。触控模拟和画册脚本使用 Node 24 及 `@napi-rs/canvas@0.1.100`。
+
+# V37 · 首次引导
+
+- 三个角色在选站页都只有一个出发按钮。首次打开时显示一张操作提示，确认前不消耗车站时间，不抽取本局人群。手机显示触控操作，电脑显示键位。
+- 确认状态通过 `hq-welcome-v1` 保存在当前浏览器。已完成旧练习或已开始过正式游戏的玩家直接进入。重开、换站、换角色共用同一记录。浏览器禁用本地存储时尝试使用会话存储，两者都禁用时只能在本次页面内保持。
+- 验收覆盖首次打开、存档迁移、键盘确认、触控确认、直达链接、刷新、切换角色、暂停重来和连续六站。复测用 `node --test tests/*.test.cjs`，再分别使用默认角色、`WORKER=1` 和 `TOURIST=1` 运行 `MENU=1 SERIES=1 SIZES=320x568 MODES=normal node tests/playthrough.cjs`。

@@ -4,8 +4,8 @@
 [hidden]{display:none!important}
 body{margin:0;overscroll-behavior:none;overflow:hidden;position:fixed;inset:0;background-color:#152139;background-image:radial-gradient(#91a7ca17 1.1px, transparent 1.3px),linear-gradient(160deg,#25425a,#122039 68%);background-size:12px 12px,100% 100%;font:16px/1.2 Arrival,system-ui,sans-serif;color:var(--ink);display:flex;align-items:center;justify-content:center;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 #box{width:360px;flex-shrink:0;height:670px;transform-origin:center;box-shadow:0 0 0 4px #0f1729,0 0 0 7px #365066,0 15px 48px #0d142caa;position:relative;background:var(--ink);overflow:hidden}
-#cover,#play,#sleep,#learned,#packing{position:absolute;inset:0;display:flex;flex-direction:column}
-#sleep,#learned{background:#152139cc;justify-content:center;padding:22px}
+#cover,#play,#sleep,#packing{position:absolute;inset:0;display:flex;flex-direction:column}
+#sleep{background:#152139cc;justify-content:center;padding:22px}
 canvas{display:block;width:360px;image-rendering:pixelated}
 button{color:inherit;font:inherit;position:relative;background:none;cursor:pointer;border:none;padding:0;outline-offset:3px}
 button:focus-visible{outline:3px solid #ee6555}
@@ -35,7 +35,7 @@ button>*{pointer-events:none}
 h2{font-size:23px;margin:3px 0;font-weight:400;line-height:1.32}
 /* Station selection. Keep the two rows of information under the board
    stable as the available height changes, and give the rest to the stops. */
-#intro{flex:1;min-height:0;display:grid;grid-template-rows:11% 1fr 14% max(50px,13%) 18px;gap:7px;padding:4px 12px 9px;background:var(--ink);color:var(--paper)}
+#intro{flex:1;min-height:0;display:grid;grid-template-rows:11% 1fr 14% clamp(56px,16%,68px);gap:7px;padding:4px 12px 15px;background:var(--ink);color:var(--paper)}
 .boardHead{display:flex;align-items:center;gap:11px}
 #boardTitle{font-size:19px}
 #stationCount{font-size:14px;color:#90dcd2}
@@ -56,31 +56,19 @@ h2{font-size:23px;margin:3px 0;font-weight:400;line-height:1.32}
 @media(hover:hover){#stationBoard button:hover,#level:hover{filter:brightness(1.13)}}
 #boardingTip{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;line-height:1.25;text-align:center;font-size:15px}
 #street{color:#95e0d1;font-size:14px}
-#choices{display:grid;grid-template-columns:133px 1fr;gap:6px;color:var(--ink);margin:0 -3px}
+#choices{display:grid;color:var(--ink);margin:0 -3px}
 #intro #choices .key{height:100%}
-#choices #practice{font-size:18px}
 #choices #go::after{content:"";display:inline-block;margin-left:12px;border:8px solid transparent;border-left:10px solid currentColor;margin-right:-8px}
-#intro #device{color:#b6cadd;font-size:12px}
 .links{display:flex;justify-content:space-evenly;align-items:center}
-#skip{font-size:14px;min-width:72px;height:40px;background:#33475f;color:#fff4d2;border:2px solid #5f7994;border-radius:4px}
-#play.practice .clock{flex-basis:76px}
-#play.practice #time{font-size:24px;color:var(--gold)}
-#play.practice #track i{display:none}
-#play.practice .stage strong{font-size:17px}
-#coach{position:absolute;top:83px;left:34px;width:292px;text-align:center;pointer-events:none;background:var(--paper);color:var(--ink);border:3px solid var(--ink);box-shadow:0 4px #17243a44;padding:11px 6px 12px;border-radius:6px;line-height:1.32}
-#lessonTitle{display:block;color:#115e57;font-size:21px;font-weight:400;margin-bottom:4px}
-#lessonHint{font-size:16px}
 p{margin:0;line-height:1.5}
-.footnote{font-size:13px;color:#4d5a71;text-align:center}
 .key{position:relative;background:#bfe4e3;box-shadow:inset 0 -6px #74abae,inset 0 4px #e5fcf4,0 3px #10192e;font-size:23px;height:60px;border:3px solid var(--ink);border-radius:8px;padding:0 0 4px;overflow:hidden}
 .key.primary{background:var(--gold);box-shadow:inset 0 -6px #da7635,inset 0 4px #ffe58d,0 3px #10192e}
 .key.down,.key:active{transform:translateY(3px);box-shadow:inset 0 -2px #19223933,inset 0 3px #fffcfc55}
 .minor{font-size:16px;color:#155565;padding:9px 10px;text-decoration:underline;text-underline-offset:4px}
 #stats{display:flex;justify-content:space-between;background:#d8ece6;padding:10px 6px;color:#195c5b;font-size:15px}
-#sleep .paper,#learned .paper{flex:unset;box-shadow:0 0 0 4px var(--ink);gap:13px;padding:18px}
+#sleep .paper{flex:unset;box-shadow:0 0 0 4px var(--ink);gap:13px;padding:18px}
 header{height:62px;background:var(--ink);color:var(--paper);display:flex;align-items:center;padding:5px 9px;gap:7px}
 .clock{display:flex;flex-direction:column-reverse;gap:3px;flex:0 0 119px;padding-left:3px;white-space:nowrap}
-#play.practice .clock{flex-direction:column}
 .clock small{color:#fff3d4;letter-spacing:1px}
 .clock span{color:var(--gold);font-size:26px;line-height:1.05;letter-spacing:.6px;font-variant-numeric:tabular-nums}
 small{font-size:14px}
@@ -280,7 +268,6 @@ footer{height:166px;flex-shrink:0;padding:0 10px 12px;background:var(--ink);colo
 .controls .guide{outline:3px solid var(--paper);outline-offset:0;animation:callout 1.2s ease-in-out infinite}
 @keyframes callout{0%,100%{outline-color:#fff8df}50%{outline-color:#27425c}}
 @media(prefers-reduced-motion:reduce){.controls .guide{animation:none}}
-#box.short #coach{top:75px;padding:5px 6px}
 #box.short .paper{gap:4px;padding-top:10px;padding-bottom:7px}
 #box.short .row{padding-bottom:6px}
 #box.short .key{height:56px}
@@ -349,3 +336,26 @@ footer{height:166px;flex-shrink:0;padding:0 10px 12px;background:var(--ink);colo
 #play.tourist #energy{grid-template-columns:58px 1fr 47px;gap:5px}
 #play.tourist #energyState{font-size:14px;white-space:pre;line-height:15px}
 #play.tourist #energyState::first-line{color:var(--paper)}
+
+/* One boarding ticket on first launch, before any timed scene starts. */
+#welcome{position:absolute;inset:0;display:grid;align-content:center;background:#0d192dd9;padding:16px}
+.ticketGuide{background:var(--paper);border:4px solid #0e1b31;border-radius:11px;overflow:hidden;box-shadow:0 6px #0e1b31,0 0 0 2px #6292a8}
+.ticketGuide h2{display:flex;align-items:center;justify-content:center;gap:13px;font-size:25px;padding:16px 0;margin:0;color:var(--paper);background:#263e5a;border-bottom:5px solid var(--gold)}
+#steps{padding:4px 13px 0}
+#steps>div{display:flex;align-items:center;gap:12px;padding:15px 0;border-bottom:2px dashed #d1c5a6}
+#steps p{margin:0;line-height:1.45}
+#steps strong,#steps span{display:block;font-weight:400}
+#steps strong{font-size:18px}
+#steps span{font-size:15px;color:#40576a;margin-top:3px}
+#understood{margin:14px 12px 16px;width:calc(100% - 24px)}
+.demo{flex:0 0 54px;height:40px;position:relative;display:grid;place-items:center;background:var(--gold);border:3px solid var(--ink);border-radius:6px;box-shadow:inset 0 3px #fff3af,inset 0 -4px #d67833;font-style:normal}
+.demo.tap{font-size:17px}
+.demo.tap:after{content:'';position:absolute;bottom:-8px;width:9px;height:9px;background:#d67833;border:solid var(--ink);border-width:0 3px 3px 0;transform:rotate(45deg)}
+.demo.slide{background:#87dce9;box-shadow:inset 0 3px #ddffff,inset 0 -4px #498cae}
+.demo.slide:before{content:'';width:38px;height:7px;background:#356e8a;border-radius:5px}
+.demo.slide:after{content:'';position:absolute;width:12px;height:15px;border:2px solid var(--ink);border-radius:4px;background:var(--paper);box-shadow:0 2px #356e8a}
+@media(prefers-reduced-motion:no-preference){.demo.slide:after{animation:steerTip 1.15s ease-in-out infinite alternate}}
+@keyframes steerTip{from{transform:translateX(-11px)}to{transform:translateX(11px)}}
+.demo.dash:before{content:'';width:18px;height:24px;background:var(--ink);clip-path:polygon(40% 0,95% 0,65% 37%,100% 37%,15% 100%,38% 55%,0 55%)}
+.demo.mobile{background:#c9ebe5;box-shadow:inset 0 3px #fff,inset 0 -4px #80b4b1}
+.demo.mobile:before{content:'';width:12px;height:19px;border:3px solid var(--ink);border-radius:3px;background:linear-gradient(#248390 74%,var(--paper) 74%)}

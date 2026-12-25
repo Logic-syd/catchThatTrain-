@@ -158,6 +158,10 @@ function run(city,mode,seed,width,height){
   assert.equal(el.charge.textContent,'100%')
  }
  tick(50);
+ if(state().mode==='welcome'){
+  assert(!el.welcome.hidden&&el.cover.inert&&!state().game);
+  tick(550);tap('understood');assert(el.welcome.hidden&&!el.cover.inert)
+ }
  if(menu){
   if(worker&&env.MENU)tap('workerRole');
   if(tourist&&env.MENU)tap('touristRole');
