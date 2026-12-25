@@ -1,5 +1,5 @@
 // Final shot on the departure platform. All signage and reflections live on the same pixel grid.
-function drawDeparture(c, seconds, win, ticketGate, city) {
+function drawDeparture(c, seconds, win, ticketGate, city, work) {
   c.save();
   c.imageSmoothingEnabled=false;
   c.beginPath();c.rect(0,0,360,236);c.clip();
@@ -81,6 +81,10 @@ function drawDeparture(c, seconds, win, ticketGate, city) {
     };
     c.save();c.beginPath();c.rect(22,67,202,110);c.clip();
     seat(29,91);seat(159,100);
+    if(work){
+      workerView.portrait(c,109,219,2.7,t,1,true);
+      if(work.gift)workerView.bundle(c,184,167,2.25,work.gift)
+    }else{
     c.save();c.translate(49,87);c.scale(2,2);
     // Keep the sitting pose stationary while preserving the original sprite's blink.
     const blink=t%4>3.74;
@@ -90,6 +94,7 @@ function drawDeparture(c, seconds, win, ticketGate, city) {
     box(55,35,13,9,ink,1);r(56,36,11,7,white);r(56,36,11,2,coral);
     r(58,40,4,1,v);r(64,39,2,3,ink);box(54,39,5,5,ink,1);r(55,40,3,3,sand);
     c.restore();
+    }
     // Cool diagonal bands on glass and a passing reflection of the platform beams.
     p('rgba(180,245,245,.22)',20,63,76,63,30,176,20,176);
     p('rgba(255,255,231,.18)',81,63,89,63,43,176,35,176);
@@ -180,6 +185,10 @@ function drawDeparture(c, seconds, win, ticketGate, city) {
     // Reverse three-quarter view. Cap, white patch and pack match the running student.
     p('#826379',0,225,78,208,126,210,133,217,46,236,0,236);
     box(65,210,74,10,'#73536c',4);
+    if(work){
+      workerView.actor(c,{work,speed:0},99,211,2.42,t,0,2);
+      c.restore();return
+    }
     c.save();c.translate(64,95);c.scale(2,2);
     for(const x of [8,23]){
       box(x,48,8,14,ink);r(x+2,51,4,7,clay);r(x+2,55,4,4,white);

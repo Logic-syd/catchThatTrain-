@@ -51,6 +51,7 @@ function boot(seed, localStorage, getHour = () => 12, search = '') {
       { kind: g.needs, name: g.needs, x: 120, y: 120, left: 80, top: 90, w: 80, h: 60 } : null }
   });
   vm.runInContext(read('game.js'), context);
+  vm.runInContext(read('work.js'), context);
   vm.runInContext(read('wechat.js'), context);
   // Observe the closure without replacing game logic, the event handlers or the timer.
   vm.runInContext(input.replace(/(['"])use strict\1;/, '$& window.inspect = () => ({game, mode});'), context);
@@ -1286,4 +1287,99 @@ test('retry clears a live call and ignoring it cannot stop the train clock',()=>
   for(let i=0;i<55&&!g.outcome;i++)ui.tick(1000);
   assert.equal(g.outcome,'lose');
   assert.ok(!g.gate.ready&&ui.hidden('callScreen'));
+});
+
+// Exercise the same entry points and clock as the student tests. The browser
+// closure is observed only to verify costs, controls and chapter isolation.
+function workerUI(choices='101',search='?role=worker&start=metro',storage){
+ const ui=boot(501,storage,()=>12,search);
+ if(ui.inspect().mode==='menu')ui.click('go');
+ assert.equal(ui.inspect().mode,'packing');
+ for(let i=0;i<choices.length;i++){
+  assert.equal(ui.text('packStep'),(i+1)+' / 3');
+  ui.click(choices[i]==='1'?'packYes':'packNo')
+ }
+ return ui
+}
+test('choosing a role does not spend a seed; backing out preserves the selected city and difficulty',()=>{
+ const data=new Map(),storage={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v)};
+ const ui=workerUI('1','?role=worker&station=beijing',storage);
+ ui.doc.hidden=true;ui.doc.send('visibilitychange');ui.tick(1800);
+ ui.doc.hidden=false;ui.doc.send('visibilitychange');ui.elements.homeScene.send('contextrestored');
+ assert.equal(ui.text('packStep'),'2 / 3');assert.equal(ui.inspect().game,null);
+ ui.elements.packYes.onclick({detail:2});assert.equal(ui.text('packStep'),'2 / 3');
+ assert.match(ui.text('packLoad'),/枣糕/);
+ ui.key('Escape');assert.equal(ui.inspect().mode,'menu');
+ assert.equal(data.size,0);
+ ui.click('level');ui.click('go');ui.click('packNo');ui.click('packNo');ui.click('packYes');
+ const g=ui.inspect().game;
+ assert.equal(g.city.id,'beijing');assert.equal(g.work.level,'tight');
+ assert.equal(g.work.gift,'');assert.equal(g.elapsed,2);
+ ui.click('pause');ui.click('retry');ui.click('packBack');
+ assert.equal(ui.inspect().mode,'menu');
+ ui.click('studentRole');ui.click('go');
+ const s=ui.inspect().game;assert.equal(s.city.id,'beijing');assert.equal(s.limit,45);
+ assert(!s.work);assert.equal(s.energy,100);assert.equal(ui.text('advisorName'),'辅导员');
+ assert.equal(ui.text('friendName'),'朋友');assert(ui.hidden('packing'));
+});
+test('home choice time is counted once, and pre-run idle does not advance the train clock',()=>{
+ const ui=workerUI('111'),g=ui.inspect().game;
+ ui.tick(1000);assert.equal(g.t,0);assert.equal(g.time,62);assert.equal(ui.text('charge'),'100%');
+ assert.equal(ui.text('energyState'),'储备+10');
+ assert.doesNotMatch(ui.labels('time','clockLabel','meter','hint'),/\d\d:\d\d/);
+ ui.key('KeyQ');clearOffer(ui);assert.equal(ui.text('phoneTime'),'18:44:40');
+ ui.tick(1000);assert.equal(ui.text('phoneTime'),'18:44:50');
+ ui.click('pause');ui.tick(1000);ui.click('resume');ui.key('KeyQ');clearOffer(ui);
+ assert.equal(ui.text('phoneTime'),'18:44:50');assert.equal(g.z,0);
+});
+test('a banner reply to the boss makes the first scan possible without any phone call',()=>{
+ const ui=workerUI('100');
+ ui.key('KeyE');ui.tick(750);assert.equal(ui.text('sender'),'微信 · 工作群');
+ ui.tap('banner');assert(!ui.hidden('workActions')&&ui.hidden('reply')&&ui.hidden('workLater'));
+ ui.tap('workReply');ui.tap('workReply');assert(ui.hidden('phone'));
+ const g=ui.inspect().game;assert(g.work.job);
+ ui.tick(800);ui.click('pause');const progress=g.work.job.elapsed;
+ ui.tick(2000);assert.equal(progress,g.work.job.elapsed);
+ ui.click('resume');ui.tick(900);ui.tick(400);
+ assert(!g.work.job&&g.work.replies===1);
+ atMetro(ui);ui.key('KeyE');assert(g.gate.ready&&ui.hidden('callScreen'));
+ assert.equal(g.work.calls,0);assert.equal(g.work.instinct,true)
+});
+for(const code of ['Digit1','Digit2'])test('boss call via '+code+' never scans the exit, even with inputs held',()=>{
+ const ui=workerUI('000');const g=atMetro(ui),z=g.z;
+ ui.key('KeyE');assert.equal(ui.text('callerName'),'老板');assert(!ui.hidden('callScreen'));
+ ui.key('KeyQ');ui.key('KeyE');ui.tick(300);assert.equal(g.z,z);assert(!g.gate.ready);
+ ui.click('pause');const t=g.t;ui.tick(2000);ui.click('resume');assert.equal(t,g.t);
+ ui.key(code);
+ if(code==='Digit1'){
+  ui.tick(950);assert(!g.gate.ready);ui.tick(950);ui.tick(150);
+  assert(g.work.instinct)
+ }else assert(!g.work.instinct);
+ assert.equal(g.z,z);assert.equal(g.needs,'metro');assert(!g.gate.ready);
+ ui.key('KeyE');assert(g.gate.ready);
+});
+test('worker practice finishes by keyboard, then returns to the departure choices',()=>{
+ const ui=boot(501,undefined,()=>12,'?role=worker');
+ ui.click('practice');assert.match(ui.text('hint'),/橙色箱子/);assert(ui.hidden('lookup'));
+ ui.down('KeyW');ui.down('KeyA');
+ for(let i=0;i<80&&ui.inspect().game.lesson<2;i++)ui.tick(100);
+ ui.up('KeyA');assert.equal(ui.text('time'),'3/4');ui.down('Space');
+ for(let i=0;i<90&&!ui.inspect().game.needs;i++)ui.tick(100);
+ ui.up('Space');assert.equal(ui.text('time'),'4/4');
+ ui.key('KeyE');ui.tick(1000);assert.equal(ui.inspect().mode,'learned');
+ ui.click('launch');assert.equal(ui.inspect().mode,'packing');
+ assert.equal(ui.text('packStep'),'1 / 3')
+});
+test('while carrying a parcel the same E key distinguishes tap, cancel and long hold',()=>{
+ for(const mode of ['tie','carry']){
+  const ui=workerUI('101'),g=ui.inspect().game;
+  ui.key('KeyQ');ui.key('KeyQ');
+  g.waves=[];g.stage=g.next=2;g.z=2646;g.belt=true;g.bump=1;
+  g.gate.entered=true;g.gate.chosen=1;g.gate.active=true;
+  ui.tick(20);ui.key('KeyE');assert(g.work.parcel.loose);assert.equal(g.needs,'bag');
+  ui.down('KeyE');ui.tick(400);ui.up('KeyE');assert.equal(g.needs,'bag');assert(!g.work.parcel.held);
+  ui.down('KeyE');ui.tick(mode==='tie'?900:90);ui.up('KeyE');assert.equal(g.stage,3);
+  assert.equal(g.work.parcel.bound,mode==='tie');
+  assert.equal(g.work.parcel.carried,mode==='carry');
+ }
 });

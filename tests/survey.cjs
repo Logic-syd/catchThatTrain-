@@ -4,14 +4,16 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const {Rush}=require('../dist/game.js');
+const {Packing,Workday}=require('../dist/work.js');
 const {env}=process;
 const hours=(env.HOURS||'12,7,10,16,19').split(',').map(Number);
-const count=+(env.COUNT||30),seeds=env.SEEDS?env.SEEDS.split(',').map(Number):Array.from({length:count},(_,i)=>Math.imul(i+1,2654435761)>>>0);
+const count=+(env.COUNT||30),seeds=env.SEEDS?env.SEEDS.split(',').map(Number):Array.from({length:count},(_,i)=>Math.imul(i+1+Number(env.OFFSET||0),2654435761)>>>0);
 const reaction=+(env.DELAY||.22),hold=+(env.STEP||7);
 const cities=(env.CITY||'shanghai,beijing,guangzhou,hangzhou,wuhan,zhengzhou').split(',');
 const limits=(env.LIMITS||'54,45').split(',').map(Number);
 function steer(g,lane,last){
  if(g.detouring)return 180+g.link.side*110;
+ if(g.work?.atJoint(g))return 180+g.work.joint.side*(env.JAM?-108:108);
  if(g.focus){
   const gate=g.gate;
   if(gate.labels)return gate.xs[gate.labels.indexOf(g.ticketGate)];
@@ -58,11 +60,18 @@ function steer(g,lane,last){
 function simulate(city,seed,hour,limit){
  const g=new Rush(seed,()=>{},limit,hour);
  g.crowdedRoute('full',city);
+ if(env.WORKER){
+  const packing=new Packing(g.city);
+  const choices=env.PACK||'101';
+  for(let i=0;i<3;i++)packing.choose(i,choices[i]==='1');
+  new Workday(g,packing);
+ }
  assert.equal(g.city?.id||'shanghai',city);
  assert.equal(g.z,0);
  assert(g.interact('excuse'));
  g.setForward(true);g.setHold(!env.WALK);
  let last=180+g.opening.side*66,wait=0,sign=0,choices=0,lookups=0,prev='',z=0,idle=0,longest=0,at=[],stuck='';
+ let seen=0;
  for(let frame=0;frame<10000&&!g.outcome;frame++){
   if(frame%hold===0){
    if(env.DEBUG&&(frame%120===0||prev!==[g.landmark,g.caught?.type,g.needs,g.fork?.kind,g.ride?.lane,g.block?.type].join('/'))){
@@ -72,9 +81,23 @@ function simulate(city,seed,hour,limit){
    if(g.recheck||(!g.ticketGate&&g.focus&&g.gate.kind==='metro'&&g.canUsePhone)){
     assert(g.checkGate());lookups++;
    }
+   if(g.work?.call||(g.work?.request&&g.work.request!=='first'&&!g.caught&&!g.fall&&g.canUsePhone)){
+    const w=g.work;
+    seen+=hold;
+    if(seen>=120*(reaction+.42)){
+     const action=w.call?(env.DECLINE?'decline':'reply'):env.REPLY||'reply';
+     assert(w.respond(g,w.call||w.request,action));seen=0
+    }
+   }else seen=0;
    if(g.needs){
     wait+=hold;
-    if(wait>=120*(reaction+(g.needs==='steady'?.23:0))){if(g.needs==='tray')g.holdTray(true);else g.interact(g.needs);wait=0}
+    if(wait>=120*(reaction+(g.needs==='steady'?.23:0))){
+     if(g.needs==='tray')g.holdTray(true);
+     else if(g.needs==='wheel')g.work.holdWheel(true);
+     else if(g.needs==='bag'&&g.work?.parcel.loose&&env.TIE)g.work.holdParcel(true);
+     else g.interact(g.needs);
+     wait=0
+    }
    }else wait=0;
    if(g.fork){
     sign+=hold;
@@ -95,6 +118,7 @@ function simulate(city,seed,hour,limit){
    z=g.z;
   }
   g.tick(1/120);
+  if(g.work)assert(g.energy>=0&&g.energy<=60&&g.work.reserve>=0&&g.work.reserve<=10);
   if(g.stage>0&&!at[g.stage-1])at[g.stage-1]=+g.t.toFixed(2);
   assert(g.x>=49&&g.x<=311,'out of bounds');
  }

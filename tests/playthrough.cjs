@@ -8,6 +8,8 @@
 //   MENU=1 SERIES=1 MODES=normal SIZES=320x568 node tests/playthrough.cjs
 //   WRONG=all WRONGLANE=1 DELAYLOOKUP=1 TRAYINTERRUPT=1 MODES=normal node tests/playthrough.cjs
 //   CITY=wuhan LIFT=1 IMAGES=1 JSON=out.json node tests/playthrough.cjs
+//   WORKER=1 PACK=101 node tests/playthrough.cjs
+//   WORKER=1 PACK=110 JAM=1 REPLY=later SWIPE=1 MODES=normal node tests/playthrough.cjs
 // A copied script can locate dist via GAME_DIST=/absolute/path/to/dist.
 // DETAIL=1 traces every turn. DRAW=all draws every frame, DRAW=none disables
 // playfield images. SLOW=1 joins Beijing's slowest security queue.
@@ -17,10 +19,11 @@ const {createCanvas,Path2D,GlobalFonts}=require('@napi-rs/canvas');
 const path=require('node:path'),env=process.env;
 const dir=path.resolve(env.GAME_DIST||path.join(__dirname,'../dist'))+path.sep;
 const html=fs.readFileSync(dir+'index.html','utf8');
+const worker=!!env.WORKER,packing=env.PACK||'101';
 const cityList='shanghai,beijing,guangzhou,hangzhou,wuhan,zhengzhou'.split(',');
 const files=Array.from(html.matchAll(/script src="([^"?]+)/g), ([,file])=>{
   let code=fs.readFileSync(dir+file,'utf8');
-  if(file==='input.js')code=code.replace("'use strict';", "'use strict'; window.inspect=()=>({mode,game,phone,movePointer,actionPointer});");
+  if(file==='input.js')code=code.replace("'use strict';", "'use strict'; window.inspect=()=>({mode,game,phone,movePointer,actionPointer,worker,packing});");
   return new vm.Script(code,{filename:file});
 });
 GlobalFonts.registerFromPath(dir+'arrival.woff2','Arrival');
@@ -46,7 +49,7 @@ function run(city,mode,seed,width,height){
   if(/ hidden[ >]/.test(raw))el[id].hidden=true;
  }
  const doc=mock({createElement:s=>s==='canvas'?createCanvas(1,1):mock(),getElementById:id=>el[id],body:mock(),documentElement:mock()});
- const win=mock({location:{search:(env.MENU?'':'?station='+city)+(menu?'':'&start=metro')},localStorage:storage});
+ const win=mock({location:{search:(env.MENU?'':'?station='+city)+(menu?'':'&start=metro')+(worker&&!env.MENU?'&role=worker':'')},localStorage:storage});
  const c=vm.createContext({window:win,document:doc,console,URLSearchParams,Math:Object.create(Math),Date:class extends Date{getHours(){return +(env.HOUR||12)}},
   localStorage:storage,innerWidth:width,innerHeight:height,navigator:{maxTouchPoints:3},Path2D,performance:{now:()=>tm},requestAnimationFrame:cb=>raf=cb,
   getComputedStyle:()=>({paddingBottom:'0',paddingTop:'0',paddingLeft:'0',paddingRight:'0'})});
@@ -58,7 +61,7 @@ function run(city,mode,seed,width,height){
  const ratio=Math.min(1.37,width/360,height/618);
  const rail={left:(width-360*ratio)/2+33*ratio,width:156*ratio};
  el.rail.getBoundingClientRect=()=>rail;
- const touch=(id,type,num,clientX=111)=>el[id].send('pointer'+type,{pointerId:num,clientX,button:0});
+ const touch=(id,type,num,clientX=111,clientY=200)=>el[id].send('pointer'+type,{pointerId:num,clientX,clientY,button:0});
  function tap(id){
   const target=el[id];assert(target,'not in HTML '+id);assert(!target.hidden,'hidden tap '+id);assert(!target.disabled,'disabled tap '+id);
   if(['reader','forkLeft','forkRight'].includes(id)){
@@ -70,8 +73,36 @@ function run(city,mode,seed,width,height){
   target.send('click',event);
   target.onclick?.(event);
  }
+ function atHome(){
+  if(!worker)return;
+  assert.equal(state().mode,'packing');
+  assert(!el.packing.hidden&&el.play.hidden&&el.cover.hidden);
+  for(let i=0;i<3;i++){
+   tick(80);assert.equal(el.packStep.textContent,(i+1)+' / 3');
+   if(i===1&&env.BACKGROUND){
+    const snapshot=JSON.stringify(state().packing.steps);
+    doc.hidden=true;doc.send('visibilitychange');tick(2500);doc.hidden=false;
+    doc.send('visibilitychange');el.homeScene.send('contextrestored');tick(150);
+    assert.equal(state().game,null);assert.equal(snapshot,JSON.stringify(state().packing.steps));
+    assert.equal(el.packStep.textContent,'2 / 3')
+   }
+   assert(el.quote.textContent&&el.yesText.textContent&&el.noText.textContent);
+   tap(packing[i]==='1'?'packYes':'packNo')
+  }
+  tick(50);
+  assert(el.packing.hidden&&!el.play.hidden);
+  assert.equal(state().mode,'run');
+  assert.equal(state().game.work.heavy,packing[0]==='1');
+  assert.equal(state().game.work.meal,packing[1]==='1');
+  assert.equal(state().game.work.request,packing[2]==='1'?null:'first');
+  assert.equal(el.advisorName.textContent,'工作群');
+  assert.equal(el.friendName.textContent,'同事');
+  assert.equal(el.charge.textContent,'100%')
+ }
  tick(50);
  if(menu){
+  if(worker&&env.MENU)tap('workerRole');
+  assert.equal(state().worker,worker);
   if(env.MENU)tap('station-'+city);
   if(tight)tap('level');
   tick(50);
@@ -80,6 +111,7 @@ function run(city,mode,seed,width,height){
   if(env.SERIES)assert.equal(el.stationCount.textContent,'已赶上 '+cleared.size+' / 6');
   tap('go');tick(40)
  }
+ atHome();
  const g=state().game,frames=new Set(),wrongKinds=new Set(),goal=180+g.opening.side*66;
  let paused=false,interrupted=false,looked=false,choices=0,previous='',via=goal,wrongSeen=0,wrongLane=false,interruptions=0,rechecks=0;
  const trace=()=>[g.t.toFixed(2),Math.round(g.x),Math.round(g.z),g.landmark,g.fork?.kind,g.needs,g.block?.type,g.caught?.type,g.fall?.age,el.hint.textContent].join(' ');
@@ -117,11 +149,63 @@ function run(city,mode,seed,width,height){
    if(env.DETAIL&&(signature!==previous||n%20===0))console.log(trace());
    previous=signature;
    if(g.outcome)break;
+   if(g.work?.call){
+    assert.equal(state().phone.call,'work');
+    assert.equal(el.callerName.textContent,'老板');
+    assert(!el.callScreen.hidden&&el.reader.hidden);
+    const reason=g.work.call;
+    if(reason==='first')interruptions++;
+    if(env.PAUSECALL){
+     const t=g.t;tap('pause');tick(800);tap('resume');assert.equal(g.t,t);
+     assert.equal(g.work.call,reason);assert(!el.phone.hidden)
+    }
+    tick(180);tap(env.DECLINE?'textMom':'answerMom');
+    assert.equal(state().phone.call,null);assert(!g.work.call);continue
+   }
+   if(g.work?.job){save('work');continue}
+   // Opening the group chat also reveals the ticket. On the delayed lookup
+   // route keep the phone in the pocket until the junction has been tested.
+   if(g.work?.request&&g.work.request!=='first'&&g.canUsePhone&&!g.caught&&!g.fall&&!g.recheck&&
+      !env.IGNORE&&(!env.DELAYLOOKUP||looked)){
+    const topic=g.work.request;
+    tap('lookup');assert(state().phone.open);assert.equal(state().phone.chats.active,'advisor');
+    if(!el.offer.hidden)tap('dismiss');
+    tap('advisor');assert(!el.workActions.hidden);
+    assert.match(el.workReply.textContent,/上车办\n\d+ 秒/);
+    assert.match(el.workNow.textContent,/现在办\n\d+ 秒/);
+    tick(80);tap(env.REPLY==='later'?'workLater':env.REPLY==='now'?'workNow':'workReply');
+    assert(!state().phone.open);assert.notEqual(g.work.request,topic);
+    continue
+   }
    if(g.recheck){rechecks++;tap('lookup');assert(state().phone.open && g.ticketGate);tick(100);tap('lookup');continue}
    if(g.needs){
     const action=g.needs;
     save('act-'+action);
-    if(action==='tray'){
+    if(action==='bag'&&g.work?.parcel.loose&&env.TIE){
+     const p=g.work.parcel;
+     const stillLoose=()=>assert(!p.held&&!p.progress&&p.loose&&!p.carried&&!p.bound&&g.needs==='bag');
+     touch('reader','down',8);tick(370);assert(p.held&&p.progress>.35);
+     touch('reader','up',8);stillLoose();
+     touch('reader','down',8);tick(60);touch('reader','cancel',8);stillLoose();
+     touch('reader','down',8);tick(180);tap('pause');tick(800);tap('resume');stillLoose();
+     touch('reader','down',8);tick(90);tap('lookup');assert(state().phone.open);
+     touch('reader','up',8);tap('pocket');stillLoose();
+     touch('reader','down',8);tick(520);save('tying');
+     tick(360);touch('reader','up',8);
+     assert(p.bound&&!p.loose&&!p.held&&!p.carried&&g.stage===3);
+    }else if(action==='wheel'){
+     assert(!el.reader.hidden&&el.reader.attrs['aria-label'].includes('行李箱'));
+     const z=g.z;
+     touch('reader','down',8);tick(240);assert(g.work.joint.lift>0);
+     touch('reader','cancel',8);assert.equal(g.work.joint.lift,0);assert.equal(g.z,z);
+     touch('reader','down',8);tick(180);tap('pause');tick(600);tap('resume');
+     assert.equal(g.work.joint.lift,0);assert(!g.work.joint.held);assert.equal(g.z,z);
+     touch('reader','down',8);
+     if(env.SWIPE)touch('reader','move',8,111,135);
+     else for(let j=0;j<20&&g.needs==='wheel';j++)tick(55);
+     touch('reader','up',8);
+     assert(g.work.lifted);
+    }else if(action==='tray'){
      const {left,top,width,height}=el.reader.style;
      assert(!el.reader.hidden && parseFloat(left)>=0 && parseFloat(top)>=0 && parseFloat(width)>0 && parseFloat(height)>0 &&
        parseFloat(left)+parseFloat(width)<=360 && parseFloat(top)+parseFloat(height)<=el.world.height);
@@ -134,7 +218,7 @@ function run(city,mode,seed,width,height){
      assert.notEqual(g.needs,'tray','held tray never completed');
     }else{
      tap('reader');
-     if(state().phone.call){interruptions++;tick(110);tap('textMom');tick(90);assert.equal(g.needs,'metro');tap('reader')}
+     if(!worker&&state().phone.call){interruptions++;tick(110);tap('textMom');tick(90);assert.equal(g.needs,'metro');tap('reader')}
     }
     continue;
    }
@@ -159,7 +243,12 @@ function run(city,mode,seed,width,height){
      const z=g.z;tick(300);assert.equal(g.z,z);assert(g.fork)
     }
     tap('lookup');assert(state().phone.open && g.ticketGate);assert.equal(el.phoneGate.textContent,g.ticketGate);assert.equal(el.trainNumber.textContent,g.city.train);
-    tick(80);tap('lookup');looked=true;
+    if(g.work?.request==='first'&&env.EARLY){
+     assert(!el.workActions.hidden&&!el.workReply.hidden);
+     assert(el.workNow.hidden&&el.workLater.hidden);tap('workReply');
+     assert(!state().phone.open&&g.work.job)
+    }else{tick(80);tap('lookup')}
+    looked=true;
    }
    if(g.fork){
     ++choices;save('fork-'+choices);
@@ -211,6 +300,10 @@ function run(city,mode,seed,width,height){
     else if(g.block)via=g.block.x<180?302:58;
     else if(g.waves.some(p=>p.type==='family'&&p.part===g.stage&&!p.met&&p.z-g.z<245&&p.z>g.z))via=306;
    }
+   if(g.work?.atJoint(g)){
+    if(g.z>=g.work.joint.z-160)save('seam');
+    via=180+g.work.joint.side*(env.JAM?-108:108)
+   }
    aim(via);
   }
   const elapsed=g.elapsed.toFixed(2),events=g.events.map(e=>e.name), margin=+(g.limit-g.elapsed).toFixed(2);
@@ -219,7 +312,22 @@ function run(city,mode,seed,width,height){
   assert.equal(g.outcome,'win','failed to finish '+prefix);
   assert(paused&&interrupted&&looked&&choices>0);
   for(const name of ['excuse','door','metro','check','bag','end'])assert(events.includes(name),'missing event '+name);
-  assert.equal(interruptions,1,'expected Mom to interrupt scan once');
+  if(worker){
+   assert.equal(interruptions,packing[2]==='0'&&!env.EARLY?1:0,'wrong number of boss calls at the metro gate');
+   assert(events.indexOf('laptop')>events.indexOf('check')&&events.indexOf('bag')>events.indexOf('laptop'));
+   if(events.includes('loose')){
+    assert(events.includes(env.TIE?'tie':'carry'));
+    assert.equal(g.work.parcel.carried,!env.TIE);
+    assert.equal(g.work.parcel.bound,!!env.TIE)
+   }
+   if(packing[0]==='0')assert(!events.includes('loose'));
+   assert(events.includes('seam'),'missing seam');
+   if(env.JAM)assert(g.work.lifted,'no wheel lift');
+   assert.equal(g.work.stage,3);
+   assert.equal(g.work.calls,interruptions+(env.REPLY==='now'&&!env.IGNORE?0:1));
+   assert(data.get('worker-cleared')?.includes(city));assert(!data.has('student-cleared'));
+   assert.equal(!!data.get('worker-gifts')?.includes(city),packing[0]==='1')
+  }else assert.equal(interruptions,1,'expected Mom to interrupt scan once');
   if(city==='beijing'){
    assert(events.includes('tray'));
    const gate=g.gates.find(p=>p.kind==='check');
@@ -235,23 +343,31 @@ function run(city,mode,seed,width,height){
   if(env.WRONG&&city==='zhengzhou')assert(rechecks>0,'wrong wing did not invalidate ticket');
   if(env.WRONG&&city!=='guangzhou')assert(g.detourDistance>0,'wrong turn without detour');
   if(env.TIMEOUT!=='0'){
-   tap('again');assert.equal(id(),city);assert.notEqual(state().game.seed,first);assert.equal(state().game.limit,g.limit);
+   tap('again');atHome();assert.equal(id(),city);assert.notEqual(state().game.seed,first);assert.equal(state().game.limit,g.limit);
    const next=state().game.gates[3];
    assert.notEqual(next.labels[next.correct],g.ticketGate);
    assert.equal(state().game.z,0);assert(!state().game.forward);
    const secondAccidents=accidents(state().game);fresh(firstAccidents,secondAccidents);
    tap('reader');for(let i=0;i<80&&state().mode==='run';i++)tick(1000);
    assert.equal(state().mode,'result');assert.equal(state().game.outcome,'lose');
-   const lastSeed=state().game.seed;tap('again');assert.equal(id(),city);
+   const lastSeed=state().game.seed;tap('again');atHome();assert.equal(id(),city);
    assert.equal(state().game.z,0);assert.notEqual(state().game.seed,lastSeed);
    fresh(secondAccidents,accidents(state().game));
-   tap('pause');tap('retry');assert.equal(id(),city);assert.equal(state().game.z,0);
+   tap('pause');tap('retry');atHome();assert.equal(id(),city);assert.equal(state().game.z,0);
   }
   if(state().mode==='run'){tap('pause');tap('menu')}else tap('backHome');
   assert.equal(state().mode,'menu');
   if(env.SERIES)cleared.add(city);
   assert.equal(el.stationCount.textContent,'已赶上 '+(env.SERIES?cleared.size:1)+' / 6');
   assert(el['station-'+city].classList.contains('cleared'));
+  if(worker){
+   assert.equal(el['station-'+city].classList.contains('gifted'),packing[0]==='1');
+   tap('studentRole');assert.equal(el.stationCount.textContent,'已赶上 0 / 6');
+   assert(!el['station-'+city].classList.contains('cleared'));
+   assert(!el['station-'+city].classList.contains('gifted'));
+   tap('workerRole');tap('go');tap('packBack');assert.equal(state().mode,'menu');
+   assert.equal(el['station-'+city].attrs['aria-pressed'],'true')
+  }
   return {city,mode,width,height,seed:g.seed,elapsed,margin,choices,wrongSeen,rechecks,events};
  }catch(e){if(env.DETAIL||!env.QUIET)console.error('stopped',prefix,trace());throw e}
 }

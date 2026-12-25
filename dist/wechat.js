@@ -38,9 +38,34 @@ function routeChats({to,stop,photo,tip}){
  ]
  }
 }
+function returnChats({to,from},work){
+ return {
+  mom:[
+   [work.gift?'那袋'+work.gift+'还在吧？':'你那袋吃的，我放冰箱了。',work.gift?'在箱子上，绑好啦':'下次回来吃！','好，先看路。'],
+   [work.meal?'还好出门吃了两口。':'饿了就车上买点吃的啊。','知道啦，放心吧'],
+   ['出门太急了，电脑带了吗？','在身上呢！','过安检记得拿啊。'],
+   ['你爸又在看'+to+'的天气了。','帮我谢谢老爸！'],
+   ['现在到哪啦？',null,'好，慢点跑。'],
+   ['到了给家里报个平安。','好，一定。']
+  ],
+  friend:[
+   ['你也才到'+from+'？','对，刚下地铁','老板又在群里找你。'],
+   [work.gift?'听说你带了'+work.gift+'？':'明早公司楼下吃什么？',work.gift?'明天给你留一份':'老地方见！','我带咖啡！'],
+   ['明天的会议室换到三楼了。','谢谢提醒，差点走错。'],
+   ['有个行李箱刚被地缝卡了。','我走边上的绿板','别冲太快。'],
+   ['明天早高峰要早点走啊。','闹钟已经设了三个！'],
+   ['到'+to+'说声，顺路捎你。','行，我上车发你时间。']
+  ],
+  advisor:[]
+ }
+}
 class RunChats{
- constructor(random,limit,city){
-  const scripts=routeChats(hometowns[city?.id]||hometowns.shanghai);
+ constructor(random,limit,city,work){
+  const place=hometowns[city?.id]||hometowns.shanghai;
+  const scripts=work?returnChats(place,work):routeChats(place);
+  this.work=work;
+  this.workCursor=0;
+  this.labels=work?{mom:'妈妈',friend:'同事',advisor:'工作群'}:contacts;
   this.threads={};
   this.active='mom';
   this.queue=[];
@@ -48,20 +73,41 @@ class RunChats{
   for(const id of Object.keys(contacts)){
    const lines=scripts[id].slice();
    // Keep the opening and closing beats, vary the middle of the conversation.
-   if(random()<.5)[lines[1],lines[2]]=[lines[2],lines[1]];
-   if(id!=='mom'&&random()<.5)[lines[0],lines[1]]=[lines[1],lines[0]];
+   if(lines.length>2&&random()<.5)[lines[1],lines[2]]=[lines[2],lines[1]];
+   if(lines.length>1&&id!=='mom'&&random()<.5)[lines[0],lines[1]]=[lines[1],lines[0]];
    this.threads[id]={lines,history:[],unread:0,lastAt:-1,replied:false}
   }
+  this.syncWork();
   this.receive('mom',0);
+  if(work?.request)this.alert={at:0,id:'advisor',text:work.log[0].text};
   let at=3.1+random();
   while(at<limit){
-   const order=random()<.5?['friend','advisor','mom']:['advisor','friend','mom'];
+   const order=work?['friend','mom']:random()<.5?['friend','advisor','mom']:['advisor','friend','mom'];
    for(const id of order){
     if(at>=limit)break;
     this.queue.push({id,at});
-    at+=3.5+random()*1.55
+    at+=(work?4.7:3.5)+random()*1.55
    }
   }
+ }
+ // Only Workday schedules the boss. Copy delivered entries once, including
+ // a reply made at home or by phone before the conversation was opened.
+ syncWork(){
+  const log=this.work?.log;
+  if(!log||this.workCursor>=log.length)return false;
+  const thread=this.threads.advisor;
+  while(this.workCursor<log.length){
+   const item=log[this.workCursor++];
+   thread.history.push(item);
+   thread.lastAt=item.at;
+   if(item.mine){
+    thread.unread=0;thread.replied=true
+   }else{
+    this.alert={at:item.at,id:'advisor',text:item.text};
+    thread.unread++
+   }
+  }
+  return true
  }
  receive(id,at,followup){
   const thread=this.threads[id];
@@ -90,6 +136,7 @@ class RunChats{
  }
  get unread(){return Object.values(this.threads).reduce((n,c)=>n+c.unread,0)}
  select(id){
+  if(!id&&this.work?.request)id='advisor';
   if(!id){
    const waiting=Object.keys(contacts).filter(k=>this.threads[k].unread);
    id=waiting.sort((a,b)=>this.threads[b].lastAt-this.threads[a].lastAt)[0]||this.active
@@ -128,11 +175,15 @@ function offers(shop){return [
  ['广告 · 站前汉堡','学生价 9.9','凭学生证送薯条']
 ]}
 class RunNotices{
- constructor(random,city){
+ constructor(random,city,work){
   const local=hometowns[city?.id]||hometowns.shanghai;
   this.random=random;
   this.pool=notices(local.from);
   this.offers=offers(local.shop);
+  if(work){
+   this.pool=[this.pool[0],this.pool[2],this.pool[4],['招聘助手','附近有 3 个新职位'],['小区物业','请及时领取快递'],['运动排行','同事比你多走了 80 步']];
+   this.offers=[['广告 · '+local.shop,'第二杯半价','凭车票送珍珠'],['广告 · 站前汉堡','返工套餐','下午六点后送薯条']]
+  }
   this.nextAt=5.5+random()*2;
   this.banner=null;
   this.offer=null;

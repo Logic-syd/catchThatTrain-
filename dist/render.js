@@ -560,6 +560,7 @@ const art=(()=>{
  function hotspot(a,h){
   const kind=a.needs;
   if(!kind)return null;
+  if(kind==='wheel')return workerView.spot(a,h);
   if(kind==='floor'||kind==='tray')return chapterView.spot(a,h);
   if(a.perspective&&a.stage<3&&kind!=='apology')return transferView.reader(a,h);
   if(kind==='steady'){
@@ -580,7 +581,7 @@ const art=(()=>{
   return {x,y,left:x-49,top:y-31,w:98,h:bag?136:85,kind,name};
  }
  function scanner(s){
-  const {x,y,kind,name}=s,bag=kind==='bag';
+  const {x,y,kind,name}=s,bag=kind==='bag'||kind==='laptop';
   const flash=Math.sin(t*7)>0;
   if(kind==='steady'||kind==='excuse'){
    plate(x-48,y-25,96,50,ink,flash?gold:white);
@@ -616,9 +617,9 @@ const art=(()=>{
   }else{
    plate(x-36,y-10,27,20,white);r(x-32,y-6,6,6,green);r(x-33,y+1,8,4,green);r(x-22,y-5,10,3,deep);r(x-22,y+1,7,2,deep)
   }
-  text(name,x+15,y-1,ink,21)
+  text(name,x+15,y-1,ink,name.length>=3?16:21)
  }
- function knockdown(x,y,fall){
+ function knockdown(x,y,fall,a){
   const {age,contact,depth}=fall;
   const dir=x<48?1:x>312?-1:fall.dir;
   if(fall.water&&age<.55){
@@ -630,7 +631,8 @@ const art=(()=>{
     r(sx,y-7,dir*(7+11*k),2,'#e1ffff')
    }
   }
-  person.fall(c,x,y,age,dir,1.64);
+  if(a.work)workerView.actor(c,a,x,y,1.64,t,dir,0);
+  else person.fall(c,x,y,age,dir,1.64);
   if(fall.water){
    // Two sprays, one from the heel and one on landing.
    for(const [start,origin] of [[0,x],[FALL.land,x+dir*11]]){
@@ -734,6 +736,7 @@ const art=(()=>{
   const transfer=a.stage<3;
   if(transfer)transferView.paint(c,a,view);
   else hallView.paint(c,a,view);
+  if(a.work)workerView.joint(c,a,view);
   const part=Math.min(3,a.stage),near=view.z??a.z;
   const people=a.waves.filter(p=>p.part===part&&!p.cabin&&p.state!=='gone'&&p.z>=near-155);
   const up=a.gates[1];
@@ -827,14 +830,15 @@ const art=(()=>{
    }
    c.save();c.translate(x,hy);c.rotate(Math.sin(3*Math.PI*k)*(1-k)*.38);c.translate(-x,-hy)
   }
-  if(a.fall)knockdown(x,hy,a.fall);
+  if(a.fall)knockdown(x,hy,a.fall,a);
   else{
    const still=a.speed<5||a.belt||a.ride?.belt||a.onEscalator&&!a.ride.walking;
    const reply=a.caught?.encounter.reply??0;
    const bow=Math.round(5*smooth(reply/.21)*(1-smooth((reply-.29)/.28)));
    const squeezing=a.opening&&a.z>PLATFORM.wait&&a.z<190&&!a.caught&&a.speed>0;
    const dir=squeezing?a.opening.side:Math.abs(a.face)>.3?a.face:lean*1.6;
-   if(hall&&!a.caught&&!a.slip){
+   if(a.work)workerView.actor(c,a,x,hy,a.work.actorScale*(view?.zoom||1),t,dir,bow);
+   else if(hall&&!a.caught&&!a.slip){
     const stride=a.stride,brake=stride.brake/HALL.plant;
     const dash=a.running||a.coasting;
     // Both gaits use eight frames per two steps. Keep the planted foot
@@ -865,7 +869,7 @@ const art=(()=>{
    c.save();c.translate(9,-9);plate(x+14,hy-45,17,16,green);r(x+18,hy-37,2,2,white);r(x+20,hy-35,3,2,white);r(x+22,hy-37,2,2,white);r(x+24,hy-39,2,2,white);r(x+26,hy-41,2,2,white);c.restore();
   }
   if(a.tray||a.floorCheck)chapterView.action(c,a,h);
-  else if(a.needs&&!a.caught)scanner(hotspot(a,h));
+  else if(a.needs&&a.needs!=='wheel'&&!a.caught)scanner(hotspot(a,h));
   if(a.inDoor&&a.opening.called!=null&&!a.caught&&a.z<108){
    const gap=view.cabin(180+PLATFORM.aim*a.opening.side,PLATFORM.sill);
    const y=Math.min(gap.y-17,hy-81*view.zoom)+Math.sin(t*9)*3;
@@ -952,18 +956,22 @@ const art=(()=>{
     }
    }
   }
+  if(a.work)workerView.feedback(c,a,h);
   if(a.closingSoon&&STATION.remaining(a.time)<=60){
    const flash=Math.round(t*5)%2;
    r(0,0,360,4,flash?gold:red);r(0,h-4,360,4,flash?gold:red);
   }
  }
- function scene(canvas,seconds,end,ticketGate,city){
+ function scene(canvas,seconds,end,ticketGate,city,work){
   c=canvas.getContext('2d',{alpha:false});c.imageSmoothingEnabled=false;
-  if(end){drawDeparture(c,seconds,end==='win',ticketGate,city);return}
+  if(end){drawDeparture(c,seconds,end==='win',ticketGate,city,work);return}
   drawShanghai(c,seconds);
   const x=133+Math.round(4*Math.sin(seconds*4));
   r(x-1,222,72,5,'#8e747a');r(x+5,227,57,2,'#bf9685');
-  paintStudent(c,x,148,'go',Math.floor(seconds*9));
+  if(work){
+   workerView.portrait(c,x+25,224,1.82,seconds,1,true);
+   workerView.luggage(c,x+61,225,1.52,true)
+  }else paintStudent(c,x,148,'go',Math.floor(seconds*9));
  }
  return {draw,scene,hotspot}
 })();

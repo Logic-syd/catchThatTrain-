@@ -52,10 +52,10 @@ const transferView=(()=>{
    const x=round(car.x),y=Math.max(36,round(car.y-36));
    return {x,y,left:x-56,top:y-32,w:112,h:105,kind,name:'扶一把'}
   }
-  const bag=kind==='bag',pack=bag&&baggage(g);
+  const bag=kind==='bag'||kind==='laptop',pack=bag&&baggage(g);
   const pad=bag?v.project(pack.x,pack.z,37):v.project(g.xs[a.lane]+34,g.z,53);
   const x=round(pad.x-(bag?0:5)),y=round(pad.y-(bag?77:37));
-  return {x,y,left:x-49,top:y-31,w:98,h:bag?136:85,kind,name:bag?'拿包':kind==='metro'?'刷码':'刷证'}
+  return {x,y,left:x-49,top:y-31,w:98,h:bag?136:85,kind,name:bag?(kind==='laptop'?'电脑包':a.work?'取箱':'拿包'):kind==='metro'?'刷码':'刷证'}
  }
  function paint(c,a,v){
   const skin=typeof cityArt!=='undefined'&&cityArt.theme(a);
@@ -420,6 +420,18 @@ const transferView=(()=>{
    const pack=check.entered&&!check.passed&&i===check.chosen?baggage(check):null;
    function bag(){
     sprite(P(x,pack.z,23),()=>{
+     if(a.work){
+      const {parcel,gift}=a.work;
+      workerView.luggage(c,0,0,1.55,!parcel.loose&&gift);
+      if(parcel.loose){
+       c.save();c.translate(-12+parcel.progress*9,-24-parcel.progress*5);
+       c.rotate(-.43*(1-parcel.progress));
+       workerView.bundle(c,0,0,1.39,gift);
+       c.restore()
+      }
+      if(!a.work.laptop)workerView.computer(c,-5,2,1.28);
+      return
+     }
      box(-8,-33,16,8,steel);box(-14,-29,28,30,gold);
      r(-11,-25,22,4,'#ffec89');box(-11,-17,22,14,'#f68b28');
      r(-7,-13,14,4,white);r(-15,-4,30,3,ink)
@@ -530,7 +542,8 @@ const transferView=(()=>{
     r(x-1,Math.max(0,y-135),2,Math.min(135,y)-24,ice)
    }
    box(cx-wide/2,y-36,wide,34,ink,steel);
-   label(sub?'地铁出站':'进站安检',cx,y-20,white,19);
+   const best=a.gate===g?(a.work?.shortcut(a)??-1):-1;
+   label(best>=0?'熟路 · '+(best+1)+'号快':sub?'地铁出站':'进站安检',cx,y-20,white,best>=0?16:19);
    for(const side of [-1,1]){
     const u=cx+side*66;
     for(let k=0;k<7;k++)r(u-k-1,y-28+k,3+2*k,2,gold);
@@ -540,7 +553,7 @@ const transferView=(()=>{
     const x=cx+pitch*(i-(g.xs.length-1)/2);
     const sel=g.active&&i===a.lane;
     const exit=g.exits?.[i],closed=exit?.closed,direct=g.direct===i&&(!g.concourse||g.single);
-    const k=closed?'#623945':direct?green:sel?'#265176':deep;
+    const k=closed?'#623945':direct||best===i?green:sel?'#265176':deep;
     box(x-width/2,y,width,b,k,sel?gold:ink);
     r(x-width/2+3,y+22,width-6,1,sel?gold:steel);
     if(sub){

@@ -147,8 +147,8 @@ const departureArt=(()=>{
   return canvas
  }
  let last,layer;
- function poster(canvas,city,seconds){
-  art.scene(canvas,seconds);
+ function poster(canvas,city,seconds,worker){
+  art.scene(canvas,seconds,null,null,city,worker);
   if(city.id==='shanghai')return;
   if(last!==city.id){layer=skyline(city.id);last=city.id}
   const c=canvas.getContext('2d');
@@ -156,8 +156,8 @@ const departureArt=(()=>{
  }
  return {icon,poster}
 })();
-function drawDeparturePoster(canvas,city,seconds){departureArt.poster(canvas,city,seconds)}
-function paintDepartures(city,cleared=new Set()){
+function drawDeparturePoster(canvas,city,seconds,worker){departureArt.poster(canvas,city,seconds,worker)}
+function paintDepartures(city,cleared=new Set(),gifts=null){
  const el=id=>document.getElementById(id);
  el('ticketOrigin').textContent=el('phoneOrigin').textContent=city.name;
  el('ticketDest').textContent=el('phoneDest').textContent=city.dest;
@@ -169,7 +169,9 @@ function paintDepartures(city,cleared=new Set()){
  for(const {id,name,title} of cities){
   const button=el('station-'+id),done=cleared.has(id);
   button.setAttribute('aria-pressed',String(city.id===id));
-  button.setAttribute('aria-label',name+'站，'+title+(done?'，已赶上':''));
+  const gifted=gifts?.has(id)||false;
+  button.setAttribute('aria-label',name+'站，'+title+(done?'，已赶上':'')+(gifted?'，已带特产上车':''));
+  button.classList.toggle('gifted',gifted);
   button.classList.toggle('cleared',done);
   el('trait-'+id).textContent=title;
   departureArt.icon(el('icon-'+id),id)

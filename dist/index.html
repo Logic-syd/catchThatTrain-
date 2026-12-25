@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#162239">
-<title>我一定会赶上这趟车 · 大学生篇</title>
-<meta name="description" content="一名戴鸭舌帽的大学生，六座忙碌的车站。从地铁车厢跑出来，穿过商业街，过安检、查检票口，赶在停检前刷证上车。">
+<title>我一定会赶上这趟车 · 大学生篇与打工人篇</title>
+<meta name="description" content="大学生赶车，打工人返工。两段旅程，六座忙碌的车站。从地铁车厢跑出来，穿过商业街，过安检、查检票口，赶在停检前刷证上车。">
 <link rel="preload" href="arrival.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="main.css?v=34">
+<link rel="stylesheet" href="main.css?v=35">
 </head>
 <body>
 <main id="box">
@@ -32,15 +32,15 @@
 <section id="phone" hidden aria-label="我的手机">
  <section id="callScreen" hidden aria-label="妈妈的微信语音通话">
   <div class="callStatus" id="callStatus" role="status">微信语音来电</div>
-  <div id="caller"><i class="avatar mom" aria-hidden="true"></i></div>
-  <strong>妈妈</strong>
+  <div id="caller"><i class="avatar mom" id="callerIcon" aria-hidden="true"></i></div>
+  <strong id="callerName">妈妈</strong>
   <div id="callText" aria-live="polite"></div>
   <div id="callOptions">
    <button id="textMom" aria-keyshortcuts="2" aria-label="挂断并回微信，妈，我在过闸，等会儿回你！">
-    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 3h14v2h2v12h-2v2H9l-5 4v-6H2V5h3z"/><path fill="#9d3438" d="M6 9h2v3H6zm5 0h2v3h-2zm5 0h2v3h-2z"/></svg>挂断并回微信
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path class="hangIcon" d="M8 6h8v1h3v1h2v2h2v7h-5v-1h-2v-5H8v5H6v1H1v-7h2V8h2V7h3z"/><g class="textIcon"><path d="M5 3h14v2h2v12h-2v2H9l-5 4v-6H2V5h3z"/><path fill="#9d3438" d="M6 9h2v3H6zm5 0h2v3h-2zm5 0h2v3h-2z"/></g></svg><span id="callDecline">挂断并回微信</span>
    </button>
    <button id="answerMom" aria-keyshortcuts="1">
-    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 2h5v2h1v3h1v2H8v2h1v2h2v1h2v1h2v-2h3v1h3v1h1v5h-2v2h-5v-1h-3v-2H9v-2H7v-2H5v-3H3V9H2V4h1z"/></svg>接听
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 2h5v2h1v3h1v2H8v2h1v2h2v1h2v1h2v-2h3v1h3v1h1v5h-2v2h-5v-1h-3v-2H9v-2H7v-2H5v-3H3V9H2V4h1z"/></svg><span id="callAnswer">接听</span>
    </button>
   </div>
   <button id="finishCall" hidden aria-keyshortcuts="1">妈，我在过闸，先挂啦！</button>
@@ -85,11 +85,16 @@
   <div class="chat" role="group" aria-label="微信消息">
    <div class="contacts">
     <button id="mom"><i aria-hidden="true" class="avatar mom"></i>妈妈<b id="momCount" hidden></b></button>
-    <button id="friend"><i aria-hidden="true" class="avatar friend"></i>朋友<b id="friendCount" hidden></b></button>
-    <button id="advisor"><i aria-hidden="true" class="avatar advisor"></i>辅导员<b id="advisorCount" hidden></b></button>
+    <button id="friend"><i aria-hidden="true" class="avatar friend"></i><span id="friendName">朋友</span><b id="friendCount" hidden></b></button>
+    <button id="advisor"><i aria-hidden="true" class="avatar advisor"></i><span id="advisorName">辅导员</span><b id="advisorCount" hidden></b></button>
    </div>
    <div id="messages" role="log" tabindex="0"></div>
    <button id="reply"></button>
+   <div id="workActions" hidden>
+    <button id="workReply"></button>
+    <button id="workNow"></button>
+    <button id="workLater">先不回</button>
+   </div>
   </div>
  </div>
 </section>
@@ -120,7 +125,10 @@
 <span class="amber" id="ticketTrain">G7395</span>
 </div>
 <div id="land"><canvas width="360" height="236" id="poster" aria-hidden="true"></canvas>
-<div id="name"><h1>我一定会<span>赶上这趟车</span></h1><b>大学生篇</b></div></div>
+<div id="name"><h1>我一定会<span>赶上这趟车</span></h1><div id="roles" role="group" aria-label="选择角色">
+ <button id="studentRole" aria-pressed="true">大学生篇</button>
+ <button id="workerRole" aria-pressed="false">打工人篇</button>
+</div></div></div>
 <div id="intro">
 <div class="boardHead">
 <h2 id="boardTitle">选出发站</h2>
@@ -150,34 +158,52 @@
 <button id="again" class="key primary">重来</button>
 <div class="links"><button id="backHome" class="minor">回到选站</button></div>
 </div></div>
+<section id="packing" aria-label="返工前的玄关" hidden>
+ <div class="rail">
+  <button id="packBack" aria-label="返回选站">‹ 选站</button>
+  <span id="packTitle">假期最后一天</span>
+  <span id="packStep" class="amber"></span>
+ </div>
+ <canvas id="homeScene" width="360" height="306" aria-label="妈妈在门口送行。明早九点到岗，拉上箱子准备出发。"></canvas>
+ <div id="packLoad"></div>
+ <div id="packCard">
+  <div id="packLine" aria-live="polite">
+   <strong id="speaker"></strong>
+   <p id="quote"></p>
+  </div>
+  <button id="packYes" class="key primary"><span id="yesText"></span><small id="benefit"></small></button>
+  <button id="packNo" class="key"><span id="noText"></span><small id="cost"></small></button>
+ </div>
+</section>
 <div id="learned" hidden><div class="paper">
 <div class="row"><strong>练习完成</strong><span id="learnedStation">上海虹桥站</span></div>
 <h2>闸门开了，去赶车吧！</h2>
-<p>刷证、拿包都要到跟前点一下。排队时点手机看时间、查票或回微信。收起手机再刷证，记得留意停检时间。</p>
+<p id="lessonNotes">刷证、拿包都要到跟前点一下。排队时点手机看时间、查票或回微信。收起手机再刷证，记得留意停检时间。</p>
 <button id="launch" class="key primary">去赶车</button>
 <div class="links"><button id="repeat" class="minor">再练一次</button><button id="home" class="minor">回到选站</button></div>
 </div></div>
 <div id="sleep" hidden><div class="paper">
 <h2>暂停一下</h2>
-<p>按住蓝轨前进，左右滑动转向。长廊里松黄键减速，松蓝轨急停。<br>点手机看时间、查票或回微信。收起手机后，点读卡器刷证、点黄包取包。</p>
+<p id="pauseNotes">按住蓝轨前进，左右滑动转向。长廊里松黄键减速，松蓝轨急停。<br>点手机看时间、查票或回微信。收起手机后，点读卡器刷证、点黄包取包。</p>
 <button id="resume" class="key primary">继续赶车</button>
 <button id="retry" class="minor">重来</button>
 <button id="menu" class="minor">回到选站</button>
 </div></div>
 </main>
-<script src="game.js?v=34"></script><script src="people.js?v=34"></script><script src="floor.js?v=34"></script>
-<script src="exit-link.js?v=34"></script><script src="cleaning.js?v=34"></script><script src="delivery.js?v=34"></script>
-<script src="carriage.js?v=34"></script><script src="shops.js?v=34"></script>
-<script src="concourse.js?v=34"></script><script src="route.js?v=34"></script>
-<script src="cross.js?v=34"></script><script src="elders.js?v=34"></script><script src="pram.js?v=34"></script>
-<script src="child.js?v=34"></script><script src="suitcase.js?v=34"></script><script src="coffee.js?v=34"></script>
-<script src="skyline.js"></script><script src="kid.js"></script><script src="train.js?v=34"></script>
-<script src="hall-seats.js?v=34"></script><script src="city-art.js?v=34"></script>
-<script src="hall-view.js?v=34"></script>
-<script src="platform.js?v=34"></script><script src="junction.js?v=34"></script>
-<script src="metro-car.js?v=34"></script><script src="car-riders.js?v=34"></script>
-<script src="arcade.js?v=34"></script><script src="transfer-view.js?v=34"></script>
-<script src="chapter-view.js?v=34"></script>
-<script src="render.js?v=34"></script><script src="wechat.js?v=34"></script><script src="departures.js?v=34"></script>
-<script src="input.js?v=34"></script>
+<script src="game.js?v=35"></script><script src="people.js?v=35"></script><script src="floor.js?v=35"></script>
+<script src="exit-link.js?v=35"></script><script src="cleaning.js?v=35"></script><script src="delivery.js?v=35"></script>
+<script src="carriage.js?v=35"></script><script src="shops.js?v=35"></script>
+<script src="concourse.js?v=35"></script><script src="route.js?v=35"></script>
+<script src="cross.js?v=35"></script><script src="elders.js?v=35"></script><script src="pram.js?v=35"></script>
+<script src="child.js?v=35"></script><script src="suitcase.js?v=35"></script><script src="coffee.js?v=35"></script>
+<script src="skyline.js"></script><script src="kid.js"></script><script src="train.js?v=35"></script>
+<script src="hall-seats.js?v=35"></script><script src="city-art.js?v=35"></script>
+<script src="hall-view.js?v=35"></script>
+<script src="platform.js?v=35"></script><script src="junction.js?v=35"></script>
+<script src="metro-car.js?v=35"></script><script src="car-riders.js?v=35"></script>
+<script src="arcade.js?v=35"></script><script src="transfer-view.js?v=35"></script>
+<script src="chapter-view.js?v=35"></script>
+<script src="work.js?v=35"></script><script src="worker-view.js?v=35"></script><script src="home.js?v=35"></script>
+<script src="render.js?v=35"></script><script src="wechat.js?v=35"></script><script src="departures.js?v=35"></script>
+<script src="input.js?v=35"></script>
 </body></html>
