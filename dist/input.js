@@ -13,6 +13,7 @@ const entry=options?.get('start'),classic=options?.get('view')==='top';
 const direct=['metro','rush','hall'].includes(entry);
 const tripKey='hq-home-trip-v1';
 const stillHome=window.matchMedia?.('(prefers-reduced-motion: reduce)');
+stillHome?.addEventListener?.('change',()=>{lastPaint=-100});
 let prefs=null;
 if(!direct)try{prefs=JSON.parse(localStorage.getItem(tripKey))}catch{}
 const requested=options?.get('station')??prefs?.station;
@@ -55,7 +56,7 @@ function renderSound(){
  let path=sound?'M15 7v3h2v4h-2v3h3v-2h1V9h-1V7z M20 4v4h1v8h-1v4h2v-3h1V7h-1V4z':'M15 8h2v2h2V8h2v3h-2v2h2v3h-2v-2h-2v2h-2v-3h2v-2h-2z';
  el('sound').innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 8h5V6h3V4h3v16H9v-2H6v-2H1Z '+path+'"/></svg>';
  el('sound').setAttribute('aria-label',sound?'关闭声音':'开启声音');
- el('nightSound').innerHTML=el('homeSound').innerHTML=el('sound').innerHTML;
+ el('nightSound').innerHTML=el('sound').innerHTML;lastPaint=-100;
  el('homeSound').setAttribute('aria-label',sound?'关闭声音':'开启声音');
  el('nightSound').setAttribute('aria-label',sound?'关闭声音':'开启声音');
 }
@@ -1152,19 +1153,13 @@ function showHome(){
  mode='home';lastPaint=-100;
  el('cover').hidden=el('play').hidden=el('welcome').hidden=true;
  el('home').hidden=false;
- const role=activeRole(),name=tourist?'游客':worker?'打工人':'大学生';
- // The illustration's speech balloon never enters the playable inbox.
- const [sender,message,avatar]=tourist?['旅伴','末班车啊！','friend']:worker?['老板','方便语音吗','advisor']:['妈妈','上车了吗？','mom'];
- el('homePing').classList.toggle('worker',worker);
- el('pingIcon').className='avatar '+avatar;
- setText(el('pingSender'),sender);setText(el('pingText'),message);
+ const name=tourist?'游客':worker?'打工人':'大学生';
  setText(el('homeFrom'),selected.name);setText(el('homeTo'),selected.dest);setText(el('homeCode'),selected.train);
  setText(el('homeRoleText'),name);setText(el('homeLevelText'),limit===LIMIT?'普通模式':'压线模式');
- setText(el('homeGo'),tourist?'赶末班车':worker?'返工去！':'赶车去！');
+ setText(el('homeGo'),tourist?'赶末班车':worker?'返工去':'赶车去');
  el('homeRole').setAttribute('aria-label','切换角色，当前是'+name);
  el('homeLevel').setAttribute('aria-label','切换难度，当前是'+el('homeLevelText').textContent);
  el('chooseTrip').setAttribute('aria-label',selected.name+'到'+selected.dest+'，'+selected.train+'，换站');
- frontScene.icon(el('roleIcon'),role);
  showMenuControls()
 }
 function returnHome(){
@@ -1210,7 +1205,7 @@ function frame(ts){
  }else if(mode==='home'||mode==='welcome'&&!el('home').hidden){
   const reduced=stillHome?.matches;
   if(!document.hidden&&(lastPaint<0||!reduced&&mode==='home'&&ts-lastPaint>=40)){
-   frontScene.paint(el('frontArt'),selected,activeRole(),reduced?0:anim);
+   frontScene.paint(el('frontArt'),selected,activeRole(),reduced?0:anim,limit!==LIMIT,sound);
    lastPaint=ts
   }
  }else if((mode==='menu'||mode==='result'||mode==='welcome')&&ts-lastPaint>41){
@@ -1260,6 +1255,9 @@ if(launchingLink){
  showMenuControls();el('home').hidden=true;
  if(needsTip){el('cover').hidden=false;guide()}else enterGame()
 }else showHome();
+// The board is cached. Refresh it once the pixel font is available even
+// when the user has asked the OS to reduce motion.
+document.fonts?.load?.('32px Arrival','我一定会赶上这趟车').then(()=>{frontScene.reset();lastPaint=-100},()=>{});
 el('boarding').hidden=true;
 requestAnimationFrame(frame)
 })();

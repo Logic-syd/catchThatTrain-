@@ -33,6 +33,9 @@ function boot(seed, localStorage, getHour = () => 12, search = '', raw = false, 
     ([tag, id]) => [id, Object.assign(node(), {hidden: / hidden[ >]/.test(tag)})]));
   const win = node();
   win.location = { search };
+  win.motion = Object.assign(node(), {matches: false});
+  win.matchMedia = () => win.motion;
+  win.frontFrames = [];
   // The next draw can be forced to repeat the previous seed. Keep subsequent
   // draws varied so rejection sampling works and failures are reproducible.
   let candidate = seed;
@@ -48,7 +51,7 @@ function boot(seed, localStorage, getHour = () => 12, search = '', raw = false, 
     document: Object.assign(node(), { body: {}, createElement: node, getElementById: id => elements[id] }),
     performance: { now: () => now }, requestAnimationFrame: fn => { frame = fn; },
     getComputedStyle: () => ({ paddingTop: '0', paddingBottom: '0', paddingLeft: '0', paddingRight: '0' }),
-    frontScene: {paint: noop,icon: noop,reset: noop},
+    frontScene: {paint: (canvas, city, ...state) => win.frontFrames.push([city.id, ...state]),reset: noop},
     art: { draw: noop, scene: noop, hotspot: g => g.needs ?
       { kind: g.needs, name: g.needs, x: 120, y: 120, left: 80, top: 90, w: 80, h: 60 } : null }
   });
@@ -783,6 +786,30 @@ test('Help is optional and returns to the title without starting or consuming a 
   assert(!data.has('hq-last-challenge'))
  }
  ui.click('homeGo');assert.equal(ui.inspect().mode,'run');assert.equal(ui.inspect().game.t,0)
+});
+test('Reduced motion freezes the passengers but redraws the ticket, speaker and difficulty after each tap',()=>{
+ const ui=front(undefined,'?station=beijing');
+ const {motion,frontFrames}=ui.win;
+ motion.matches=true;motion.send('change');ui.tick(100);
+ assert.deepEqual(frontFrames.at(-1),['beijing','student',0,false,true]);
+ const before=frontFrames.length;
+ ui.tick(2600);assert.equal(frontFrames.length,before);
+ for(const [id,label,role,tight,sound] of [
+   ['homeSound','赶车去','student',false,false],
+   ['homeLevel','赶车去','student',true,false],
+   ['homeRole','返工去','worker',true,false],
+   ['homeRole','赶末班车','tourist',true,false]
+ ]){
+   ui.click(id);ui.tick(80);
+   assert.deepEqual(frontFrames.at(-1),['beijing',role,0,tight,sound]);
+   assert.equal(ui.text('homeGo'),label)
+ }
+ ui.doc.hidden=true;ui.doc.send('visibilitychange');ui.tick(5000);
+ ui.doc.hidden=false;ui.doc.send('visibilitychange');ui.tick(90);
+ assert.equal(frontFrames.length,before+5);
+ assert.deepEqual(frontFrames.at(-1),['beijing','tourist',0,true,false]);
+ motion.matches=false;motion.send('change');ui.tick(80);
+ assert(frontFrames.at(-1)[2]>0);assert.equal(ui.inspect().game,null)
 });
 test('Home sound is shared with play and quick difficulty matches the selected ticket after restoring the page',()=>{
  const data=new Map(),storage={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)};

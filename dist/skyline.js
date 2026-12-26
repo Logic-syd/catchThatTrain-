@@ -296,7 +296,5 @@ var drawShanghai = (() => {
     if(shift)ctx.drawImage(tile,360-shift,190);
     ctx.restore();
   }
-  // Also let the title screen move the train independently of the skyline.
-  drawShanghai.engine=()=>layer(190,train);
   return drawShanghai;
 })();

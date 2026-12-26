@@ -6,32 +6,26 @@
 <meta name="theme-color" content="#162239">
 <title>我一定会赶上这趟车 · 大学生篇、打工人篇和游客篇</title>
 <meta name="description" content="大学生赶车，打工人返工，游客赶末班车。三段旅程，六座忙碌的车站。从地铁车厢跑出来，穿过商业街，过安检、查检票口，赶在停检前刷证上车。">
-<link rel="preload" href="boarding.png?v=39" as="image">
+<link rel="preload" href="boarding.png?v=40" as="image">
 <link rel="preload" href="arrival.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="main.css?v=39">
+<link rel="stylesheet" href="main.css?v=40">
 </head>
 <body>
 <main id="box">
 <section id="home" aria-label="我一定会赶上这趟车">
  <canvas id="frontArt" width="360" height="670" aria-hidden="true"></canvas>
- <div id="boarding" role="status"><img src="boarding.png?v=39" width="360" height="670" alt="我一定会赶上这趟车"><span>正在进站…</span><a href="">重新加载</a></div>
- <div id="homePing" aria-hidden="true"><span><i id="pingIcon" class="avatar mom"></i><b id="pingSender"></b></span><span id="pingText"></span></div>
+ <div id="boarding" role="status"><img src="boarding.png?v=40" width="360" height="670" alt="我一定会赶上这趟车"><span>正在进站…</span><a href="">重新加载</a></div>
  <div id="homeTools">
-  <button id="homeSound" class="mini" aria-label="关闭声音"></button>
-  <button id="homeHelp" class="mini" aria-label="怎么玩" aria-controls="welcome">
-   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2h10v2h3v7h-3v2h-3v3h-4v-5h3V9h3V6H8v3H4V4h3zm3 16h4v4h-4z"/></svg>
-  </button>
+  <button id="homeSound" aria-label="关闭声音"></button>
+  <button id="homeHelp" aria-label="怎么玩" aria-controls="welcome"></button>
  </div>
- <div id="homeActions">
+ <button id="homeGo">赶车去</button>
+ <div id="homeOptions">
+  <button id="homeRole"><span id="homeRoleText">大学生</span></button>
   <button id="chooseTrip" aria-controls="cover">
-   <span id="itinerary"><span id="homeFrom">上海虹桥</span><span class="byTrain"><span id="homeCode">G7395</span><i></i></span><span id="homeTo">杭州东</span></span>
-   <span class="stub"><svg viewBox="0 0 24 16" aria-hidden="true"><path d="M0 4h16V0h2v2h2v2h2v2h2v1H0zm24 8H8v4H6v-2H4v-2H2v-2H0V9h24z"/></svg>换站</span>
+   <span id="homeFrom">上海虹桥</span><span id="homeCode">G7395</span><span id="homeTo">杭州东</span>换站
   </button>
-  <button id="homeGo" class="key primary">赶车去！</button>
-  <div id="homeOptions">
-   <button id="homeRole"><canvas id="roleIcon" width="32" height="26" aria-hidden="true"></canvas><span id="homeRoleText">大学生</span><svg class="cycle" viewBox="0 0 16 16" aria-hidden="true"><path d="M1 7V4h2V2h2V1h6v1h2V0h2v7H8V5h3V4H6v1H4v2zm14 2v3h-2v2h-2v1H5v-1H3v2H1V9h7v2H5v1h5v-1h2V9z"/></svg></button>
-   <button id="homeLevel"><svg class="flag" viewBox="0 0 24 26" aria-hidden="true"><path fill="#172339" d="M1 1h14v2h8v15H10v-2H5v9H1z"/><path fill="#fff6d8" d="M2 2h2v22H2z"/><path fill="#ff7049" d="M4 3h9v2h8v11h-9v-2H4z"/><path fill="#ffb951" d="M4 3h9v3H4z"/><path fill="#bd3943" d="M11 6h2v8h-2z"/></svg><span id="homeLevelText">普通模式</span><svg class="cycle" viewBox="0 0 16 16" aria-hidden="true"><path d="M1 7V4h2V2h2V1h6v1h2V0h2v7H8V5h3V4H6v1H4v2zm14 2v3h-2v2h-2v1H5v-1H3v2H1V9h7v2H5v1h5v-1h2V9z"/></svg></button>
-  </div>
+  <button id="homeLevel"><span id="homeLevelText">普通模式</span></button>
  </div>
 </section>
 <div id="play" hidden>
@@ -272,23 +266,23 @@
 <button id="menu" class="minor">回到选站</button>
 </div></div>
 </main>
-<script src="game.js?v=39"></script><script src="people.js?v=39"></script><script src="floor.js?v=39"></script>
-<script src="exit-link.js?v=39"></script><script src="cleaning.js?v=39"></script><script src="delivery.js?v=39"></script>
-<script src="carriage.js?v=39"></script><script src="shops.js?v=39"></script>
-<script src="concourse.js?v=39"></script><script src="route.js?v=39"></script>
-<script src="cross.js?v=39"></script><script src="elders.js?v=39"></script><script src="pram.js?v=39"></script>
-<script src="child.js?v=39"></script><script src="suitcase.js?v=39"></script><script src="coffee.js?v=39"></script>
-<script src="skyline.js?v=39"></script><script src="kid.js"></script><script src="train.js?v=39"></script>
-<script src="hall-seats.js?v=39"></script><script src="city-art.js?v=39"></script>
-<script src="hall-view.js?v=39"></script>
-<script src="platform.js?v=39"></script><script src="junction.js?v=39"></script>
-<script src="metro-car.js?v=39"></script><script src="car-riders.js?v=39"></script>
-<script src="arcade.js?v=39"></script><script src="transfer-view.js?v=39"></script>
-<script src="chapter-view.js?v=39"></script>
-<script src="work.js?v=39"></script><script src="worker-view.js?v=39"></script><script src="home.js?v=39"></script>
-<script src="tourist.js?v=39"></script><script src="tourist-view.js?v=39"></script>
-<script src="night.js?v=39"></script><script src="passage-view.js?v=39"></script>
-<script src="tourist-ui.js?v=39"></script><script src="render.js?v=39"></script><script src="wechat.js?v=39"></script><script src="departures.js?v=39"></script>
-<script src="dusk.js?v=39"></script><script src="runner.js?v=39"></script>
-<script src="front.js?v=39"></script><script src="input.js?v=39"></script>
+<script src="game.js?v=40"></script><script src="people.js?v=40"></script><script src="floor.js?v=40"></script>
+<script src="exit-link.js?v=40"></script><script src="cleaning.js?v=40"></script><script src="delivery.js?v=40"></script>
+<script src="carriage.js?v=40"></script><script src="shops.js?v=40"></script>
+<script src="concourse.js?v=40"></script><script src="route.js?v=40"></script>
+<script src="cross.js?v=40"></script><script src="elders.js?v=40"></script><script src="pram.js?v=40"></script>
+<script src="child.js?v=40"></script><script src="suitcase.js?v=40"></script><script src="coffee.js?v=40"></script>
+<script src="skyline.js?v=40"></script><script src="kid.js"></script><script src="train.js?v=40"></script>
+<script src="hall-seats.js?v=40"></script><script src="city-art.js?v=40"></script>
+<script src="hall-view.js?v=40"></script>
+<script src="platform.js?v=40"></script><script src="junction.js?v=40"></script>
+<script src="metro-car.js?v=40"></script><script src="car-riders.js?v=40"></script>
+<script src="arcade.js?v=40"></script><script src="transfer-view.js?v=40"></script>
+<script src="chapter-view.js?v=40"></script>
+<script src="work.js?v=40"></script><script src="worker-view.js?v=40"></script><script src="home.js?v=40"></script>
+<script src="tourist.js?v=40"></script><script src="tourist-view.js?v=40"></script>
+<script src="night.js?v=40"></script><script src="passage-view.js?v=40"></script>
+<script src="tourist-ui.js?v=40"></script><script src="render.js?v=40"></script><script src="wechat.js?v=40"></script><script src="departures.js?v=40"></script>
+<script src="lounge.js?v=40"></script><script src="commuters.js?v=40"></script><script src="travellers.js?v=40"></script>
+<script src="front.js?v=40"></script><script src="input.js?v=40"></script>
 </body></html>
