@@ -52,7 +52,7 @@ const frontScene=(()=>{
     '.############.','##..........##'],ink);
   const bars='10110011100101010011001101';
   for(let i=0;i<bars.length;i++)if(bars[i]==='1')r(269+i,y+14,1,34,ink);
-  text(c,role==='tourist'?'赶末班车':role==='worker'?'返工去':'赶车去',186,y+30,32,ink);
+  text(c,DEPART_LABELS[role],186,y+30,32,ink);
   const z=h-37;
   for(const i of [118,232])r(i,z-9,1,19,'#516979');
   for(const [i,label] of [[64,role==='tourist'?'游客':role==='worker'?'打工人':'大学生'],[175,'换站'],[292,tight?'压线模式':'普通模式']]){

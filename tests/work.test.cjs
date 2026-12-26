@@ -44,6 +44,21 @@ test('three home choices are ordered, and repeat clicks cannot charge a step twi
  assert.equal(p.page,undefined);assert.equal(p.seconds,40);
  assert.equal(pack('beijing','000').load,35)
 });
+test('the holiday handover and the message home follow the packing choices',()=>{
+ for(const city of Object.keys(CITIES))for(const flags of ['000','101','010','111']){
+  const p=new Packing(CITIES[city]);
+  p.choose(0,flags[0]==='1');p.choose(1,flags[1]==='1');
+  const a=start(flags,city),w=a.work;
+  assert.equal(p.page.text,'“'+w.log[0].text+'”');
+  assert.match(w.log[0].text,/春节值班表/);
+  if(flags[2]==='1')assert.equal(w.log[1].text,'收到。');
+  const chats=new RunChats(()=>.9,a.limit,a.city,w);
+  chats.select('mom');
+  assert.match(chats.current.history[0].text,/年货/);
+  assert.equal(chats.response(''),w.gift?'给你带了'+w.gift+'！':'好，今年就带我自己！');
+  assert.equal(chats.current.lines[0][1],w.meal?'刚吃了个包子':'还没顾上吃呢')
+ }
+});
 test('six distinct local gifts, all packing combinations and both time budgets',()=>{
  assert.equal(new Set(Object.values(HOME_TASTES)).size,6);
  for(const id of Object.keys(CITIES))for(const tight of [true,false]){

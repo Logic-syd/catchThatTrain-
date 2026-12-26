@@ -196,3 +196,9 @@ MENU=1 SERIES=1 SIZES=320x568 MODES=normal node tests/playthrough.cjs
 - 六站的候车厅沿屋架悬挂灯笼，投影接近检票口牌子时渐隐。使用 `node --test tests/hall-view.test.cjs` 检查四种屏高下的间距，确保灯穗不遮挡检票信息。进入刷证范围时只保留原有引导。
 - 大学生的妈妈开场问年夜饭，朋友聊抢票，辅导员提醒寒假报备。打工人有开工红包的消息，游客收到过年出游的问候。到达时机、回复与来电逻辑沿用原版，计时和碰撞规则不变。
 - `node tests/front-art.cjs` 生成三章首页预览。使用 `CITY=shanghai FRONT=1 MODES=normal SIZES=390x844 IMAGES=1 node tests/playthrough.cjs` 的 `hall` 截帧生成 `dist/spring-hall.png`。按 V38 流程复测三章。画布和模拟触控检查不覆盖微信真机。
+
+# V42 · 打工人赶车回家
+
+- 大学生、打工人和游客的首页车票依次为「赶车去」「赶车回家」「赶末班车」。画布和读屏按钮共用同一组文字，只有打工人的票面有变化。
+- 打工人从合租屋出发，室友送行。第一步选择带本地特产给家人或留给室友，第二步选择是否吃个热包子，第三步决定是否提前回复老板的春节值班表。工作群和老板来电围绕节前交接。妈妈在目的地等你回家，结算报平安区分带与不带特产。
+- 特产收集、行李重量、体力储备、通话时机、计时及重来规则沿用原版。用 `node --test tests/*.test.cjs` 和三章模拟触控回归。打工人另测六站的 `PACK=000 DECLINE=1 IGNORE=1 BACKGROUND=1` 与 `PACK=111 REPLY=now`。按六站截图步骤重新生成 `dist/worker.png`。

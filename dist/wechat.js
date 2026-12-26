@@ -38,23 +38,23 @@ function routeChats({to,stop,photo,tip}){
  ]
  }
 }
-function returnChats({to,from},work){
+function homeboundChats({to,from,stop},work){
  return {
   mom:[
-   [work.gift?'那袋'+work.gift+'还在吧？':'你那袋吃的，我放冰箱了。',work.gift?'在箱子上，绑好啦':'下次回来吃！','好，先看路。'],
-   [work.meal?'还好出门吃了两口。':'饿了就车上买点吃的啊。','知道啦，放心吧'],
-   ['出门太急了，电脑带了吗？','在身上呢！','过安检记得拿啊。'],
-   ['你爸又在看'+to+'的天气了。','帮我谢谢老爸！'],
+   ['家里啥都有，别买年货了。',work.gift?'给你带了'+work.gift+'！':'好，今年就带我自己！','你回来就好。'],
+   ['肚子饿不饿？',work.meal?'刚吃了个包子':'还没顾上吃呢','年夜饭给你留着。'],
+   ['你爸又出门了。','他去哪儿？','去'+stop+'接你呀！'],
+   ['到'+to+'记得多穿点。','知道啦，妈！'],
    ['现在到哪啦？',null,'好，慢点跑。'],
-   ['到了给家里报个平安。','好，一定。']
+   ['上车了跟我说一声。','好，一定。']
   ],
   friend:[
    ['你也才到'+from+'？','对，刚下地铁','老板又在群里找你。'],
-   [work.gift?'听说你带了'+work.gift+'？':'明早公司楼下吃什么？',work.gift?'明天给你留一份':'老地方见！','我带咖啡！'],
-   ['明早到三楼领开工红包！','这下起得来了。'],
+   ['你这箱子还装得下吗？',work.gift?'外面都绑上了！':'没带年货，够用！','一路小心啊。'],
+   ['群里发红包了！','我两只手都没空！','抢了两毛，放心跑吧。'],
    ['有个行李箱刚被地缝卡了。','我走边上的绿板','别冲太快。'],
-   ['明天早高峰要早点走啊。','闹钟已经设了三个！'],
-   ['到'+to+'说声，顺路捎你。','行，我上车发你时间。']
+   ['放假了还带电脑啊？','还得交接呢'],
+   ['到'+to+'说声啊。','好，你也一路平安！']
   ],
   advisor:[]
  }
@@ -84,7 +84,7 @@ function visitorChats({to,from},tour){
 class RunChats{
  constructor(random,limit,city,work,tour){
   const place=hometowns[city?.id]||hometowns.shanghai;
-  const scripts=tour?visitorChats(place,tour):work?returnChats(place,work):routeChats(place);
+  const scripts=tour?visitorChats(place,tour):work?homeboundChats(place,work):routeChats(place);
   this.work=work;
   this.workCursor=0;
   this.labels=tour?{mom:'妈妈',friend:'旅伴',advisor:'站内图'}:work?{mom:'妈妈',friend:'同事',advisor:'工作群'}:contacts;
@@ -207,7 +207,7 @@ class RunNotices{
    this.offers=[['广告 · '+local.shop,'夜宵半价','凭车票再送一杯'],['广告 · 站前汉堡','末班套餐','加一元换大薯']]
   }else if(work){
    this.pool=[this.pool[0],this.pool[2],this.pool[4],['招聘助手','附近有 3 个新职位'],['小区物业','请及时领取快递'],['运动排行','同事比你多走了 80 步']];
-   this.offers=[['广告 · '+local.shop,'第二杯半价','凭车票送珍珠'],['广告 · 站前汉堡','返工套餐','下午六点后送薯条']]
+   this.offers=[['广告 · '+local.shop,'第二杯半价','凭车票送珍珠'],['广告 · 站前汉堡','春节套餐','下午六点后送薯条']]
   }
   this.nextAt=5.5+random()*2;
   this.banner=null;

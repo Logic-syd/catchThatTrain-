@@ -45,7 +45,7 @@ const doorway=(()=>{
   r(8,19,147,6,deep);r(8,19,147,2,tan);
   line(169,40,186,23,2,deep);line(203,40,186,23,2,deep);
   box(161,39,50,59,cream,wood,2);r(163,41,46,16,red);
-  label('明早',186,49,paper,12);label('9:00',186,71,deep,18);label('上班',186,87,wood,12);
+  label('今天',186,49,paper,12);label('回家',186,69,red,18);label('过年',186,87,wood,14);
   for(const x of [170,196])r(x,36,5,9,deep);
   r(158,107,55,3,cream);box(186,134,23,27,cream,cedar,2);box(190,138,15,17,tan,wood,1);
   // Recessed green door and brass lock.
@@ -107,35 +107,45 @@ const doorway=(()=>{
   box(318,259,53,54,'#eda965',deep,2);r(326,269,29,19,cream);r(336,259,9,47,cedar);
   for(let i=0;i<4;i++){r(319+i*10,247-i*4,6,13+i*4,leaf);r(320+i*10,242-i*4,10,10,lime)}
  }
- function mom(c,t,step,gift){
+ function roommate(c,t,step,gift){
   const {r,box,line}=workerView.draw(c);
+  const jade='#278881',mint='#65b8a2',teal='#215462',chestnut='#85464a';
   c.save();c.translate(88,247);c.scale(2.68,2.68);
   for(const d of [-1,1]){
-   box(5*d-3,-12,7,12,slate);box(5*d-4,-3,11,4,red);r(5*d-1,-2,7,1,pink)
+   box(5*d-3,-15,7,15,slate);r(5*d-2,-10,2,6,blue);
+   r(5*d-2,-5,5,2,cream);box(5*d-4,-3,11,4,toast);r(5*d,-2,5,1,sun)
   }
   const bob=Math.round(Math.sin(t*3)*.65);
   c.translate(0,bob);
-  box(-11,-30,23,19,ruby);r(-11,-28,20,14,'#dc5c57');
-  box(-14,-25,7,12,red);box(-14,-17,6,7,skin);r(-13,-18,5,3,pink);
-  box(-10,-19,21,10,slate);box(-9,-25,19,16,'#f2d69f',wood);
-  r(-7,-27,3,6,cream);r(4,-27,3,6,cream);r(-8,-23,16,12,cream);
-  box(-5,-19,10,7,tan,toast);r(-4,-18,8,1,paper);
-  for(let i=0;i<4;i++)r(-6+i*4,-12,2,2,toast);
-  // Bun, fringe, cheeks and a small smile.
-  box(-13,-46,13,11,deep);box(-12,-45,10,6,plum);r(-10,-45,5,1,toast);
-  box(-11,-45,23,18,deep);box(-9,-47,17,9,deep);r(-6,-46,11,3,plum);
-  r(-10,-43,5,4,plum);box(-7,-40,20,14,skin,deep);
-  r(-6,-39,18,5,deep);r(-6,-38,3,9,deep);r(-5,-35,7,2,deep);
-  for(let j=0;j<5;j++)r(4+j,-37+j,2,2,skin);
-  box(-9,-34,5,6,skin,wood);r(-6,-30,2,2,cream);r(-7,-42,6,2,'#a596a3');
-  for(const x of [0,8]){
-   const blink=t%4>3.76;
-   r(x,-34,2,blink?1:3,ink);r(x-1,-31,4,1,pink)
+  // Loose sweatshirt with a folded hood, drawstrings and a pouch pocket.
+  box(-10,-30,21,19,teal);r(-8,-28,17,14,jade);r(-8,-14,17,1,mint);
+  box(-13,-31,12,10,teal);r(-12,-30,9,5,jade);r(-11,-30,5,2,mint);
+  line(-7,-28,1,-24,3,teal);line(-7,-28,1,-24,1,mint);
+  for(const x of [0,5]){r(x,-25,1,5,cream);r(x,-20,1,1,teal)}
+  r(-3,-18,10,1,mint);line(-5,-15,-3,-18,1,teal);line(7,-18,9,-15,1,teal);
+  box(-14,-26,8,14,teal);r(-13,-25,5,10,jade);r(-13,-24,2,7,mint);
+  box(-13,-14,6,5,skin);r(-12,-13,4,1,pink);
+  // Tousled chestnut fringe and thin tortoiseshell frames.
+  box(-11,-45,23,17,deep);box(-9,-48,19,10,deep);r(-10,-42,7,10,chestnut);
+  r(-7,-49,5,2,deep);r(-9,-50,4,2,deep);r(-2,-49,8,3,deep);
+  r(-9,-45,19,5,chestnut);r(-5,-47,12,3,chestnut);r(-7,-45,8,2,cedar);
+  r(-9,-43,3,2,cedar);r(6,-44,4,1,wood);
+  box(-6,-41,19,15,skin,deep);r(-6,-41,17,2,chestnut);
+  for(const [x,w,h] of [[-6,3,7],[-3,3,4],[0,2,2],[5,2,2],[9,3,3]]){
+   r(x,-40,w,h,deep);r(x,-41,w,h-1,chestnut)
   }
-  r(3,-30,4,1,red);r(6,-31,1,1,red);
+  box(-8,-35,5,6,skin,deep);r(-7,-33,2,2,pink);
+  r(-5,-35,18,1,deep);
+  for(const x of [-3,6]){
+   box(x,-36,7,6,'#ffe0a6',deep);r(x+1,-35,2,1,paper);
+   const blink=t%4>3.76;
+   r(x+3,blink?-32:-34,2,blink?1:3,ink);r(x+1,-30,3,1,pink)
+  }
+  r(3,-29,4,1,ruby);r(6,-30,1,1,ruby);
   const lift=step===2?Math.round(Math.sin(t*5)*3):0;
-  line(10,-24,15,-18,7,deep);line(10,-24,15,-18,5,'#dc5c57');
-  line(14,-18,19,-22+lift,6,deep);line(14,-18,19,-22+lift,4,skin);
+  line(10,-24,15,-18,7,ink);line(10,-24,15,-18,5,jade);
+  line(14,-18,19,-22+lift,6,ink);line(14,-18,19,-22+lift,4,jade);
+  line(13,-19,17,-22+lift,1,mint);
   box(17,-25+lift,6,6,skin,deep);
   if(step===0)workerView.bundle(c,23,-12+Math.round(1.2*Math.sin(t*3)),1.12,gift);
   if(step===1){
@@ -158,7 +168,7 @@ const doorway=(()=>{
   c.imageSmoothingEnabled=false;c.drawImage(room,0,0);
   for(let i=0;i<13;i++)r(50+(i*47+t*5)%126,50+(i*31+t*3)%156,2,2,'#fffaaf');
   r(44,245,99,6,'#6f3b4ba8');r(184,250,91,7,'#653c4abf');r(258,270,53,6,'#693a4ba8');
-  mom(c,t,step,p.gift);
+  roommate(c,t,step,p.gift);
   workerView.portrait(c,213,251,2.8,t,-1,step===2);
   box(278,159,18,60,blue,ink,3);box(282,170,10,32,mid,ink,1);
   workerView.luggage(c,286,267,2.63,false);

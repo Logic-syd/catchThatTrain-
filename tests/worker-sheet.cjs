@@ -27,10 +27,10 @@ function line(s,x,y,t,n,align='left'){
 }
 rect(0,0,768,2048,ink);rect(0,0,768,6,gold);
 line('我一定会赶上这趟车',18,47,white,37);
-line('打工人篇   /   六站返工',750,48,mint,24,'right');
+line('打工人篇   /   春运回家',750,48,mint,24,'right');
 rect(18,84,732,2,'#49647a');
 const picks=[
- ['home','家门口','最后一袋特产'],
+ ['home','合租屋','带份特产回家'],
  ['shanghai','上海虹桥','拖箱挤下车','start'],
  ['wuhan','武汉','老板又来催','work'],
  ['beijing','北京南','看行李选队','gate-check'],
@@ -46,14 +46,14 @@ const picks=[
   line(station,x+18,y+28,white,26);line(action,x+344,y+28,gold,22,'right');
   if(id==='home'){
    c.drawImage(home,x,y+56);
-   line('妈妈',x+16,y+390,gold,18);
+   line(start.page.speaker,x+16,y+390,gold,18);
    line(start.page.text,x+8,y+425,white,18)
   }else if(id==='end'){
    c.drawImage(train,x,y+56);
    line('我',x+20,y+327,mint,18);
-   line('“妈，枣馍也上车了！”',x+8,y+358,white,21);
+   line('“妈，我和枣馍都上车啦！”',x+8,y+358,white,21);
    line('妈妈',x+20,y+395,gold,18);
-   line('“好。到了再发个消息啊。”',x+8,y+426,white,21)
+   line('“好，年夜饭等你呢。”',x+8,y+426,white,21)
   }else{
    const folder=id==='guangzhou'?'jam/':'';
    const pic=await loadImage(folder+'playthrough-'+id+'-normal-320-500-'+tag+'.png');

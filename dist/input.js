@@ -422,7 +422,7 @@ function syncCall(a){
  el('textMom').setAttribute('aria-label',boss?'挂断老板来电':'挂断并回微信，妈，我在过闸，等会儿回你！');
  if(boss){
   const w=a.work;
-  setText(el('callText'),w.call==='first'?'“明早的消息看到了吗？”\n接听后会回复「收到」':w.pending?'还有 '+w.pending+' 条没回，要解释一下。\n接听说明情况，挂断会分心。':'“明天的事上车再跟你对一下。”\n接听说明情况，挂断会分心。')
+  setText(el('callText'),w.call==='first'?'“春节值班表看到了吗？”\n接听后会回复「收到」':w.pending?'还有 '+w.pending+' 条没回，要解释一下。\n接听说明情况，挂断会分心。':'“上车再跟你对一下交接。”\n接听说明情况，挂断会分心。')
  }else setText(el('callText'),ringing?'挂断会自动回复\n「妈，我在过闸，等会儿回你！」':'“怎么一直不回消息呀？\n赶得上车吗？”');
  el('callOptions').hidden=!ringing;
  el('finishCall').hidden=ringing;
@@ -687,7 +687,7 @@ function freshChallenge(){
 function packPage(){
  const p=packing,page=p.page;
  setText(el('packStep'),(p.steps.length+1)+' / 3');
- setText(el('packTitle'),selected.name+' · 假期最后一天');
+ setText(el('packTitle'),selected.name+' · 回家过年');
  setText(el('packLoad'),(p.steps.length?(p.gifts?p.gift+'已装好':'轻装出发'):'电脑包 + 行李箱')+
   (p.meal?' · 储备 +10':'')+' · '+(p.seconds?'晚走 '+p.seconds+' 秒':'准点出门'));
  for(const [id,value] of Object.entries({speaker:page.speaker,quote:page.text,yesText:page.yes,noText:page.no,benefit:page.benefit,cost:page.cost})){
@@ -1001,13 +1001,13 @@ function result(){
   game.block||game.stuck>4?'人群里堵了 '+STATION.duration(game.stuck)+'。看到有人停下，提前往旁边绕。':
   game.hallOnly?'直路上按住冲刺。有人横穿时，松开前进急停，等箱子过去再起跑。':
   idle?.wait>2?'安检队里等了 '+STATION.duration(idle.wait)+'。大箱子过检慢，看看背包多的那队。':'下次把冲刺留给安检后的长廊。';
- const homeLine=w?.gift?'“妈，'+w.gift+'也上车了！”':'“妈，赶上啦！下回再带吃的。”';
- const officeLine=w?.finished===2?'工作群终于安静了。':w?.ignored?'刚坐下，老板又发来一条语音。':'同事回你，“明早我带咖啡。”';
+ const homeLine=w?.gift?'“妈，我和'+w.gift+'都上车啦！”':'“妈，我上车啦！给我留碗饭！”';
+ const officeLine=w?.finished===2?'工作群终于安静了。':w?.ignored?'刚坐下，老板又发来一条语音。':'同事发来一句“过年好！”';
  const visitorLine=!v?'':v.trip.photo?'车门关上，翻到刚才拍的「'+v.trip.info.view+'」。还好没睡，带回来一张夜景。':
   v.trip.missed?'坐过一站，跑回两条腿。总算赶上末班车了。这次闹钟定到终点。':
   m.wrong?'连廊里绕了 '+m.wrong+' 次。刚找好座位，旅伴就发来消息，「你还在找出口吗？」':
   v.trip.asleep?'靠窗坐下，刚给妈妈发完「赶上了」，眼睛就又闭上了。':'没拍到夜景，还好赶上了末班车。下次等取景框变绿，再按快门。';
- setText(el('quip'),win&&v?visitorLine:win&&worker?homeLine+officeLine:win?(phone.chats.threads.mom.replied?'刚坐下就给妈妈报了平安。「赶上啦！下次我一定早点出门。」':game.time<2?'刚坐稳，妈妈的消息就来了。「赶上没？」你喘着气回了三个字。「稳得很。」':STATION.departure+'，车开了。你给妈妈回了条消息，「上车啦，到'+(game.city.end?game.city.dest:'杭州')+'再给你打电话。」'):tips);
+ setText(el('quip'),win&&v?visitorLine:win&&worker?officeLine+homeLine:win?(phone.chats.threads.mom.replied?'刚坐下就给妈妈报了平安。「赶上啦！下次我一定早点出门。」':game.time<2?'刚坐稳，妈妈的消息就来了。「赶上没？」你喘着气回了三个字。「稳得很。」':STATION.departure+'，车开了。你给妈妈回了条消息，「上车啦，到'+(game.city.end?game.city.dest:'杭州')+'再给你打电话。」'):tips);
  const st=el('stats');st.replaceChildren();
  const officeStats=worker?['受阻 '+game.bump+' 次','来电 '+w.calls+' 次',w.gift&&win?'特产 '+delivered.size+' / 6':w.finished?'办妥 '+w.finished+' 件':'回复 '+STATION.duration(w.spent)]:null;
  const touristStats=v?['走错 '+m.wrong+' 次','问路 '+m.asks+' 次',v.trip.photo&&win?'夜景 '+visitorUI.stamps.size+' / 6':v.trip.missed?'坐过 1 站':'疲劳 '+Math.round(v.fatigue)]:null;
@@ -1156,7 +1156,7 @@ function showHome(){
  const name=tourist?'游客':worker?'打工人':'大学生';
  setText(el('homeFrom'),selected.name);setText(el('homeTo'),selected.dest);setText(el('homeCode'),selected.train);
  setText(el('homeRoleText'),name);setText(el('homeLevelText'),limit===LIMIT?'普通模式':'压线模式');
- setText(el('homeGo'),tourist?'赶末班车':worker?'返工去':'赶车去');
+ setText(el('homeGo'),DEPART_LABELS[activeRole()]);
  el('homeRole').setAttribute('aria-label','切换角色，当前是'+name);
  el('homeLevel').setAttribute('aria-label','切换难度，当前是'+el('homeLevelText').textContent);
  el('chooseTrip').setAttribute('aria-label',selected.name+'到'+selected.dest+'，'+selected.train+'，换站');

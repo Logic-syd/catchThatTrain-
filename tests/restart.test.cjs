@@ -797,7 +797,7 @@ test('Reduced motion freezes the passengers but redraws the ticket, speaker and 
  for(const [id,label,role,tight,sound] of [
    ['homeSound','赶车去','student',false,false],
    ['homeLevel','赶车去','student',true,false],
-   ['homeRole','返工去','worker',true,false],
+   ['homeRole','赶车回家','worker',true,false],
    ['homeRole','赶末班车','tourist',true,false]
  ]){
    ui.click(id);ui.tick(80);

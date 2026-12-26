@@ -17,11 +17,11 @@ class Packing {
  get load(){return this.gifts?50:35}
  get page(){
   return [
-   {speaker:'妈妈',text:'“这袋'+this.gift+'也带上，分给同事'+(this.gift==='龙井茶'?'喝':'吃')+'。”',
-    yes:'绑在箱子上',benefit:'负重增加 · 上车集章',no:'留在家里',cost:'轻装赶车'},
-   {speaker:'妈妈',text:this.gifts?'“给你扎紧了。趁热，再吃两口？”':'“好，留着等你回来。再吃两口？”',
-    yes:'再吃两口',benefit:'晚走 20 秒 · 长廊体力 +10',no:'真吃饱了',cost:'不耽误时间'},
-   {speaker:'老板 · 微信',text:'“明早九点到岗，看到回复一下。”',
+   {speaker:'室友',text:'“这袋'+this.gift+'，带回家过年吧。”',
+    yes:'绑在箱子上',benefit:'负重增加 · 上车集章',no:'留给室友',cost:'轻装赶车'},
+   {speaker:'室友',text:this.gifts?'“给你扎紧了。吃个热包子再走？”':'“那我收下啦。吃个包子再走？”',
+    yes:'吃个包子',benefit:'晚走 20 秒 · 长廊体力 +10',no:'来不及了',cost:'不耽误时间'},
+   {speaker:'老板 · 微信',text:'“'+WORK_TEXT.first+'”',
     yes:'回复「收到」',benefit:'晚走 20 秒 · 能预判快队',no:'先不回',cost:'过闸不回会来电'}
   ][this.steps.length]
  }
@@ -31,10 +31,10 @@ class Packing {
  }
 }
 const WORK_TEXT={
- first:'明早九点到岗，看到回复一下。',
- ping:'明天的例会，名单现在能确认吗？',
- revision:'表格又改了，把新版发群里吧。',
- final:'上车前再对一下明天的安排。'
+ first:'春节值班表发了，收到请回。',
+ ping:'帮忙核一下值班名单，行吗？',
+ revision:'值班表改了，把新版发群里吧。',
+ final:'上车前再对一下交接。'
 };
 const WORK_LIMITS={
  shanghai:[66,59],beijing:[64,57],guangzhou:[70,63],
@@ -58,7 +58,7 @@ class Workday {
   this.call=null;this.job=null;this.log=[];
   this.request=packing.replied?null:'first';
   this.say(WORK_TEXT.first,false,0);
-  if(packing.replied)this.say('收到，明早见。',true,0);
+  if(packing.replied)this.say('收到。',true,0);
   this.laptop=false;
   this.parcel={loose:false,held:false,progress:0,carried:false,bound:false};
   this.joint={z:2840,inner:22,outer:164,side:(Math.imul(a.seed^0x2a39,0x9e3779b1)>>>31)?1:-1,
@@ -243,7 +243,7 @@ class Workday {
    if(action!=='reply'&&(action!=='now'||topic==='first'))return false
   }
   const total=this.cost(action,topic)/this.rate;
-  const text=topic==='first'?'收到，明早见。':topic==='final'?'我在赶车，上车回您电话。':
+  const text=topic==='first'?'收到。':topic==='final'?'我在赶车，上车回您电话。':
     action==='now'?(topic==='ping'?'名单已确认。':'新版表格发群里了。'):'正在赶车，上车处理。';
   this.job={topic,action,text,total,elapsed:0};
   this.call=this.request=null;

@@ -30,6 +30,7 @@ const STATION={
 };
 const NIGHT_CLOCK=Object.assign(Object.create(STATION),{cutoff:(22*60+42)*60,departure:'22:47'});
 // Routes are fictional. The last train uses the same rate as the day trains.
+const DEPART_LABELS={student:'赶车去',worker:'赶车回家',tourist:'赶末班车'};
 const CITIES={
  shanghai:{id:'shanghai',name:'上海虹桥',dest:'杭州东',train:'G7395',line:'2',accent:'#db9b45',title:'长廊耐力赛',hint:'挤出车门，给最后的长廊留点体力',hall:'虹桥长廊',street:'商业街'},
  beijing:{id:'beijing',name:'北京南',dest:'上海虹桥',train:'G103',line:'4',accent:'#bd5551',title:'安检观察员',hint:'数箱子、看队速，刷证后按住放稳黄包',hall:'椭圆候车厅',street:'进站通廊',end:4740,gates:['8A','8B','9A']},

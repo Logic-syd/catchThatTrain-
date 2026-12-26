@@ -138,8 +138,12 @@ function run(city,mode,seed,width,height){
   if(!worker)return;
   assert.equal(state().mode,'packing');
   assert(!el.packing.hidden&&el.play.hidden&&el.cover.hidden);
+  assert.equal(el.packTitle.textContent,state().packing.city.name+' · 回家过年');
   for(let i=0;i<3;i++){
    tick(80);assert.equal(el.packStep.textContent,(i+1)+' / 3');
+   assert.equal(el.speaker.textContent,i<2?'室友':'老板 · 微信');
+   if(i===0)assert(el.quote.textContent.includes(state().packing.gift+'，带回家过年'));
+   if(i===2)assert.match(el.quote.textContent,/春节值班表/);
    if(i===1&&env.BACKGROUND){
     const snapshot=JSON.stringify(state().packing.steps);
     doc.hidden=true;doc.send('visibilitychange');tick(2500);doc.hidden=false;
@@ -195,6 +199,7 @@ function run(city,mode,seed,width,height){
  if(front){
   if((el.homeLevelText.textContent==='压线模式')!==tight)tap('homeLevel');
   assert.equal(el.homeRoleText.textContent,worker?'打工人':tourist?'游客':'大学生');
+  assert.equal(el.homeGo.textContent,worker?'赶车回家':tourist?'赶末班车':'赶车去');
   tap('homeGo');tick(40)
  }
  assert(el.home.hidden&&el.cover.hidden&&el.welcome.hidden);
@@ -475,6 +480,7 @@ function run(city,mode,seed,width,height){
   tick(190);picture('poster','win');
   for(const name of ['excuse','door','metro','check','bag','end'])assert(events.includes(name),'missing event '+name);
   if(worker){
+   assert(el.quip.textContent.includes(g.work.gift?'我和'+g.work.gift+'都上车啦':'我上车啦'));
    assert.equal(interruptions,packing[2]==='0'&&!env.EARLY?1:0,'wrong number of boss calls at the metro gate');
    assert(events.indexOf('laptop')>events.indexOf('check')&&events.indexOf('bag')>events.indexOf('laptop'));
    if(events.includes('loose')){
