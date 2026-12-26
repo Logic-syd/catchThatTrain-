@@ -27,8 +27,9 @@ const travellers=(()=>{
   walker('case',moving(245,.78,-1,32),v+68,.78,-1,t);
   const a=span*.0049,b=span*.0064,p=span*.008;
   walker('aunt',moving(75,a,1,24),v+R(span*.48),a,1,t+1);
-  walker('case',moving(263,b,-1,32),v+R(span*.64),b,-1,t+2);
+  walker('case',moving(244,b,-1,32),v+R(span*.64),b,-1,t+2);
   walker('phone',30,v+R(span*.79),p,1,t);
+  springTravel.child(c,311,v+R(span*.87),Math.min(2.35,span*.0093),t);
   // Same cap, bag, case and idle frames you see after tapping the ticket.
   const k=span>=257?3:2.6,x=role==='student'?180:164,y=base-(role==='student'?0:13);
   function player(){

@@ -7,7 +7,8 @@ const commuters = (() => {
     p:'#673449', r:'#943e53', R:'#ba5962', q:'#ee9072',
     j:'#20414a', g:'#23615f', m:'#438677', u:'#9bb8a4',
     f:'#677382', s:'#929fa6', l:'#c5c6bf', e:'#f0dbc2',
-    y:'#ce8946', o:'#f5b355'
+    y:'#ce8946', o:'#f5b355', G:'#ffce64', C:'#d14332', D:'#982e2b',
+    B:'#42668c', L:'#8199b3'
   }
   const heads = {
     aunt:[
@@ -100,6 +101,13 @@ const commuters = (() => {
         'kmgjggmgggmgk','kggjggggggmgk','kjjgggggwwygk','kjjjjjggyygk',
         '.kkkkkkkkkkk','.kk......kk','.kk......kk'
       ])
+      // Striped market bag strapped to the case, just below the pull handle.
+      stamp(-28,-25,[
+        '.....kkkkkk','....kn....nk','..kkknkkkknk',
+        '.kLLBvLLLBvBk','.kleeveellvlk','.kRCCpRRCCpDk',
+        'kleelvleelvllk','kBBBLvBLLBvBBk','kllllvlellvllk',
+        'kDCRRpCRCCpDk','.kkkkkkkkkkkk'
+      ])
       const swing = 3 + Math.round(feet[frame]/2)
       limb(2,top+5,swing,7,5,5,'k')
       limb(3,top+6,swing,7,3,3,'s')
@@ -112,12 +120,21 @@ const commuters = (() => {
       const by = top+13+(step===0?1:0)
       limb(bag+1,by,2,-6,2,2,'h')
       limb(bag+8,by,-3,-6,2,2,'h')
-      stamp(bag,by,['kkkkkkkkkk','kywwwwwwwok','kyooyoooook','kyoyyyooyok','kyoooooooak','kbyyyyyyyyk','kbbbbbbbbbk','.kkkkkkkkk'])
+      // Gold diamond stays legible when the traveller turns the other way.
+      stamp(bag,by,[
+        'kkkkkkkkkkk','kpqCCCCCCqk','kDyGGGGGGyk',
+        'kDDCCCwCCCk','kDDCCGCGCCk','kDDCGCwCGCk',
+        'kDDCCGCGCCk','kDpDDDoDDDk','kkkkkkkkkkk'
+      ])
       limb(-3,top+7,bag+4,-2,5,5,'k')
       limb(-2,top+8,bag+4,-2,3,3,'r')
       stamp(-6,top+3,['.krrRk','kprrRRk','kprrrRk','kprrrrk','kprrrrk','kpprrrk','.kppprk','..kkkk'])
       stamp(bag+2,top+5,['.kkk','kiaak','kiiak','.kkk'])
     }else if(phone){
+      stamp(-5,top-1,[
+        '.kkkk','kdbbbkkk','kdddbbybbkk','.khdddddbdk',
+        '..kkkkkhbdk','.......kdbk','.......kbyk','.......kdkk'
+      ])
       const y=top+3+(frame===1?-1:0)
       stamp(8,y,['..kkkk','..kugk','.kugk','.kmgk','kmgk','kgk','kk'])
       limb(-3,top+8,10,y-top-5,5,5,'k')

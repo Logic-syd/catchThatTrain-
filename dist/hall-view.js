@@ -29,6 +29,7 @@ const hallView=(()=>{
   const {h,horizon,drop,X,Y,scale}=v;
   const night=!!a.tour;
   const z=a.z,finish=a.gate.z,gate=scale(finish-z),back=scale(finish+610-z);
+  const gateHead=Y(gate)-145*gate-Math.max(21,65*gate)-16-43*gate;
   const roof=drop+235,near=scale(-115);
   function r(x,y,w,b,color){
    const l=round(x),u=round(y);
@@ -224,6 +225,17 @@ const hallView=(()=>{
     r(lamp-24*s,t+45*s,48*s,8*s,slate);
     r(lamp-22*s,t+50*s,44*s,7*s,'#fffddf');
     r(lamp-26*s,t+57*s,52*s,4*s,'#ffec8c70');
+    if(index>=1&&index<=4){
+     // Keep the entire tassel above the header, even at minimum screen
+     // height. Fade the distant pair in as the sign clears the ceiling.
+     const u=mid+side*174*s,top=t+65*s,k=1.35*s;
+     const gap=round(gateHead)-round(top)-round(42*k);
+     if(gap>2){
+      c.save();c.globalAlpha*=Math.min(1,(gap-2)/6);
+      r(u-s,t+46*s,2*s,21*s,'#734044');
+      springTravel.lantern(c,u,top,k);c.restore()
+     }
+    }
     // Wayfinding flags alternate along the two sides of the concourse.
     if(index>=1&&index<=4&&(index%2?1:-1)===side&&(!skin||s>.37)){
      c.save();
@@ -320,7 +332,7 @@ const hallView=(()=>{
      label('换个口',cx,y,cream,18*gate)
     }
    }
-   const head=front-145*gate-Math.max(21,65*gate)-16-43*gate;
+   const head=gateHead;
    const sw=Math.max(84,340*gate),sh=Math.max(17,44*gate);
    r(mid-sw/2,head,sw,sh,ink);r(mid-sw/2,head+sh-2,sw,2,gold);
    if(gate<.38){

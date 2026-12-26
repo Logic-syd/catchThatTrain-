@@ -5,7 +5,7 @@ const {createCanvas,Path2D,GlobalFonts}=require('@napi-rs/canvas');
 const dist=path.resolve(__dirname,'../dist');
 GlobalFonts.registerFromPath(path.join(dist,'arrival.woff2'),'Arrival');
 const ctx=vm.createContext({document:{createElement:()=>createCanvas(1,1)},Path2D});
-for(const f of ['game','people','worker-view','tourist-view','commuters','lounge','travellers','front']){
+for(const f of ['game','people','worker-view','tourist-view','commuters','spring','lounge','travellers','front']){
  const filename=path.join(dist,f+'.js');
  vm.runInContext(fs.readFileSync(filename,'utf8'),ctx,{filename})
 }

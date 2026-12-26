@@ -52,3 +52,27 @@ for (const h of [383, 470, 591]) {
     }
   });
 }
+
+test('Spring Festival lanterns stay above the gate header on the run, including compact displays',()=>{
+ const noop=()=>{};
+ const c={globalAlpha:1,beginPath:noop,moveTo:noop,lineTo:noop,closePath:noop,fill:noop,
+  fillText:noop,translate:noop,scale:noop,fillRect:noop,save:noop,restore:noop};
+ const sandbox={document:{createElement:()=>({getContext:()=>c})},drawHallSeats:noop,person:noop};
+ const spring=fs.readFileSync(require.resolve('../dist/spring.js'),'utf8');
+ const view=vm.runInNewContext(spring+'\n'+source+'\n;hallView',sandbox);
+ const g=new Rush(501);g.stage=4;g.next=3;g.perspective=true;
+ for(const h of [383,435,543,591]){
+  let count=0;
+  for(let d=0;d<=2800;d+=43){
+   g.z=g.gate.z-d;
+   const v=view.camera(g,h),s=v.scale(d);
+   const header=Math.round(v.Y(s)-145*s-Math.max(21,65*s)-16-43*s);
+   c.drawImage=(lamp,x,y,width,height)=>{
+    assert(y+height<=header-3,'tassel reaches the gate header at '+h+' / '+d);
+    count++
+   };
+   view.paint(c,g,v);
+  }
+  assert(count>0)
+ }
+});

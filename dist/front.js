@@ -69,6 +69,7 @@ const frontScene=(()=>{
   if(id!==key){
    backdrop=document.createElement('canvas');backdrop.width=360;backdrop.height=h;
    lounge.build(backdrop,city,role,v);
+   springTravel.welcome(backdrop.getContext('2d'),y,v);
    board(backdrop.getContext('2d'),city,y);
    key=id
   }
@@ -76,6 +77,6 @@ const frontScene=(()=>{
   travellers.draw(c,v,h,t,role);
   if(!loading)controls(c,h,role,tight,sound)
  }
- function reset(){key=backdrop=null;commuters.reset()}
+ function reset(){key=backdrop=null;commuters.reset();springTravel.reset()}
  return {paint,reset}
 })();

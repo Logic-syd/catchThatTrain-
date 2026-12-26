@@ -1346,6 +1346,7 @@ test('the first WeChat from Mom can be answered from the banner before scanning'
   ui.tick(600);
   ui.up('KeyW');
   assert.equal(ui.text('sender'),'微信 · 妈妈');
+  assert.match(ui.text('preview'),/年夜饭等你呢/);
   ui.tap('banner');
   assert.ok(!ui.hidden('phone')&&ui.hidden('offer'));
   ui.tap('reply');
