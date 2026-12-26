@@ -7,7 +7,7 @@ let audio=null,sound=true,beat=-1,foot=-1,low=-1;
 // Keep each finger and physical key independent, including during simultaneous presses.
 const heldKeys=new Set();
 let started=false,finishAt=0,shownReader=null,idle=0;
-const touchDevice=navigator.maxTouchPoints>0;
+let teachSwipe=false;
 const options=window.location?.search?new URLSearchParams(window.location.search):null;
 const entry=options?.get('start'),classic=options?.get('view')==='top';
 const direct=['metro','rush','hall'].includes(entry);
@@ -222,11 +222,11 @@ function sprintLabel(a){
   const job=a.work.job;
   return [job.action==='now'?'处理中':'回复中',Math.floor(100*job.elapsed/job.total)+'%']
  }
- if(a.work?.joint.jam)return ['箱轮卡住',touchDevice?'上提箱子':'按住 E'];
+ if(a.work?.joint.jam)return ['箱轮卡住','上提箱子'];
  if(a.tray||a.floorCheck||a.recheck||a.ride?.lift)return ['冲刺',a.tray?(a.profile?'先放行李':'先放背包'):a.floorCheck?'确认楼层':a.recheck?'先看手机':'直梯上行'];
  if(a.fork)return ['冲刺','选路后可用'];
  if(a.caught?.encounter.brief)return ['前方受阻','拉扯中'];
- if(a.needs==='steady')return ['扶梯急停',touchDevice?'点车上方':'按 E 扶车'];
+ if(a.needs==='steady')return ['扶梯急停','点车上方'];
  if(a.caught)return ['冲刺',a.caught.encounter.reply!=null?'等一下':a.caught.type==='child'?'被拦住了':'被拉住了'];
  if(a.fall)return ['冲刺',a.fall.age<FALL.rise?'摔倒了':'起身中'];
  if(a.wet)return a.risksSlip?['冲刺','会滑倒！']:['慢行','减速 50%'];
@@ -242,9 +242,9 @@ function sprintLabel(a){
  }
  if(a.stage===3&&a.running)return [a.strideLoad<.95?'加速中':'全速跑','松开减速'];
  if(a.running)return ['冲刺中','松开蓄力'];
- if(!a.forward)return [a.holding?'已按住':'按住冲刺',touchDevice?'同时按前进':'配合 W 键'];
+ if(!a.forward)return [a.holding?'已按住':'按住冲刺','同时按前进'];
  if(a.holding&&a.block)return ['前方受阻','左右滑动'];
- return ['按住冲刺',touchDevice?'松开蓄力':'空格键'];
+ return ['按住冲刺','松开蓄力'];
 }
 // The signs and the readers own their hit areas. Touching the surrounding
 // station cannot move the runner or select the wrong passage.
@@ -260,7 +260,7 @@ function syncReader(a){
   button.style.width=spot.w+'px';button.style.height=spot.h+'px';
   button.setAttribute('aria-label',(side<0?'点此向左，':'点此向右，')+spot.name+(a.tour&&spot.detail?'，'+spot.detail:''))
  }
- if(phone.call){reader.hidden=true;shownReader=null;return}
+ if(phone.call||mode!=='run'){reader.hidden=true;shownReader=null;return}
  const spot=phone.open?null:art.hotspot(a,world.height);
  if(!spot){reader.hidden=true;shownReader=null;if(movePointer)movePointer.atReader=null;return}
  // A few pixels of thumb wobble shouldn't make a lit reader disappear.
@@ -340,7 +340,6 @@ let phone;
 function startClock(){
  if(started)return;
  wake();
- el('firstTip').hidden=true;
  started=true;prev=performance.now();acc=0
 }
 function quickReply(a){
@@ -569,15 +568,15 @@ function syncPhone(a){
  el('railNotice').classList.toggle('urgent',a.closingSoon);
  setText(el('railNotice'),a.closingSoon?'即将停检 · 请尽快到 '+a.ticketGate:a.tour?'末班车 · 站内时间加速流逝':'正在检票 · 请备好身份证')
 }
-function phoneHint(a,touch){
- if(phone.call==='work')return touch?(a.work.call==='first'?'老板来电了，处理后再刷码':'老板来电，挂断会影响认路'):'按 1 接听，或按 2 挂断';
+function phoneHint(a){
+ if(phone.call==='work')return a.work.call==='first'?'老板来电了，处理后再刷码':'老板来电，挂断会影响认路';
  if(a.work?.job||a.work?.joint.jam)return '';
- if(phone.call==='ringing')return touch?'妈妈来电话了，处理后再刷码':'按 1 接听，或按 2 挂断并回微信';
- if(phone.call==='talking')return touch?'点一下回话，挂断后再刷码':'按 1 回话并挂断，再按 E 刷码';
+ if(phone.call==='ringing')return '妈妈来电话了，处理后再刷码';
+ if(phone.call==='talking')return '点一下回话，挂断后再刷码';
  if(a.needs==='metro'&&phone.handledCall&&!phone.open&&(a.gate.concourse||a.lane===a.gate.direct))
-  return touch?'电话结束了，再点一次闸机刷码':'电话结束了，再按 E 刷码';
+  return '电话结束了，再点一次闸机刷码';
  if(phone.open){
-  if(phone.notices.offer)return touch?'点广告右上角的 × 看时间':'点 × 或按 Esc 关闭广告';
+  if(phone.notices.offer)return '点广告右上角的 × 看时间';
   if(phone.topic)return phone.topic==='first'?'现在回老板，过闸时就不会来电':a.work.finished===1?'两件都办好，老板就不会打来':'先不回，下一次解释要花更久';
   if(a.tour?.route.active&&phone.chats.active==='advisor')return '黄点是当前位置，收起手机再走';
   if(a.tour?.break)return '还在'+a.tour.place+'，可以趁现在看票';
@@ -594,14 +593,14 @@ function phoneHint(a,touch){
   return ''
  }
  if(a.focus&&a.gate.kind==='metro'&&(a.gate.concourse||a.lane===a.gate.direct)&&a.gate.qs[a.lane].remaining.length&&a.speed===0&&!phone.chats.momReplied)
-  return touch?'趁排队，点手机回妈妈，免得她打来':'趁排队，按 Q 回妈妈，免得她打来';
+  return '趁排队，点手机回妈妈，免得她打来';
  return ''
 }
 function shownAction(kind){return ({tray:game?.tour?'按住放行李':'按住放包',floor:'确认楼层',excuse:'喊借过',metro:'刷码出站',check:'刷身份证',bag:game?.tour?'取行李':game?.work?'取行李箱':'拿回黄包',laptop:'拿电脑包',wheel:'提箱',end:'刷证检票',steady:'扶一把'})[kind]}
 function update(){
- const a=game,action=a.needs,wait=!started;
+ const a=game,wait=!started;
  syncPhone(a);
- if(typeof visitorUI!=='undefined')visitorUI.controls(a,mode==='run'&&!a.outcome&&!phone.open&&!phone.call,touchDevice);
+ if(typeof visitorUI!=='undefined')visitorUI.controls(a,mode==='run'&&!a.outcome&&!phone.open&&!phone.call);
  el('time').parentElement.classList.toggle('red',a.closingSoon);
  el('covered').style.width=(100*a.progress)+'%';
  setText(el('time'),a.city.train);
@@ -609,13 +608,13 @@ function update(){
  setText(el('stage'),a.ticketGate?a.city.dest+' · '+a.ticketGate:'去'+a.city.dest);
  const route=a.tour?.route;
  setText(el('meter'),route?.active?'连廊 · 已走 '+(route.path.length-1)+' 段':a.landmark+' · '+a.left+'米');
- const prompt=!touchDevice&&action&&action!=='tray'&&action!=='wheel'&&!a.caught&&!(action==='metro'&&!a.gate.concourse&&a.lane!==a.gate.direct)?'点击亮起处或按 E '+shownAction(action):a.hint(touchDevice);
- const first=a.inDoor?a.hint(touchDevice):
-  a.rushStart?(touchDevice?'按住蓝轨，左右滑开，赶去上楼！':'按住 W 起跑，左右移，赶去上楼！'):
-  a.hallOnly?(touchDevice?'按蓝轨起跑，松黄键减速，松蓝轨停':'按 W 起跑，松空格减速，松 W 停'):
-  (touchDevice?'按住蓝轨下车，看手机也会开始计时':'按住 W 下车，按 Q 查票也会开始计时');
- const immediate=wait?first:phoneHint(a,touchDevice);
- const cue=mode==='run'&&!immediate?a.journeyCue(touchDevice):null;
+ const prompt=a.hint();
+ const first=a.inDoor?prompt:
+  a.rushStart?'按住蓝轨，左右滑开，赶去上楼！':
+  a.hallOnly?'按蓝轨起跑，松黄键减速，松蓝轨停':
+  '按住蓝轨下车，看手机也会开始计时';
+ const immediate=wait?first:phoneHint(a);
+ const cue=mode==='run'&&!immediate?a.journeyCue():null;
  showCue(a,cue);
  if(!cue)setText(el('hint'),immediate||prompt);
  const target=el('opening');
@@ -623,11 +622,18 @@ function update(){
  const seam=a.work?.atJoint(a)&&!a.work.locked;
  target.hidden=!a.precision&&!door&&!seam;
  if(seam)target.style.left=((a.work.plateAim-50)*100/260)+'%';
- if(door)target.style.left=((130+a.opening.side*PLATFORM.aim)*100/260)+'%';
+ el('play').classList.toggle('asking',a.needs==='excuse'&&!phone.open);
+ if(door){
+  target.style.left=((130+a.opening.side*PLATFORM.aim)*100/260)+'%';
+  // The demo and the actual landing zone share one rail coordinate.
+  if(teachSwipe)el('firstTip').style.setProperty?.('--aim',target.style.left);
+  if(a.forward)teachSwipe=false
+ }
+ el('firstTip').hidden=!teachSwipe||!door||phone.open||mode!=='run';
  if(a.precision)target.style.left=((a.gate.xs[a.gate.direct]-50)*100/260)+'%';
  const moveLabel=door||seam?'滑向绿线':a.stage===3&&a.speed>HALL.jog+8?'松开急停':'左右滑动';
- setText(el('moveLabel'),a.tour?.break?'稍等一下':a.tour?.route.reading?'正在认路':a.work?.locked?(a.work.job?'等发完再走':a.work.call?'先接或挂断':'先提箱子'):a.tray?(a.profile?'放稳行李':'按住放包'):a.floorCheck?'确认楼层':a.ride?.lift?'直梯上行':a.stage>=3&&!a.ticketGate&&(a.fork||a.recheck)?'先查手机':a.fork?(touchDevice?'点上方路牌':'点路牌或按 A / D'):
-  a.caught?.encounter.brief?'被拽住了':a.caught?(a.caught.encounter.reply==null?'先道歉':'鞠躬中'):a.onEscalator?(a.ride.walking?'向上走':'随梯上行'):!a.forward?'按住前进':a.locked?'保持按住':a.precision?'对准绿线':a.focus?'滑动选路':moveLabel);
+ setText(el('moveLabel'),a.tour?.break?'稍等一下':a.tour?.route.reading?'正在认路':a.work?.locked?(a.work.job?'等发完再走':a.work.call?'先接或挂断':'先提箱子'):a.tray?(a.profile?'放稳行李':'按住放包'):a.floorCheck?'确认楼层':a.ride?.lift?'直梯上行':a.stage>=3&&!a.ticketGate&&(a.fork||a.recheck)?'先查手机':a.fork?'点上方路牌':
+  a.caught?.encounter.brief?'被拽住了':a.caught?(a.caught.encounter.reply==null?'先道歉':'鞠躬中'):a.onEscalator?(a.ride.walking?'向上走':'随梯上行'):!a.forward?(door?'按住往'+(a.opening.side===1?'右':'左')+'滑':'按住前进'):a.locked?'保持按住':a.precision?'对准绿线':a.focus?'滑动选路':moveLabel);
  el('forward').classList.toggle('choosing',!!a.fork);
  const pos=movePointer&&!a.locked?movePointer.target:a.x;
  el('thumb').style.left=((pos-50)*100/260)+'%';
@@ -710,7 +716,7 @@ function beginTrip(){
  silenceCall();release();game=null;mode='outing';
  trip=new NightTrip(selected);nightT=0;prev=performance.now();lastPaint=-100;
  for(const id of ['cover','play','sleep','packing','album'])el(id).hidden=true;
- el('outing').hidden=false;visitorUI.page(trip,nightT,touchDevice)
+ el('outing').hidden=false;visitorUI.page(trip,nightT)
 }
 function tripAction(action){
  if(mode!=='outing'||trip.paused||document.hidden)return;
@@ -724,13 +730,13 @@ function tripAction(action){
   trip.capturedAt=nightT;
   tone(155,.05,.04,0,'square',55);tone(460,.045,.02,.07,'triangle',165)
  }else tone(action==='wake'?985:648,.09,.028);
- visitorUI.page(trip,nightT,touchDevice)
+ visitorUI.page(trip,nightT)
 }
 function nightHold(paused){
  if(mode!=='outing'||!trip.moving||trip.paused===paused||(!paused&&document.hidden))return;
  trip.paused=paused;prev=performance.now();
  if(!paused){wake();ringAt=0}
- visitorUI.page(trip,nightT,touchDevice)
+ visitorUI.page(trip,nightT)
 }
 function advanceNight(ts,dt){
  if(document.hidden||dt>1.3){nightHold(true);return}
@@ -743,7 +749,7 @@ function advanceNight(ts,dt){
  }
  // A shutter records the exact last painted position. Timed phases
  // update on every animation frame, including a slow mobile display.
- if(before!==trip.phase)visitorUI.page(trip,nightT,touchDevice);
+ if(before!==trip.phase)visitorUI.page(trip,nightT);
  else if(trip.moving||ts-lastPaint>=42)visitorUI.paint(trip,nightT);
  else return;
  lastPaint=ts
@@ -850,7 +856,7 @@ function start(hallOnly=game?.hallOnly,rushStart=game?.rushStart,packed=null,out
  game.perspective=!legacy;
  el('play').classList.toggle('worker',worker);
  el('world').setAttribute('aria-label',(tourist?'戴渔夫帽、拉薄荷绿小箱的游客':worker?'挎电脑包、拉橙色行李箱的打工人':'戴鸭舌帽、背黄包的大学生')+'是你。用下方蓝色滑轨移动。');
- el('pauseNotes').innerHTML=tourist?'按住蓝轨前进，左右滑开障碍。出闸后看牌或问站务，点通道牌，再按住前进。<br>手机里有时间、车票和站内图。休息也会走表。<br>键盘 F 看牌、G 问路、E 互动。':worker?'按住蓝轨前进，左右滑动转向。排队时能回工作群。<br>安检后先拿电脑包，再取行李箱。碰到地缝，走绿板或松开冲刺。卡住就按住箱子往上提。':studentNotes;
+ el('pauseNotes').innerHTML=tourist?'按住蓝轨前进，左右滑开障碍。出闸后看牌或问站务，点通道牌，再按住前进。<br>手机里有时间、车票和站内图。休息也会走表。':worker?'按住蓝轨前进，左右滑动转向。排队时能回工作群。<br>安检后先拿电脑包，再取行李箱。碰到地缝，走绿板或松开冲刺。卡住就按住箱子往上提。':studentNotes;
  if(typeof paintDepartures==='function'){
   setText(el('phoneOrigin'),game.city.name);setText(el('phoneDest'),game.city.dest)
  }
@@ -861,11 +867,8 @@ function start(hallOnly=game?.hallOnly,rushStart=game?.rushStart,packed=null,out
  el('workActions').hidden=true;el('reply').hidden=false;
  el('messages').replaceChildren();
  for(const id of ['phoneGate','phoneTime','reply','railNotice','sender','preview'])setText(el(id),'');
- el('firstTip').hidden=!needsTip;
- if(needsTip){
-  setText(el('firstTip'),touchDevice?'喊完借过，按住蓝轨左右滑动':'喊完借过，按住 W 前进，A / D 绕人');
-  seenGuide()
- }
+ teachSwipe=needsTip&&game.inDoor;
+ if(needsTip)seenGuide();
  started=false;mode='run';prev=performance.now();acc=idle=0;
  el('cover').hidden=true;el('play').hidden=false;el('sleep').hidden=true;
  beat=foot=low=-1;notify('gate');update();el('go').blur()
@@ -980,7 +983,7 @@ function result(){
   w?.job?'工作还没处理完就停检了。下次试试趁排队回复「上车办」。':
   w?.joint.jam?'卡住时按住箱子往上提。下次提前松开冲刺，或走绿板。':
   w&&game.belt?'电脑包和行李箱都得取走。先点亮起的电脑包，再取箱。':
-  game.inDoor?'先点「借过！」，再按住蓝轨滑到绿线，趁有空隙挤下车。':
+  game.inDoor?'先点车门上的黄按钮喊借过，再按住蓝轨滑到绿线，趁人群让开赶紧下车。':
   game.tray?'刷证后按住放包，等进度条填满，再往前走拿包。':
   game.floorCheck?'上楼后点一下 2F 出发牌，确认楼层再去安检。':
   game.recheck?'数字和字母都要看清。走错后再点手机核对检票口。':
@@ -1118,7 +1121,7 @@ function restoreHome(){
  if(mode==='home'){frontScene.reset();showHome();return}
  if(typeof cityNight!=='undefined'&&tourist){
   cityNight.reset();lastPaint=-100;
-  if(mode==='outing')visitorUI.page(trip,nightT,touchDevice);
+  if(mode==='outing')visitorUI.page(trip,nightT);
   if(mode==='album')pickPhoto(albumId)
  }
  if(mode==='packing'&&typeof doorway!=='undefined'){
@@ -1250,15 +1253,6 @@ function dismissWelcome(){
 function guide(){
  mode='welcome';el('cover').inert=el('home').inert=true;el('welcome').hidden=false;
  el('understood').focus?.({preventScroll:true})
-}
-if(!touchDevice){
- setText(el('tipStart'),'按 E 喊「借过！」');
- setText(el('tipAction'),'靠近闸机后，按 E 刷码或刷证。');
- setText(el('tipMove'),'按住 W 前进');
- setText(el('tipTurn'),'用 A / D 绕人，松开 W 停下。');
- setText(el('tipSprint'),'前进时，按住空格冲刺');
- setText(el('tipRecover'),'松开空格，恢复体力。');
- setText(el('tipPhone'),'按 Q 看时间、查检票口')
 }
 el('homeHelp').onclick=()=>{if(mode==='home')guide()};
 el('understood').onclick=dismissWelcome;

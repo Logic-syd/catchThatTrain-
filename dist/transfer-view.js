@@ -44,7 +44,7 @@ const transferView=(()=>{
   if(kind==='excuse'){
    const p=v.cabin(a.opening.x,153,75);
    const x=round(p.x),y=round(p.y-34);
-   return {x,y,left:x-56,top:y-32,w:112,h:86,kind,name:'借过！'}
+   return {x,y,left:x-82,top:y-32,w:164,h:64,kind,name:'点击喊借过'}
   }
   if(kind==='steady'){
    const p=g.riders.find(p=>p.event===a.ride.pram);

@@ -234,8 +234,11 @@ function run(city,mode,seed,width,height){
  };
  try{
   tap('world');tick(450);assert.equal(g.t,0);assert.equal(g.z,0);assert.equal(g.forward,false);
-  save('start');assert.equal(g.needs,'excuse');tap('reader');tick(80);
-  assert(el.firstTip.hidden);aim(goal);
+  save('start');assert.equal(g.needs,'excuse');assert(el.firstTip.hidden);
+  assert.equal(el.reader.getAttribute('aria-label'),'点击喊借过');
+  assert(parseFloat(el.reader.style.width)>=160&&parseFloat(el.reader.style.height)>=56);
+  tap('reader');tick(80);save('shout');
+  assert(el.reader.hidden&&!el.opening.hidden);aim(goal);
   for(let n=0;n<1500&&!g.outcome;n++){
    tick(+(env.STEP||60));
    const signature=[g.stage,g.landmark,g.caught?.type,g.fall?.water,g.block?.type,g.focus,g.lane,g.needs,g.ride?.lane,g.fork?.kind,g.detouring].join('/');

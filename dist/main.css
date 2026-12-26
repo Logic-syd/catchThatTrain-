@@ -404,4 +404,17 @@ footer{height:166px;flex-shrink:0;padding:0 10px 12px;background:var(--ink);colo
 #home button:focus-visible{outline:3px solid #fffbd9;outline-offset:3px}
 @media(hover:hover){#home button:hover{filter:brightness(1.09)}}
 #toHome{font-size:15px;padding:0 0 0 12px;color:#9be9df;min-height:38px;box-shadow:inset 1px 0 #43647c}
-#firstTip{position:absolute;bottom:9px;left:50%;transform:translateX(-50%);padding:7px 11px;background:#142039f2;color:#fff7d5;font-size:16px;line-height:1.35;white-space:nowrap;border:2px solid #ffca52;border-radius:6px;pointer-events:none}
+/* Keep the shout as the only bright yellow action at the blocked door. */
+#play.asking .controls .key:not(.down){filter:saturate(.34) brightness(.77)}
+#play.asking #act:not(.down){background:#acc7d6;box-shadow:inset 0 4px #dce5eb,inset 0 -6px #65859d,0 3px #10192e}
+#play.asking #actSub{color:var(--ink)}
+#firstTip>svg{display:block;width:100%;height:100%}
+#firstTip{position:absolute;top:-7px;left:var(--aim);width:23px;height:24px;transform:translateX(-40%);pointer-events:none}
+@media(prefers-reduced-motion:no-preference){
+ #firstTip{animation:moveToGap 1.15s ease-in-out infinite}
+}
+@keyframes moveToGap{
+ 0%,20%{left:50%;opacity:1}
+ 70%,88%{left:var(--aim);opacity:1}
+ 100%{left:var(--aim);opacity:0}
+}

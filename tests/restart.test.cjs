@@ -727,12 +727,14 @@ test('First visit opens the title scene, one tap starts the metro and the first 
  assert(ui.hidden('home')&&ui.hidden('cover')&&!ui.hidden('play'));
  assert.equal(game.city.id,'shanghai');assert(!game.work&&!game.tour);assert.equal(game.limit,54);
  assert.equal(game.t,0);assert.equal(game.needs,'excuse');
- assert(!ui.hidden('firstTip'));assert.match(ui.text('firstTip'),/蓝轨/);assert.match(ui.text('hint'),/借过/);
+ assert(ui.hidden('firstTip'));assert.match(ui.text('hint'),/黄按钮喊借过/);
  ui.tap('reader');ui.tick(100);
- assert(game.t>0);assert(ui.hidden('firstTip'));
+ assert(game.t>0);assert(!ui.hidden('firstTip'));assert(!ui.hidden('opening'));
+ assert.match(ui.text('hint'),/按住蓝轨往[左右]滑到绿线/);
+ ui.touch('forward','down',1);ui.tick(80);assert(ui.hidden('firstTip'));ui.touch('forward','up',1);
  ui.click('pause');ui.click('retry');assert(ui.hidden('firstTip'));
  const reopened=front(storage);
- reopened.click('homeGo');assert(reopened.hidden('firstTip'));
+ reopened.click('homeGo');reopened.tap('reader');reopened.tick(100);assert(reopened.hidden('firstTip'));
  ui.click('pause');ui.click('menu');assert.equal(ui.inspect().mode,'menu');
  ui.click('touristRole');ui.click('go');assert.equal(ui.inspect().mode,'outing');
  ui.click('nightBack');ui.click('workerRole');ui.click('go');assert.equal(ui.inspect().mode,'packing');
@@ -744,12 +746,38 @@ test('First visit opens the title scene, one tap starts the metro and the first 
   assert(ui.hidden('welcome')&&ui.hidden('firstTip'));assert(Number.isFinite(ui.inspect().game.limit))
  }
 });
+test('The door asks for a tap, then a swipe, even when the device reports zero touch points',()=>{
+ for(const seed of [500,505])for(const touch of [false,true]){
+  const ui=boot(seed,undefined,()=>12,'',true,touch);
+  ui.click('homeGo');const g=ui.inspect().game;
+  ui.tick(3600);
+  assert.equal(g.t,0);assert(ui.hidden('opening')&&ui.hidden('firstTip'));
+  assert(ui.elements.play.classList.contains('asking'));
+  assert.match(ui.text('hint'),/点.*黄按钮.*借过/);
+  assert.doesNotMatch(ui.labels('hint','actSub','moveLabel'),/蓝轨|按 [WE]|W 键/);
+  ui.tap('lookup');ui.tick(60);assert(ui.hidden('reader'));ui.tap('reader');assert.equal(g.needs,'excuse');
+  ui.tap('lookup');ui.tick(60);assert(!ui.hidden('reader'));
+  ui.tap('reader');ui.tap('reader');ui.tick(60);
+  assert.equal(g.events.filter(e=>e.name==='excuse').length,1);
+  assert(!ui.elements.play.classList.contains('asking'));
+  assert(!ui.hidden('firstTip')&&!ui.hidden('opening')&&ui.hidden('reader'));
+  assert.equal(ui.text('moveLabel'),'按住往'+(g.opening.side===1?'右':'左')+'滑');
+  ui.click('pause');ui.tick(3600);assert(ui.hidden('firstTip'));
+  ui.click('resume');assert(!ui.hidden('firstTip'));
+  for(let i=0;i<4;i++)ui.tick(780);
+  assert.equal(g.needs,'excuse');assert(!ui.hidden('reader')&&ui.hidden('opening')&&ui.hidden('firstTip'));
+  assert.match(ui.text('hint'),/点.*黄按钮.*借过/);
+  ui.tap('reader');ui.tick(60);
+  assert(!ui.hidden('opening')&&ui.hidden('reader'));assert.equal(g.z,0);
+  assert.equal(g.events.filter(e=>e.name==='excuse').length,2)
+ }
+});
 test('Help is optional and returns to the title without starting or consuming a challenge',()=>{
  const data=new Map(),storage={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)};
  const ui=front(storage,'',false);
  for(const close of [()=>ui.click('understood'),()=>ui.key('Escape')]){
   ui.click('homeHelp');assert.equal(ui.inspect().mode,'welcome');
-  assert(!ui.hidden('welcome'));assert.match(ui.text('tipMove'),/W/);
+  assert(!ui.hidden('welcome'));assert.match(html,/id="tipMove">按住蓝轨前进/);assert.doesNotMatch(ui.text('tipMove'),/W/);
   ui.tick(2000);ui.key('KeyW');close();
   assert.equal(ui.inspect().mode,'home');assert(ui.hidden('welcome')&&!ui.hidden('home'));
   assert(!data.has('hq-last-challenge'))
@@ -767,7 +795,7 @@ test('Home sound is shared with play and quick difficulty matches the selected t
  assert.equal(front(storage).text('homeLevelText'),'压线模式');
  assert.equal(ui.elements.homeSound.attrs['aria-label'],'开启声音');
  ui.key('Enter');assert.equal(ui.inspect().game.limit,45);
- assert.match(ui.text('firstTip'),/W/);ui.down('KeyW');ui.tick(80);ui.up('KeyW');
+ assert.match(ui.text('hint'),/黄按钮喊借过/);ui.tap('reader');ui.touch('forward','down',2);ui.tick(80);ui.touch('forward','up',2);
  assert(ui.hidden('firstTip'));assert.equal(ui.elements.sound.attrs['aria-label'],'开启声音');
  ui.click('sound');ui.click('pause');ui.click('menu');ui.click('toHome');
  assert.equal(ui.elements.homeSound.attrs['aria-label'],'关闭声音')
@@ -826,9 +854,10 @@ test('Previous lessons and existing players need no new guide',()=>{
 test('Blocked persistent storage still allows the first visit and never reopens during a session',()=>{
  const fail=()=>{throw new Error('No storage')};
  const ui=front({getItem:fail,setItem:fail});
- ui.click('chooseTrip');ui.click('go');assert(!ui.hidden('firstTip'));
- ui.key('KeyQ');ui.tick(100);assert(ui.hidden('firstTip'));
- ui.click('pause');ui.click('menu');ui.click('toHome');ui.click('homeGo');
+ ui.click('chooseTrip');ui.click('go');assert(ui.hidden('firstTip'));
+ ui.tap('reader');ui.tick(100);assert(!ui.hidden('firstTip'));
+ ui.tap('lookup');ui.tick(100);assert(ui.hidden('firstTip'));
+ ui.click('pause');ui.click('menu');ui.click('toHome');ui.click('homeGo');ui.tap('reader');ui.tick(100);
  assert.equal(ui.inspect().mode,'run');assert(ui.hidden('welcome')&&ui.hidden('firstTip'))
 });
 
@@ -914,10 +943,10 @@ for (const [level, start, moving, stopped, resumed] of [
   });
 }
 
-test('Keyboard welcome keeps a direct station link, then starts with a fresh clock',()=>{
+test('A direct station link in a WebView reporting no touch points still shows mobile instructions',()=>{
  const ui=boot(35,null,()=>12,'?start=metro&station=shanghai',true,false);
- assert.equal(ui.inspect().mode,'welcome');assert.match(ui.text('tipMove'),/W/);
- ui.tick(5000);ui.key('Enter');assert.equal(ui.inspect().mode,'run');
+ assert.equal(ui.inspect().mode,'welcome');assert.match(html,/id="tipMove">按住蓝轨前进/);assert.doesNotMatch(ui.text('tipMove'),/W/);
+ ui.tick(5000);ui.click('understood');assert.equal(ui.inspect().mode,'run');
  assert.equal(ui.inspect().game.t,0);checkTime(ui,'18:46:00')
 });
 

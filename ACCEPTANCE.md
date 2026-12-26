@@ -176,3 +176,9 @@ TOURIST=1 node tests/playthrough.cjs
 FRONT=1 MODES=normal,tight SIZES=390x844 node tests/playthrough.cjs
 MENU=1 SERIES=1 SIZES=320x568 MODES=normal node tests/playthrough.cjs
 ```
+
+# V39 · 车门点按引导
+
+- 所有界面统一使用手机操作文案，即使设备报出的触控点数量为零，首页帮助、三章开局、选路、闸机、手机和暂停说明也只提示点按、长按、滑动。
+- 地铁门口的「点击喊借过」为 164 × 64 逻辑像素的黄按钮，手指动画在点击范围内。点下后短暂显示「借过！」的台词，随后按住蓝轨向让开的方向滑。第一次玩时滑轨会演示手指动作，自己开始操作就收起。未及时通过时，等人群重新堵住门口就能再次点按。
+- 验收覆盖门口两侧、三种屏高、读卡按钮复用、未开始时静候、重复点按、手机和暂停遮挡、门缝重新合上、重玩与刷新。复用 V38 两组模拟触控，使用 `IMAGES=1` 可对照 `start` 和 `shout` 两帧。

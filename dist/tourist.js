@@ -274,7 +274,7 @@ class Tourist {
   this.fatigue=Math.max(0,Math.min(100,this.fatigue+effort*dt));
   this.breath=Math.max(0,Math.min(1.25,this.breath+(a.running?.9:-.6)*dt))
  }
- cue(a,touch){
+ cue(a){
   if(this.practice||a.outcome||a.checkedInAt!=null)return null;
   const r=this.route,s=r.segment;
   if(r.reading)return ['认路',r.reading.method==='ask'?'站务员在指路，等一下':'正在看指示牌…'];
@@ -282,12 +282,12 @@ class Tourist {
   if(r.active&&!s&&r.revisited&&r.revealed)return ['绕回来了','认得这里，点上方'+r.marker+'边的路牌'];
   if(r.active&&!s)return r.revealed?['看清了','点上方'+r.marker+'边的路牌，再按住前进']:['找出发层','看牌或问路，再点上方通道'];
   if(s){
-   if(s.blocked)return ['过不去',touch?'按住蓝轨，滑到最左或最右':'按住 W，用 A 或 D 绕开货车'];
-   return ['连廊',!a.forward?(touch?'按住蓝色滑轨走到下个路口':'按住 W 走到下个路口'):s.cart?'前面有推车，提前靠边走':'沿着通道走，留意下个路口']
+   if(s.blocked)return ['过不去','按住蓝轨，滑到最左或最右'];
+   return ['连廊',!a.forward?'按住蓝色滑轨走到下个路口':s.cart?'前面有推车，提前靠边走':'沿着通道走，留意下个路口']
   }
   if(this.break)return [this.place,'可以看手机，也可以提前走'];
-  if(a.needs==='bag')return ['安检',touch?'点取行李，一起拿走箱子和包':'按 E 取回箱子和背包'];
-  if(a.tray)return ['安检',touch?'按住按钮，放稳箱子和背包':'按住 E 放稳箱子和背包'];
+  if(a.needs==='bag')return ['安检','点取行李，一起拿走箱子和包'];
+  if(a.tray)return ['安检','按住按钮，放稳箱子和背包'];
   if(a.fork?.kind==='guangzhou'&&a.period==='peak')return ['晚高峰','拖箱走连桥能避开人流'];
   if(a.fall||a.caught||a.block||a.pressure||a.needs||a.fork||a.turn||a.recheck||a.detouring||a.wet||a.slip)return null;
   if(a.onEscalator&&!a.ride.pram)return ['歇脚','扶梯能回体力，别忘了看票'];

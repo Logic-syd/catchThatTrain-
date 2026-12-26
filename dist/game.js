@@ -1549,37 +1549,37 @@ class Rush{
  }
  // Choose the next *action* from the live route. Nothing is queued: a
  // completed scan, a new lane or a ticket lookup invalidates the old cue.
- journeyCue(touch=true){
+ journeyCue(){
   if(this.profile&&!this.profile.practice&&!this.outcome&&!this.caught&&!this.fall&&this.checkedInAt==null){
-   const call=this.profile.cue(this,touch);
+   const call=this.profile.cue(this);
    if(call)return {id:(this.work?'work-':'tour-')+call[0],label:call[0],line:call[1],voice:''}
   }
   if(this.lesson!==undefined||this.outcome||this.checkedInAt!=null||
      this.caught||this.fall||this.block||this.wet||this.slip||this.pressure)return null;
   const gate=this.gate,action=this.needs,number=this.ticketGate;
   const cue=(id,label,line,voice='')=>({id,label,line,voice});
-  if(this.recheck)return cue('lookup','走错了',touch?'再点手机，核对完整号码':'按 Q 重新核对检票口');
-  if(this.tray)return cue('tray','安检',touch?'按住放包，等进度条填满':'按住 E 放稳背包');
-  if(this.floorCheck)return cue('floor','到站',touch?'到 2F 了，点牌子确认出发层':'到 2F 了，按 E 确认');
-  if(this.fork&&this.stage===3&&!number)return cue('lookup','查票',touch?'先点手机，看看检票口':'先按 Q 查检票口');
-  if(this.fork?.prompt)return cue('fork','选路',(touch?'点路牌，':'按 A / D，')+this.fork.prompt);
+  if(this.recheck)return cue('lookup','走错了','再点手机，核对完整号码');
+  if(this.tray)return cue('tray','安检','按住放包，等进度条填满');
+  if(this.floorCheck)return cue('floor','到站','到 2F 了，点牌子确认出发层');
+  if(this.fork&&this.stage===3&&!number)return cue('lookup','查票','先点手机，看看检票口');
+  if(this.fork?.prompt)return cue('fork','选路','点路牌，'+this.fork.prompt);
   if(this.detouring&&this.stage===3)return cue('detour','走错了',this.link.travelled>this.link.post?'返回岔口，重新看牌！':'从'+(this.link.side===1?'右':'左')+'边缺口绕回去');
-  if(this.fork)return cue('fork','选方向',touch?'点上方路牌，去「铁路出发」':'点路牌或按 A / D 选路',touch?'点一下路牌，去铁路出发！':'选路去铁路出发！');
+  if(this.fork)return cue('fork','选方向','点上方路牌，去「铁路出发」','点一下路牌，去铁路出发！');
   if(this.turn)return null;
   if(this.inDoor){
-   if(action==='excuse')return cue('train','下车',touch?'快出地铁！点「借过！」':'快出地铁！按 E 喊借过','已经开始检票了！');
+   if(action==='excuse')return cue('train','下车','快出地铁！点上方黄按钮喊借过','已经开始检票了！');
    if(this.forward&&(this.x-180)*this.opening.side>=50)
     return cue('squeeze','下车','别松手，侧身挤出车门！');
    const side=this.opening.side===1?'右':'左';
-   return cue('gap','下车',touch?'按住蓝轨往'+side+'滑，挤出去！':'按住 W 往'+side+'移，挤出去！')
+   return cue('gap','下车','按住蓝轨往'+side+'滑到绿线')
   }
   if(action==='metro'){
    if(!gate.concourse&&this.lane!==gate.direct)return cue('wrong','绕路','这个口要绕路！找铁路出发');
-   return cue('scan','出站','轮到你了！'+(touch?'点闸机刷码':'按 E 刷码'))
+   return cue('scan','出站','轮到你了！点闸机刷码')
   }
-  if(action==='check')return cue('id','验身份','快！'+(touch?'点读卡器刷身份证':'按 E 刷身份证'));
-  if(action==='bag')return cue('bag','取包',touch?'黄包出来了！快点一下':'黄包出来了！按 E 拿包','别忘了拿包！');
-  if(action==='end')return cue('validate','检票',number+' 到了！'+(touch?'快点读卡器刷证':'快按 E 刷证'));
+  if(action==='check')return cue('id','验身份','快！点读卡器刷身份证');
+  if(action==='bag')return cue('bag','取包','黄包出来了！快点一下','别忘了拿包！');
+  if(action==='end')return cue('validate','检票',number+' 到了！快点读卡器刷证');
   if(gate.ready)return null;
   // Keep the existing, more immediate instructions for evasive manoeuvres.
   if(this.waves.some(p=>p.part===this.stage&&!p.met&&p.z>=this.z&&(
@@ -1588,7 +1588,7 @@ class Rush{
    p.type==='cleaner'&&p.z-this.z<240)))return null;
   if(this.stage===0){
    if(this.climbing&&gate.single&&this.focus)return cue('climb','上楼','只开一个口！对准绿线');
-   if(this.climbing)return cue('climb','上楼',touch?'按住前进，上楼挑人少的队':'按住 W 上楼，挑人少的队');
+   if(this.climbing)return cue('climb','上楼','按住前进，上楼挑人少的队');
    if(this.opening&&!this.focus)return cue('platform','站台','穿过站台，走楼梯出站');
    if(this.z<215&&this.t<2.8)return cue('train',this.city.train,'已经在检票了！快出地铁','已经开始检票了！');
    if(!this.focus)return null;
@@ -1616,7 +1616,7 @@ class Rush{
    if(!this.ride)return cue('security','出发层','还得过安检，身份证拿好！');
    return null
   }
-  if(!number)return cue('lookup','查票',touch?'哪个检票口？快点手机查票':'哪个检票口？按 Q 查票','快查一下检票口！');
+  if(!number)return cue('lookup','查票','哪个检票口？快点手机查票','快查一下检票口！');
   const side=gate.labels.length===3?['左边','中间','右边'][gate.labels.indexOf(number)]:gate.labels.indexOf(number)===0?'左边':'右边';
   // If the last call would run into the turn instruction, give the
   // platform direction immediately and keep the red closing badge.
@@ -1629,41 +1629,41 @@ class Rush{
   if(this.z>=3500&&this.z<3930)return cue('dash',number,this.city.dest+'还在检票，抓紧！');
   return null
  }
- hint(touch=true){
+ hint(){
   const g=this.gate;
   if(this.profile&&!this.caught&&!this.fall){
-   const prompt=this.profile.cue(this,touch);
+   const prompt=this.profile.cue(this);
    if(prompt)return prompt[1]
   }
   if(this.recheck)return '走错了，重新查票核对号码';
   if(this.floorCheck)return '点一下 2F 出发，确认楼层';
   if(this.tray)return '按住放包，等传送带亮绿灯';
   if(this.ride?.lift)return '直梯上行中，趁现在查票';
-  if(this.fork)return touch?'点左边或右边的路牌':'按 A 或 D 选择方向';
-  if(this.turn)return this.forward?'转过路口，继续赶车！':touch?'选好了！按住蓝轨继续跑':'选好了！按住 W 继续跑';
+  if(this.fork)return '点左边或右边的路牌';
+  if(this.turn)return this.forward?'转过路口，继续赶车！':'选好了！按住蓝轨继续跑';
   if(this.caught?.encounter.jostle){
    const p=this.caught,e=p.encounter;
    if(e.brief)return '撞上了！等对方松手，绕开再跑';
    if(e.reply!=null)return '等对方松手，往旁边绕！';
    if(!this.needs)return (p.type==='grandma'?'奶奶':'大爷')+'拽住了你的书包！';
-   return touch?'快点「对不起！」道歉':'点「对不起！」或按 E 道歉'
+   return '快点「对不起！」道歉'
   }
   if(this.inDoor){
-   if(this.opening.called==null)return touch?'车门堵住了，先点「借过！」':'按 E 喊借过，再按 W 下车';
+   if(this.opening.called==null)return '车门被堵住了，点上方黄按钮喊借过';
    const side=this.opening.side===1?'右':'左';
-   return touch?'蓝轨往'+side+'滑到绿线，挤出去！':'按住 W 往'+side+'移，挤出去！'
+   return '按住蓝轨往'+side+'滑到绿线'
   }
   const rush=this.pressure;
   if(rush){
    const side=rush.exitX<this.x?'左':'右';
-   if(this.block?.crowd)return touch?'堵住了！蓝轨往'+side+'滑，钻空当':'堵住了！往'+side+'移，钻空当';
-   if(!this.forward)return touch?'按住蓝轨，从人缝里穿过去':'按住 W，从人缝里穿过去';
+   if(this.block?.crowd)return '堵住了！蓝轨往'+side+'滑，钻空当';
+   if(!this.forward)return '按住蓝轨，从人缝里穿过去';
    if(rush.kind==='boarding')return '检票口前挤起来了，找人缝！';
    return rush.kind==='elders'?'大爷在招手，两个人要往中间靠！':'前面突然停了，找空当穿过去！'
   }
   if(this.ride?.pram){
    const p=this.ride.pram;
-   if(this.needs==='steady')return touch?'车要翻了！快点「扶一把」':'车要翻了！按 E 扶一把';
+   if(this.needs==='steady')return '车要翻了！快点「扶一把」';
    if(p.braked)return p.release==null?'扶梯急停！':'稳住了，等扶梯启动';
    if(p.helped&&p.stop-p.release<1.6)return '「谢谢你！」扶梯又动了';
   }
@@ -1683,7 +1683,7 @@ class Rush{
     return this.forward?'等爸爸松手，接着跑！':'等爸爸松手，按住前进'
    }
    if(!this.needs)return child?'撞到小朋友了，家长跑过来了！':'哎，爸爸揪住了你的书包！';
-   return touch?'点「对不起！」向他们道歉':'点「对不起！」或按 E 道歉'
+   return '点「对不起！」向他们道歉'
   }
   if(this.fall){
    if(this.fall.water)return this.fall.age<FALL.rise?'踩水冲刺，滑倒了！':'正在爬起来，先慢慢走出水痕';
@@ -1723,7 +1723,7 @@ class Rush{
   if(this.needs)return ({metro:'点闸机上的「刷码」出站',check:'点读卡器刷身份证进站',bag:'点传送带上的黄包，拿回背包',end:'点 '+this.ticketGate+' 读卡器，刷证上车！'})[this.needs];
   if(this.checkedInAt!=null)return '检票成功！按住前进，去站台';
   if(this.stage>=3&&this.canCheckGate&&(!this.forward||this.focus||this.left<=55||this.z<2970)&&!this.block)
-   return touch?'点「手机查票」，确认检票口':'按 Q 打开手机，确认检票口';
+   return '点「手机查票」，确认检票口';
   if(this.focus&&g.kind==='end'&&this.lane!==g.correct)return '这里是 '+g.labels[this.lane]+'，滑到 '+this.ticketGate+'！';
   if(this.focus&&g.ready)return !this.forward?'闸门已开，按住蓝色滑轨通过':g.kind==='check'?(this.profile?'已验身份，跟着行李过安检':'身份证已验，跟着黄包过安检'):'闸门已开，继续往前跑！';
   if(this.onEscalator){
@@ -1759,13 +1759,13 @@ class Rush{
   }
   if(this.stage===3&&this.running&&this.waves.some(p=>p.part===3&&p.type==='family'&&
      !p.met&&p.z>this.z&&p.z-this.z<255&&Math.abs(this.x-180)<94))
-   return touch?'一家三口！松黄键，从旁边绕':'一家三口！松开空格，从旁边绕';
+   return '一家三口！松黄键，从旁边绕';
   if(this.toastTime>0)return this.toast;
   if(this.waves.some(p=>p.type==='cross'&&!p.hit&&!p.met&&p.state!=='hidden'))return '有人横穿！松一下，或者绕到箱子后面';
   if(this.stage===0)return this.z<72?'往前跑出车厢，注意门口的人':this.z<245?'左右滑动，绕开堵在车门口的人':g.single?'只开一个口，找绿色通道':'看出口指示，找「铁路出发」';
   if(this.stage===1)return '沿'+this.city.street+'转弯，找上楼的扶梯';
   if(this.stage===2)return '往前跑，先验身份证再安检';
-  if(this.stage===3&&this.z<3210)return touch?'松黄键减速转弯，松蓝轨急停':'松空格减速转弯，松 W 急停';
+  if(this.stage===3&&this.z<3210)return '松黄键减速转弯，松蓝轨急停';
   if(this.stage>=3&&this.canCheckGate)return '去'+this.city.dest+'，记得先查检票口！';
   if(this.left<=55)return '看清牌子，左右滑到 '+this.ticketGate;
   if(!this.running&&this.time<(this.gate.z-160-this.z)/HALL.jog+1.6)return '时间紧了，找空当冲刺！';

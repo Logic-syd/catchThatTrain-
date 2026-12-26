@@ -289,14 +289,14 @@ class Workday {
    }else this.ring(a,'final')
   }
  }
- cue(a,touch){
+ cue(a){
   if(this.job)return ['工作群',this.job.action==='now'?'正在处理，发完继续赶车':'正在回复，等一下就好'];
   if(this.call)return ['老板来电','接听说明情况，或挂断继续跑'];
-  if(this.joint.jam)return ['卡轮了',touch?'按住箱子往上提，或长按':'按住 E 提起行李箱'];
+  if(this.joint.jam)return ['卡轮了','按住箱子往上提，或长按'];
   if(a.needs==='laptop')return ['安检','先拿电脑包，再取行李箱'];
-  if(this.parcel.loose&&a.needs==='bag')return ['袋子松了',touch?'长按扎紧，轻点直接拎走':'按住 E 扎紧，轻按直接拎走'];
-  if(a.needs==='bag')return ['取箱',touch?'还差一件，点一下行李箱':'再按 E 取行李箱'];
-  if(a.tray)return ['放稳',touch?'按住按钮，把行李放稳':'按住 E 放稳行李'];
+  if(this.parcel.loose&&a.needs==='bag')return ['袋子松了','长按扎紧，轻点直接拎走'];
+  if(a.needs==='bag')return ['取箱','还差一件，点一下行李箱'];
+  if(a.tray)return ['放稳','按住按钮，把行李放稳'];
   if(this.atJoint(a))return ['地缝',this.onPlate(a)?'箱轮对准绿板了，继续前进':'走'+this.side+'侧绿板，或提前松开冲刺'];
   const best=this.shortcut(a);
   if(best>=0&&!a.needs&&a.gate.z-a.z>112)

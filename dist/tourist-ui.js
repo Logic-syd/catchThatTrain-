@@ -54,16 +54,15 @@ const visitorUI=(()=>{
    b.textContent=city.name.slice(0,2)+(got?' ✓':'')
   }
  }
- function page(q,t,touch){
+ function page(q,t){
   const {phase:f,paused,city,info}=q;
   const awake='photo'===f||q.shot!=null,buttons={bench:'nightChoice',alarm:'alarms',photo:'shutter',nap:'wakeUp',ring:'wakeUp',missed:'turnBack',arrived:'alight'};
-  const verb=touch?'点':'按空格或点';
   const lines={
    bench:['今天走了 23,487 步，已经退房','今晚回去就剩这趟车了。\n地铁上还有几站，睡一会儿吗？'],
    alarm:['提前几站叫醒自己？','睡得越久，留给你点醒的时间越短。\n没醒就得坐回来。'],
-   photo:['最后一张 · '+info.view,'等框变绿，再'+verb+'快门。\n赶上车，这张照片就能收入夜景册。'],
-   nap:['闹钟已定好 · 提前 '+q.alarm+' 站','等闹钟响，再'+verb+'「快醒醒」。\n抱紧小箱子，先闭会儿眼。'],
-   ring:['下一站别坐过了！','快'+verb+'「快醒醒」！'],
+   photo:['最后一张 · '+info.view,'等框变绿，再点快门。\n赶上车，这张照片就能收入夜景册。'],
+   nap:['闹钟已定好 · 提前 '+q.alarm+' 站','等闹钟响，再点「快醒醒」。\n抱紧小箱子，先闭会儿眼。'],
+   ring:['下一站别坐过了！','快点「快醒醒」！'],
    missed:['睁开眼，车门刚刚关上','坐过站了！折返多花 1 分 20 秒，\n拖着箱子跑丢了 6 点体力。'],
    arrived:[info.station+'，到了！',q.asleep?(q.missed?'绕了一圈，总算回来了！':'打了个盹，腿有劲多了。')+'\n人群里看准出口，出闸后记得认路。':(q.photo?'拍到了！上车后收进夜景册。':'没拍到，还有车要赶。')+'\n记住了第一段，出闸后往'+(info.flip<0?'左':'右')+'走。']
   };
@@ -127,7 +126,7 @@ const visitorUI=(()=>{
   }
  }
  let lastKind='';
- function controls(a,visible,touch){
+ function controls(a,visible){
   const v=a.tour,m=v?.route,q=v?.break;
   el('wayHelp').hidden=!(visible&&m?.active&&a.fork&&!m.reading&&!m.revealed);
   const kind=visible&&v&&(q?.kind||v.available(a)),b=el('stopHere');
@@ -136,7 +135,7 @@ const visitorUI=(()=>{
   if(kind!==lastKind){stopIcon(kind);lastKind=kind}
   b.classList.toggle('resting',!!q);
   const [name,price,doing]=stops[kind];
-  set('stopName',(touch?'':'E ')+(q?doing:name));
+  set('stopName',q?doing:name);
   set('stopPrice',q?kind==='wheel'?'放弃修理':'提前走 · 不恢复':price);
   el('stopFill').style.width=(q?100*q.elapsed/q.total:0)+'%'
  }

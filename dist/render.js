@@ -580,10 +580,41 @@ const art=(()=>{
   const name=kind==='metro'?'刷码':bag?'拿包':'刷证';
   return {x,y,left:x-49,top:y-31,w:98,h:bag?136:85,kind,name};
  }
+ const reducedMotion=typeof window!=='undefined'&&window.matchMedia?.('(prefers-reduced-motion: reduce)');
+ function shoutButton({left,top,w,h,name}){
+  // The face and its tap demonstration are inside the same hit box.
+  const x=left+w/2,y=top+h/2;
+  const phase=reducedMotion?.matches?0:t%1.25;
+  const press=phase>.42&&phase<.66;
+  plate(left,top,w,h,white,ink);
+  plate(left+4,top+4,w-8,h-8,'#be5723',ink);
+  const surface=top+6+(press?3:0);
+  r(left+6,surface,w-12,top+h-13-surface,'#ffc237');
+  r(left+6,surface,w-12,5,'#fff093');
+  r(left+6,surface+5,w-12,13,'#ffd956');
+  r(left+6,surface,3,top+h-13-surface,'#ffe582');
+  text(name,x-17,y+(press?1:-2),ink,21);
+  const u=x+53,v=y+(press?1:-4);
+  // A white pixel hand taps the button, without moving the target.
+  for(const [a,b,d,f] of [[-13,-8,6,3],[-1,-17,3,6],[9,-8,6,3]]){
+   r(u+a,v+b,d,f,press?'#f85e32':ink)
+  }
+  const hand=[
+   '    kk       ','   kwwk      ','   kwwk      ','   kwwk      ',
+   '   kwwkkk    ','   kwwkwwkk  ','   kwwkwwkwk ','kk kwwkwwkwkk',
+   'kwkkwwwwwwwsk','kwwwwwwwwwwsk',' kwwwwwwwwwsk','  kwwwwwwwssk',
+   '   kwwwwwssk ','    kssssssk ','    kkkkkkkk '
+  ];
+  for(let j=0;j<hand.length;j++)for(let i=0;i<hand[j].length;i++){
+   const k=hand[j][i];
+   if(k!==' ')r(u-8+i*2,v-5+j*2,2,2,k==='k'?ink:k==='s'?mist:white)
+  }
+ }
  function scanner(s){
   const {x,y,kind,name}=s,bag=kind==='bag'||kind==='laptop';
   const flash=Math.sin(t*7)>0;
-  if(kind==='steady'||kind==='excuse'){
+  if(kind==='excuse'){shoutButton(s);return}
+  if(kind==='steady'){
    plate(x-48,y-25,96,50,ink,flash?gold:white);
    plate(x-46,y-23,92,46,'#ffb835');
    r(x-41,y-20,82,3,'#fff0ab');r(x-42,y+16,84,4,'#c95727');
@@ -875,6 +906,14 @@ const art=(()=>{
   else if(a.needs&&a.needs!=='wheel'&&!a.caught)scanner(hotspot(a,h));
   if(a.inDoor&&a.opening.called!=null&&!a.caught&&a.z<108){
    const gap=view.cabin(180+PLATFORM.aim*a.opening.side,PLATFORM.sill);
+   // Only the spoken reply uses a speech balloon, after the tap.
+   if(a.t-a.opening.called<.62){
+    const u=clamp(Math.round(view.hero)-a.opening.side*18,42,318),v=Math.round(hy-78*view.zoom);
+    plate(u-38,v-16,76,32,white);text('借过！',u+3,v,ink,18);
+    const tail=u+a.opening.side*16;
+    for(let i=0;i<8;i++)r(tail-8+i,v+15+i,17-i*2,1,ink);
+    for(let i=0;i<6;i++)r(tail-6+i,v+13+i,13-i*2,1,white)
+   }
    const y=Math.min(gap.y-17,hy-81*view.zoom)+Math.sin(t*9)*3;
    hintArrow(gap.x,y,green);hintArrow(gap.x,y+8,gold)
   }
