@@ -220,6 +220,39 @@ function run(city,mode,seed,width,height){
   touch('forward',state().movePointer?'move':'down',4,v);
   if(state().actionPointer===null&&g.sprintButtonActive)touch('act','down',5);
  }
+ function excuse(){
+  const a=state().game;
+  assert.equal(a.needs,'excuse');
+  assert(el.reader.hidden&&el.firstTip.hidden,'no floating button over the crowd');
+  assert.equal(el.actLabel.textContent,'借过！');
+  assert(!el.act.hidden&&!el.act.disabled&&el.act.attrs['aria-disabled']!=='true');
+  touch('act','down',5);
+  assert.notEqual(a.opening.called,null,'the shout must fire on pointerdown');
+  assert.notEqual(a.needs,'excuse');
+  touch('act','up',5);
+  assert.equal(state().actionPointer,null);
+  assert(!a.holding&&!a.forward,'the shout must not latch sprint or movement');
+  assert.equal(a.events.filter(e=>e.name==='excuse').length,1);
+ }
+ if(env.DOOR_CLIP)return require('./door-clip.cjs')({el,g,draw,excuse,rail,touch,tick,output:env.DOOR_CLIP});
+ const beats=[];
+ function squeeze(){
+  const beat=g.opening.beat;
+  if(beat!==beats.at(-1)){
+   assert.equal(beat,beats.length,'skipped a doorway manoeuvre');
+   beats.push(beat);
+   save('squeeze-'+beat);
+  }
+  assert.equal(g.doorAim,beat===1?180:goal);
+  if(beat<3){
+   assert(!el.opening.hidden,'missing swipe target');
+   const marker=50+parseFloat(el.opening.style.left)*260/100;
+   assert(Math.abs(marker-g.doorAim)<1,'green marker does not match the opening');
+  }
+  if(beat>0)assert.equal(state().movePointer?.id,4,'keep the same finger on the rail');
+  aim(g.doorAim);
+  assert(g.forward&&Math.abs(g.tx-g.doorAim)<1,'swipe missed the opening');
+ }
  const id=()=>state().game.city?.id||'shanghai';
  assert.equal(id(),city,'wrong city');
  if(!env.SERIES)assert.equal(g.seed,seed);
@@ -240,17 +273,18 @@ function run(city,mode,seed,width,height){
  };
  try{
   tap('world');tick(450);assert.equal(g.t,0);assert.equal(g.z,0);assert.equal(g.forward,false);
-  save('start');assert.equal(g.needs,'excuse');assert(el.firstTip.hidden);
-  assert.equal(el.reader.getAttribute('aria-label'),'点击喊借过');
-  assert(parseFloat(el.reader.style.width)>=160&&parseFloat(el.reader.style.height)>=56);
-  tap('reader');tick(80);save('shout');
-  assert(el.reader.hidden&&!el.opening.hidden);aim(goal);
+  save('start');excuse();tick(80);save('shout');
+  assert(el.reader.hidden&&!el.opening.hidden);
+  assert.notEqual(el.actLabel.textContent,'借过！');
+  squeeze();
+  assert(g.holding&&state().actionPointer===5,'second finger now controls sprint');
   for(let n=0;n<1500&&!g.outcome;n++){
    tick(+(env.STEP||60));
    const signature=[g.stage,g.landmark,g.caught?.type,g.fall?.water,g.block?.type,g.focus,g.lane,g.needs,g.ride?.lane,g.fork?.kind,g.detouring].join('/');
    if(env.DETAIL&&(signature!==previous||n%20===0))console.log(trace());
    previous=signature;
    if(g.outcome)break;
+   if(g.inDoor){squeeze();continue}
    if(g.tour){
     const v=g.tour,m=v.route;
     if(v.break){save('stop-'+v.break.kind);continue}
@@ -477,6 +511,8 @@ function run(city,mode,seed,width,height){
   if(!env.QUIET)console.log(g.outcome,city,mode,width,g.seed,'time',elapsed,'limit',g.limit,'margin',margin,'ticket',g.ticketGate,'bumps',g.bump,'events',events.join(' '));
   assert.equal(state().mode,'result');
   assert.equal(g.outcome,'win','failed to finish '+prefix);
+  assert.deepEqual(beats,[0,1,2,3],'lean out, tuck the pack, push through, then clear the door');
+  assert.equal(events.filter(name=>name==='door').length,1);
   assert(paused&&interrupted&&looked&&(choices>0||totalPassages>=3));
   tick(190);picture('poster','win');
   for(const name of ['excuse','door','metro','check','bag','end'])assert(events.includes(name),'missing event '+name);
@@ -539,7 +575,7 @@ function run(city,mode,seed,width,height){
    assert.notEqual(next.labels[next.correct],g.ticketGate);
    assert.equal(state().game.z,0);assert(!state().game.forward);
    const secondAccidents=accidents(state().game);fresh(firstAccidents,secondAccidents);
-   tap('reader');for(let i=0;i<80&&state().mode==='run';i++)tick(1000);
+   excuse();for(let i=0;i<80&&state().mode==='run';i++)tick(1000);
    assert.equal(state().mode,'result');assert.equal(state().game.outcome,'lose');
    if(tourist){assert.match(el.finishTitle.textContent,/22:42/);assert(el.resultPhoto.hidden)}
    tick(300);picture('poster','lose');

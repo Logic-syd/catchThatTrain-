@@ -124,6 +124,87 @@ var person = (() => {
     c.save();c.translate(lean+Math.sign(swing),-15+lift+brake-launch);
     c.rotate(lean*.065);c.drawImage(pack,-12,-12);c.restore()
   }
+  // The leading shoe finds a gap, knees load, the shoulder pushes through,
+  // then the trailing toe comes up. Positions are on the same grid as stride.
+  // lean, dip, trailing x/lift, leading x/lift, palm reach/rise, pack lag
+  const squeezeCycle=[
+    [0,0,-4,0,4,0, 0,0,0],
+    [0,1,-5,0,5,2, 0,1,1],
+    [1,2,-6,0,7,1, 1,2,1],
+    [2,2,-7,0,8,0, 2,3,2],
+    [3,1,-7,0,8,0, 3,3,2],
+    [3,0,-6,1,7,0, 3,2,1],
+    [2,-1,-4,3,6,0,2,1,0],
+    [1,0,-3,1,5,0, 1,0,0]
+  ];
+  function squeezePose(c,frame,force,r,box,link,pixels){
+    const [lean,dip,trail,heel,lead,toe,push,rise,lag]=squeezeCycle[frame];
+    const bend=dip+Math.round(force*.6), hip=Math.round(lean*.6);
+    const shoulder=1+lean+Math.round(force*.4), top=-22+bend;
+    const hipY=-12+Math.max(0,dip), headX=shoulder+1, headY=-34+bend;
+    function leg(side,foot,lift){
+      const joint=hip+side*3, knee=joint+side*(1+Math.max(0,dip))+1;
+      const y=-8+Math.max(0,dip)-lift;
+      link(joint,hipY,knee,y,7,'k');link(knee,y,foot,-3-lift,6,'k');
+      link(knee,y,foot,-3-lift,4,'a');link(joint,hipY,knee,y-1,5,'n');
+      r(knee-2,y-2,3,1,'v');
+      const sole=side<0&&lift;
+      box(foot-4,-5-lift,8,5,'k');r(foot-3,-4-lift,6,3,sole?'o':'s');
+      r(foot-3,-4-lift,5,1,sole?'y':'w');r(foot-2,-3-lift,3,1,sole?'l':'r')
+    }
+    leg(-1,trail-force,heel);leg(1,lead+Math.round(force*.5),toe);
+    box(hip-6,hipY-3,13,6,'k',2);box(hip-5,hipY-2,11,4,'n');
+    link(hip,hipY-5,shoulder,top,14,'k');link(hip,hipY-5,shoulder,top,12,'g');
+    link(shoulder-3,top,hip,hipY-2,4,'j');
+    // At three quarters the opening in the cap turns away and the brim shows.
+    pixels(headX-11,headY-8,[
+      '.........kkkk',
+      '......kkkggggkkk',
+      '....kkwwwwuuwuuukk',
+      '...kwwwggmuujwwuuuk',
+      '..kwwugmmgmggjuwwuuk',
+      '.kwuugmmtmgggmjwwuuk',
+      '.kuugmmmgmgmggjuuuusk',
+      'kuugmmtmgggggggjusssk',
+      'kggmmtmggggggggjjjsskk',
+      'kgmmmggggggggggjjjjgggkk',
+      'kgmgkkkkgggggggjjjjjjjjjk',
+      'kggknnnnkgmgggjjkkkkkkkkk',
+      'kjknvnnnnkjggjjkinnnak',
+      '.kkkkkkkkkjjjjkkiiaaak',
+      '..kttmgwgkkkkkniiakak',
+      '...kkkkkknnnnnkiiaaak',
+      '...knnnnnnnnnnkiiiaak',
+      '...knnknnnnnnnkkiikk',
+      '....kkknknnnkkk.kk',
+      '........kkkk'
+    ]);
+    // Turn the pack off the leading shoulder. The pocket and zip stay visible.
+    const bx=hip-2-force-lag,by=top-2-lag;
+    link(bx,by+3,shoulder+3,top,4,'k');link(bx,by+3,shoulder+3,top,2,'o');
+    pixels(bx-7,by,[
+      '.....kkkkkk','....kkllookk','..kkkkyyyookk',
+      '.klllyyyyyokdk','klllyyyyyookdk','klyyyyyyyookdk',
+      'klydddddyookdk','kyyyyykwyookdk','kyyyyyykyookdk',
+      'kkkkkkkkkkokdk','koyyyyyyykokdk','kyllllllykoook',
+      'kywwwwwyykoook','kywrrrwyykoook','kywwwwwyykook',
+      'kooooooookkkk','.kkkkkkkkkk'
+    ]);
+    // The rear arm clamps the bag while the raised palm guards the face.
+    const elbow=bx-9;
+    link(bx-4,by+3,elbow,by+10,6,'k');link(bx-4,by+3,elbow,by+10,4,'g');
+    link(elbow,by+10,bx-5,by+6,6,'k');link(elbow,by+10,bx-5,by+6,4,'m');
+    box(bx-8,by+3,6,6,'k');r(bx-7,by+4,4,4,'i');r(bx-6,by+4,3,3,'a');
+    const ex=shoulder+8,ey=top+6-rise,px=17+force+push,py=top-3-rise-force;
+    for(const [w,col] of [[7,'k'],[5,'g']]){
+      link(shoulder+2,top+1,ex,ey,w,col);link(ex,ey,px,py+2,w,col)
+    }
+    link(shoulder+2,top,ex,ey-1,2,'m');link(ex,ey-1,px-1,py+2,2,'m');
+    r(shoulder+1,top-1,3,1,'t');
+    pixels(px-3,py-5,[
+      '...kkk','..kaakk','..kaaak','kkkaaak','kakaaik','kaaaaik','.kaaiik','..kkkk'
+    ])
+  }
   function sprite(type,mode,frame,turn,motion) {
     const can=document.createElement('canvas');
     const down=mode===3;
@@ -190,6 +271,10 @@ var person = (() => {
       function link(x1,y1,x2,y2,w,col){
         const n=Math.max(Math.abs(x2-x1),Math.abs(y2-y1),1),o=w>>1;
         for(let i=0;i<=n;i++)r(Math.round(x1+(x2-x1)*i/n)-o,Math.round(y1+(y2-y1)*i/n)-o,w,w,col)
+      }
+      if(motion&&motion.squeeze!==undefined){
+        squeezePose(c,frame,motion.squeeze,r,box,link,pixels);
+        return can
       }
       // Rotate finished pixels rather than antialiasing each tiny rectangle.
       if(!cache.has('fall:head')){
@@ -413,6 +498,17 @@ var person = (() => {
     if(!art){art=sprite('hero',mode,frame,0,{lean,brake,launch});cache.set(key,art)}
     ctx.save();ctx.imageSmoothingEnabled=false;
     ctx.drawImage(art,Math.round(x-25*scale),Math.round(y-46*scale),Math.round(52*scale),Math.round(50*scale));
+    ctx.restore()
+  };
+  person.squeeze=function(ctx,x,y,t,side,pressure=0,scale=1){
+    // Four loads, eight poses, mirrored at draw time for a fixed 32-tile cache.
+    const force=Math.round(Math.max(0,Math.min(1,pressure))*3);
+    const frame=Math.floor(t*12)&7,key='squeeze:'+force+':'+frame;
+    let art=cache.get(key);
+    if(!art){art=sprite('hero',0,frame,0,{squeeze:force});cache.set(key,art)}
+    ctx.save();ctx.translate(Math.round(x),Math.round(y));ctx.scale(side<0?-1:1,1);
+    ctx.imageSmoothingEnabled=false;
+    ctx.drawImage(art,-Math.round(25*scale),-Math.round(46*scale),Math.round(52*scale),Math.round(50*scale));
     ctx.restore()
   };
   person.fall=function(ctx,x,y,age,dir,scale){

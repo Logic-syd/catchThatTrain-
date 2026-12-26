@@ -559,7 +559,7 @@ const art=(()=>{
  // pointer and generous touch area also include the physical pad or bag.
  function hotspot(a,h){
   const kind=a.needs;
-  if(!kind)return null;
+  if(!kind||kind==='excuse')return null;
   if(kind==='wheel')return workerView.spot(a,h);
   if(kind==='floor'||kind==='tray')return chapterView.spot(a,h);
   if(a.perspective&&a.stage<3&&kind!=='apology')return transferView.reader(a,h);
@@ -581,39 +581,9 @@ const art=(()=>{
   return {x,y,left:x-49,top:y-31,w:98,h:bag?136:85,kind,name};
  }
  const reducedMotion=typeof window!=='undefined'&&window.matchMedia?.('(prefers-reduced-motion: reduce)');
- function shoutButton({left,top,w,h,name}){
-  // The face and its tap demonstration are inside the same hit box.
-  const x=left+w/2,y=top+h/2;
-  const phase=reducedMotion?.matches?0:t%1.25;
-  const press=phase>.42&&phase<.66;
-  plate(left,top,w,h,white,ink);
-  plate(left+4,top+4,w-8,h-8,'#be5723',ink);
-  const surface=top+6+(press?3:0);
-  r(left+6,surface,w-12,top+h-13-surface,'#ffc237');
-  r(left+6,surface,w-12,5,'#fff093');
-  r(left+6,surface+5,w-12,13,'#ffd956');
-  r(left+6,surface,3,top+h-13-surface,'#ffe582');
-  text(name,x-17,y+(press?1:-2),ink,21);
-  const u=x+53,v=y+(press?1:-4);
-  // A white pixel hand taps the button, without moving the target.
-  for(const [a,b,d,f] of [[-13,-8,6,3],[-1,-17,3,6],[9,-8,6,3]]){
-   r(u+a,v+b,d,f,press?'#f85e32':ink)
-  }
-  const hand=[
-   '    kk       ','   kwwk      ','   kwwk      ','   kwwk      ',
-   '   kwwkkk    ','   kwwkwwkk  ','   kwwkwwkwk ','kk kwwkwwkwkk',
-   'kwkkwwwwwwwsk','kwwwwwwwwwwsk',' kwwwwwwwwwsk','  kwwwwwwwssk',
-   '   kwwwwwssk ','    kssssssk ','    kkkkkkkk '
-  ];
-  for(let j=0;j<hand.length;j++)for(let i=0;i<hand[j].length;i++){
-   const k=hand[j][i];
-   if(k!==' ')r(u-8+i*2,v-5+j*2,2,2,k==='k'?ink:k==='s'?mist:white)
-  }
- }
  function scanner(s){
   const {x,y,kind,name}=s,bag=kind==='bag'||kind==='laptop';
   const flash=Math.sin(t*7)>0;
-  if(kind==='excuse'){shoutButton(s);return}
   if(kind==='steady'){
    plate(x-48,y-25,96,50,ink,flash?gold:white);
    plate(x-46,y-23,92,46,'#ffb835');
@@ -868,8 +838,8 @@ const art=(()=>{
    const still=a.speed<5||a.belt||a.ride?.belt||a.onEscalator&&!a.ride.walking;
    const reply=a.caught?.encounter.reply??0;
    const bow=Math.round(5*smooth(reply/.21)*(1-smooth((reply-.29)/.28)));
-   const squeezing=a.opening&&a.z>PLATFORM.wait&&a.z<190&&!a.caught&&a.speed>0;
-   const dir=squeezing?a.opening.side:Math.abs(a.face)>.3?a.face:lean*1.6;
+   const squeezing=a.pressing;
+   const dir=squeezing?a.shoulderDir:a.inDoor&&a.opening.beat===3?a.opening.side:Math.abs(a.face)>.3?a.face:lean*1.6;
    if(a.tour)touristView.actor(c,a,x,hy,1.64*(view?.zoom||1),t,dir,bow);
    else if(a.work)workerView.actor(c,a,x,hy,a.work.actorScale*(view?.zoom||1),t,dir,bow);
    else if(hall&&!a.caught&&!a.slip){
@@ -886,8 +856,10 @@ const art=(()=>{
      }
     }
     person.stride(c,x,hy,time,still?0:dash?2:1,dir,1.64,tilt,brake,a.running?1-load:0)
+   }else if(view?.cabin&&squeezing){
+    person.squeeze(c,x,hy,t,dir,a.opening.strain,1.64*view.zoom)
    }else if(view?.cabin){
-    const lean=squeezing?a.opening.side*(1-smooth((a.z-118)/60))*.64:0;
+    const lean=a.inDoor&&a.speed>0?a.opening.side*(1-smooth((a.z-118)/60))*.64:0;
     person.stride(c,x,hy,t*.86,still?0:1,dir,1.64*view.zoom,lean,0,0)
    }else person(c,x,hy,a.belt||a.ride?.belt?'unpacked':'hero',t,still?0:a.running?2:1,dir,1.64,bow)
   }
@@ -903,19 +875,49 @@ const art=(()=>{
    c.save();c.translate(9,-9);plate(x+14,hy-45,17,16,green);r(x+18,hy-37,2,2,white);r(x+20,hy-35,3,2,white);r(x+22,hy-37,2,2,white);r(x+24,hy-39,2,2,white);r(x+26,hy-41,2,2,white);c.restore();
   }
   if(a.tray||a.floorCheck)chapterView.action(c,a,h);
-  else if(a.needs&&a.needs!=='wheel'&&!a.caught)scanner(hotspot(a,h));
-  if(a.inDoor&&a.opening.called!=null&&!a.caught&&a.z<108){
-   const gap=view.cabin(180+PLATFORM.aim*a.opening.side,PLATFORM.sill);
+  else if(a.needs&&a.needs!=='wheel'&&a.needs!=='excuse'&&!a.caught)scanner(hotspot(a,h));
+  if(view?.cabin&&a.inDoor&&a.opening.called!=null&&!a.caught&&a.z<108){
    // Only the spoken reply uses a speech balloon, after the tap.
-   if(a.t-a.opening.called<.62){
+   if(a.t-a.opening.called<.48){
     const u=clamp(Math.round(view.hero)-a.opening.side*18,42,318),v=Math.round(hy-78*view.zoom);
     plate(u-38,v-16,76,32,white);text('借过！',u+3,v,ink,18);
     const tail=u+a.opening.side*16;
     for(let i=0;i<8;i++)r(tail-8+i,v+15+i,17-i*2,1,ink);
     for(let i=0;i<6;i++)r(tail-6+i,v+13+i,13-i*2,1,white)
    }
-   const y=Math.min(gap.y-17,hy-81*view.zoom)+Math.sin(t*9)*3;
-   hintArrow(gap.x,y,green);hintArrow(gap.x,y+8,gold)
+   // The person, the intended shoulder and the thumb marker switch
+   // together. Keep the platform and door sign clear throughout.
+   const m=a.opening,d=a.doorDir;
+   const motion=!reducedMotion?.matches;
+   if(m.beat<3){
+    const pulse=motion?Math.sin(t*12):0;
+    const u=x+d*(33*view.zoom+3*pulse),v=hy-8;
+    for(const offset of [0,14])for(let i=-5;i<=5;i++){
+     const px=u+d*(offset-2*Math.abs(i)),py=v+i*2;
+     r(px-5,py-2,11,6,ink)
+    }
+    for(const offset of [0,14])for(let i=-5;i<=5;i++){
+     const px=u+d*(offset-2*Math.abs(i)),py=v+i*2;
+     r(px-3,py,7,2,offset?mint:white)
+    }
+    if(motion&&a.forward&&m.strain>.5){
+     const beat=t*1.9%1;
+     const sx=x-a.shoulderDir*(27+beat*10)*view.zoom,sy=hy-(53-beat*beat*14)*view.zoom;
+     if(beat<.85){
+      r(sx-3,sy-3,7,9,ink);r(sx-1,sy-6,3,6,ink);
+      r(sx-1,sy-2,3,6,'#5de5ff');r(sx-1,sy-2,2,3,white)
+     }
+    }
+   }
+   const age=a.t-m.changedAt;
+   if(motion&&age<.24){
+    const side=m.beat===1?m.side:-m.side;
+    for(let i=-1;i<=1;i++){
+     const reach=45+age*72,px=x+side*reach,py=hy-55+i*(10+age*28);
+     for(let j=0;j<4;j++)r(px+j*side*3,py+j*i*2,4,4,ink);
+     for(let j=0;j<4;j++)r(px+1+j*side*3,py+1+j*i*2,3,2,i?white:gold)
+    }
+   }
   }
   if(a.ride?.pram?.helped){
    const p=a.ride.pram;

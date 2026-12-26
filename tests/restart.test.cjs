@@ -52,7 +52,7 @@ function boot(seed, localStorage, getHour = () => 12, search = '', raw = false, 
     performance: { now: () => now }, requestAnimationFrame: fn => { frame = fn; },
     getComputedStyle: () => ({ paddingTop: '0', paddingBottom: '0', paddingLeft: '0', paddingRight: '0' }),
     frontScene: {paint: (canvas, city, ...state) => win.frontFrames.push([city.id, ...state]),reset: noop},
-    art: { draw: noop, scene: noop, hotspot: g => g.needs ?
+    art: { draw: noop, scene: noop, hotspot: g => g.needs && g.needs !== 'excuse' ?
       { kind: g.needs, name: g.needs, x: 120, y: 120, left: 80, top: 90, w: 80, h: 60 } : null }
   });
   vm.runInContext(read('game.js'), context);
@@ -88,14 +88,16 @@ function boot(seed, localStorage, getHour = () => 12, search = '', raw = false, 
   return { click, key, down, up, tick, finish, text, labels, hidden, tap, touch, elements, win, doc: context.document, inspect: win.inspect, drawNext: n => { candidate = n; } };
 }
 
-test('a real departure accepts either touch order for sprint from the first frame', () => {
+test('a real departure accepts either touch order for sprint after shouting', () => {
   const ui = boot(501);
   ui.click('go');
   const g = ui.inspect().game, button = ui.elements.act;
   assert.equal(button.classList.contains('quiet'), false);
   assert.equal(button.attrs['aria-disabled'], 'false');
+  assert.equal(ui.text('actLabel'), '借过！');
+  ui.tap('act');
+  assert.equal(g.holding, false);
   assert.equal(ui.text('actLabel'), '按住冲刺');
-  ui.tap('reader');
   ui.touch('act', 'down', 1);
   ui.tick(80);
   assert.equal(g.z, 0);
@@ -134,15 +136,16 @@ test('a real departure accepts either touch order for sprint from the first fram
   }
 });
 
-test('mobile metro entry waits for the shout, preserves the gap on pause and takes a swipe to leave', () => {
+test('mobile metro entry waits for the shout, preserves the crowd and requires an out-in-out swipe to leave', () => {
   const ui = boot(505, undefined, () => 12, '?start=metro');
   const g = ui.inspect().game;
   assert.equal(g.needs, 'excuse');
   assert.match(ui.text('hint'), /借过/);
-  assert.ok(!ui.hidden('reader') && ui.hidden('opening'));
+  assert.ok(ui.hidden('reader') && ui.hidden('opening'));
+  assert.equal(ui.text('actLabel'), '借过！');
   ui.tick(800);
   assert.equal(g.t, 0);
-  ui.tap('reader');
+  ui.tap('act');
   ui.tick(400);
   assert.ok(ui.hidden('reader') && !ui.hidden('opening'));
   assert.equal(g.z, 0);
@@ -157,7 +160,16 @@ test('mobile metro entry waits for the shout, preserves the gap on pause and tak
   ui.tick(850);
   ui.tick(900);
   assert.ok(g.inDoor && !ui.hidden('opening') && !g.bump);
-  ui.tick(1100);
+  assert.equal(g.opening.beat,1);
+  assert.equal(ui.elements.opening.style.left,'50%');
+  assert.match(ui.text('moveLabel'), /收肩/);
+  ui.elements.forward.send('pointermove', '', {pointerId:1, clientX:130});
+  ui.tick(950);
+  assert.equal(g.opening.beat,2);
+  assert.match(ui.text('moveLabel'), /挤/);
+  ui.elements.forward.send('pointermove', '', {pointerId:1, clientX:130 + g.opening.side * 64});
+  ui.tick(900);
+  ui.tick(850);
   assert.ok(g.z > 178 && ui.hidden('opening') && !g.bump);
 });
 
@@ -546,7 +558,7 @@ test('local station voice never queues repeats, silences on pause or mute, and r
   assert.equal(stops,2);
   ui.key('KeyR');ui.down('KeyW');ui.tick(100);
   assert.equal(calls.length,2);
-  assert.match(ui.text('hint'),/快出地铁/);
+  assert.match(ui.text('hint'),/右下角喊借过/);
   ui.click('sound');
   ui.win.speechSynthesis.getVoices=()=>[{lang:'zh-CN',localService:false}];
   ui.key('KeyR');ui.down('KeyW');ui.tick(100);
@@ -686,8 +698,8 @@ test('pause freezes a fall and retry starts on the feet without buffered input',
   ui.key('KeyE');
   ui.down('KeyW');
   ui.down('Space');
-  game.place(180 + game.opening.side * 64);
-  for (let i = 0; i < 100 && !game.fall; i++) {
+  for (let i = 0; i < 110 && !game.fall; i++) {
+    if (game.inDoor) game.place(game.doorAim);
     if (game.z > 210) game.place(100);
     ui.tick(50);
   }
@@ -730,14 +742,14 @@ test('First visit opens the title scene, one tap starts the metro and the first 
  assert(ui.hidden('home')&&ui.hidden('cover')&&!ui.hidden('play'));
  assert.equal(game.city.id,'shanghai');assert(!game.work&&!game.tour);assert.equal(game.limit,54);
  assert.equal(game.t,0);assert.equal(game.needs,'excuse');
- assert(ui.hidden('firstTip'));assert.match(ui.text('hint'),/黄按钮喊借过/);
- ui.tap('reader');ui.tick(100);
+ assert(ui.hidden('firstTip'));assert.match(ui.text('hint'),/右下角喊借过/);
+ ui.tap('act');ui.tick(100);
  assert(game.t>0);assert(!ui.hidden('firstTip'));assert(!ui.hidden('opening'));
  assert.match(ui.text('hint'),/按住蓝轨往[左右]滑到绿线/);
  ui.touch('forward','down',1);ui.tick(80);assert(ui.hidden('firstTip'));ui.touch('forward','up',1);
  ui.click('pause');ui.click('retry');assert(ui.hidden('firstTip'));
  const reopened=front(storage);
- reopened.click('homeGo');reopened.tap('reader');reopened.tick(100);assert(reopened.hidden('firstTip'));
+ reopened.click('homeGo');reopened.tap('act');reopened.tick(100);assert(reopened.hidden('firstTip'));
  ui.click('pause');ui.click('menu');assert.equal(ui.inspect().mode,'menu');
  ui.click('touristRole');ui.click('go');assert.equal(ui.inspect().mode,'outing');
  ui.click('nightBack');ui.click('workerRole');ui.click('go');assert.equal(ui.inspect().mode,'packing');
@@ -756,11 +768,14 @@ test('The door asks for a tap, then a swipe, even when the device reports zero t
   ui.tick(3600);
   assert.equal(g.t,0);assert(ui.hidden('opening')&&ui.hidden('firstTip'));
   assert(ui.elements.play.classList.contains('asking'));
-  assert.match(ui.text('hint'),/点.*黄按钮.*借过/);
+  assert.match(ui.text('hint'),/点.*右下角.*借过/);
   assert.doesNotMatch(ui.labels('hint','actSub','moveLabel'),/蓝轨|按 [WE]|W 键/);
-  ui.tap('lookup');ui.tick(60);assert(ui.hidden('reader'));ui.tap('reader');assert.equal(g.needs,'excuse');
-  ui.tap('lookup');ui.tick(60);assert(!ui.hidden('reader'));
-  ui.tap('reader');ui.tap('reader');ui.tick(60);
+  ui.tap('lookup');ui.tick(60);assert(ui.hidden('reader'));ui.tap('reader');ui.tap('act');assert.equal(g.needs,'excuse');
+  ui.tap('lookup');ui.tick(60);assert(ui.hidden('reader'));
+  assert.equal(ui.text('actLabel'),'借过！');assert(ui.elements.act.classList.contains('guide'));
+  ui.touch('act','down',7);ui.tick(60);assert(!g.holding);
+  ui.touch('act','up',7);
+  assert(!ui.elements.act.classList.contains('guide'));
   assert.equal(g.events.filter(e=>e.name==='excuse').length,1);
   assert(!ui.elements.play.classList.contains('asking'));
   assert(!ui.hidden('firstTip')&&!ui.hidden('opening')&&ui.hidden('reader'));
@@ -768,9 +783,9 @@ test('The door asks for a tap, then a swipe, even when the device reports zero t
   ui.click('pause');ui.tick(3600);assert(ui.hidden('firstTip'));
   ui.click('resume');assert(!ui.hidden('firstTip'));
   for(let i=0;i<4;i++)ui.tick(780);
-  assert.equal(g.needs,'excuse');assert(!ui.hidden('reader')&&ui.hidden('opening')&&ui.hidden('firstTip'));
-  assert.match(ui.text('hint'),/点.*黄按钮.*借过/);
-  ui.tap('reader');ui.tick(60);
+  assert.equal(g.needs,'excuse');assert(ui.hidden('reader')&&ui.hidden('opening')&&ui.hidden('firstTip'));
+  assert.match(ui.text('hint'),/点.*右下角.*借过/);
+  ui.tap('act');ui.tick(60);
   assert(!ui.hidden('opening')&&ui.hidden('reader'));assert.equal(g.z,0);
   assert.equal(g.events.filter(e=>e.name==='excuse').length,2)
  }
@@ -822,7 +837,7 @@ test('Home sound is shared with play and quick difficulty matches the selected t
  assert.equal(front(storage).text('homeLevelText'),'压线模式');
  assert.equal(ui.elements.homeSound.attrs['aria-label'],'开启声音');
  ui.key('Enter');assert.equal(ui.inspect().game.limit,45);
- assert.match(ui.text('hint'),/黄按钮喊借过/);ui.tap('reader');ui.touch('forward','down',2);ui.tick(80);ui.touch('forward','up',2);
+ assert.match(ui.text('hint'),/右下角喊借过/);ui.tap('act');ui.touch('forward','down',2);ui.tick(80);ui.touch('forward','up',2);
  assert(ui.hidden('firstTip'));assert.equal(ui.elements.sound.attrs['aria-label'],'开启声音');
  ui.click('sound');ui.click('pause');ui.click('menu');ui.click('toHome');
  assert.equal(ui.elements.homeSound.attrs['aria-label'],'关闭声音')
@@ -882,9 +897,9 @@ test('Blocked persistent storage still allows the first visit and never reopens 
  const fail=()=>{throw new Error('No storage')};
  const ui=front({getItem:fail,setItem:fail});
  ui.click('chooseTrip');ui.click('go');assert(ui.hidden('firstTip'));
- ui.tap('reader');ui.tick(100);assert(!ui.hidden('firstTip'));
+ ui.tap('act');ui.tick(100);assert(!ui.hidden('firstTip'));
  ui.tap('lookup');ui.tick(100);assert(ui.hidden('firstTip'));
- ui.click('pause');ui.click('menu');ui.click('toHome');ui.click('homeGo');ui.tap('reader');ui.tick(100);
+ ui.click('pause');ui.click('menu');ui.click('toHome');ui.click('homeGo');ui.tap('act');ui.tick(100);
  assert.equal(ui.inspect().mode,'run');assert(ui.hidden('welcome')&&ui.hidden('firstTip'))
 });
 
@@ -1095,7 +1110,7 @@ for (const late of [false,true]) test(late ? 'a last-second scan holds at 18:54:
       assert.equal(ui.hidden('gateNumber'), false);
       assert.equal(ui.hidden('phone'), true);
     }
-    if (g.inDoor) g.place(180 + g.opening.side * 64);
+    if (g.inDoor) g.place(g.doorAim);
     if (g.fork) ui.key(g.fork.direct===1?'KeyD':'KeyA');
     if (g.needs) {
       if (g.needs === 'end') {
@@ -1561,7 +1576,7 @@ test('Missed or mistimed shutters never block alighting and a retry is a fresh t
  assert.notEqual(q,ui.inspect().trip);
  ui.click('stayAwake');for(let i=0;i<5;i++)ui.tick(1000);
  assert(ui.inspect().trip.ready);assert.equal(ui.inspect().trip.shot,null);
- ui.click('alight');ui.tap('reader');ui.tick(450);
+ ui.click('alight');ui.tap('act');ui.tick(450);
  for(let i=0;i<80&&ui.inspect().mode==='run';i++)ui.tick(1000);
  assert.equal(ui.inspect().game.outcome,'lose');
  assert.equal(ui.text('finishTitle'),'22:42 已停检');

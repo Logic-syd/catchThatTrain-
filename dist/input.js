@@ -86,6 +86,8 @@ function notify(tag,run){
   const dir=run.waves.find(p=>p.type==='child')?.dir||1;
   for(let n=0;n<3;n++)tone(335+n*20,.1,.047,n*.24,'sine',112,dir*(n*.39-.72))
  }
+ if(tag==='press'){tone(154,.12,.064,0,'triangle',64);tone(126,.08,.04,.12,'triangle',57)}
+ if(tag==='release'){tone(213,.075,.05,0,'triangle',115);tone(287,.095,.044,.08,'triangle',189)}
  if(tag==='rattle'){tone(660,.055,.03,0,'triangle',370);tone(720,.05,.028,.1,'triangle',430)}
  if(tag==='thud'){tone(160,.22,.11,0,'triangle',44);tone(193,.09,.04,.16,'triangle',70)}
  if(tag==='splash'){
@@ -265,7 +267,7 @@ function syncReader(a){
  const spot=phone.open?null:art.hotspot(a,world.height);
  if(!spot){reader.hidden=true;shownReader=null;if(movePointer)movePointer.atReader=null;return}
  // A few pixels of thumb wobble shouldn't make a lit reader disappear.
- if(spot.kind!=='apology'&&spot.kind!=='excuse'&&movePointer&&!movePointer.atReader)movePointer.atReader={target:movePointer.target,lane:a.x};
+ if(spot.kind!=='apology'&&movePointer&&!movePointer.atReader)movePointer.atReader={target:movePointer.target,lane:a.x};
  if(!shownReader||shownReader.x!==spot.x||shownReader.y!==spot.y||shownReader.kind!==spot.kind){
   reader.style.left=spot.left+'px';reader.style.top=spot.top+'px';
   reader.style.width=spot.w+'px';reader.style.height=spot.h+'px';
@@ -283,7 +285,6 @@ function tapReader(){
   phone.call='ringing';phone.nextRing=game.t;
   reader.blur();update();return
  }
- if(now.kind==='excuse')startClock();
  if(game.interact(shownReader.kind)){reader.blur();update()}
 }
 let trayPointer=null,wheelTouch=null,parcelPointer=null;
@@ -619,28 +620,33 @@ function update(){
  showCue(a,cue);
  if(!cue)setText(el('hint'),immediate||prompt);
  const target=el('opening');
+ const asking=a.needs==='excuse'&&!phone.open&&!phone.call;
  const door=a.inDoor&&a.opening.called!=null;
  const seam=a.work?.atJoint(a)&&!a.work.locked;
  target.hidden=!a.precision&&!door&&!seam;
  if(seam)target.style.left=((a.work.plateAim-50)*100/260)+'%';
- el('play').classList.toggle('asking',a.needs==='excuse'&&!phone.open);
+ el('play').classList.toggle('asking',asking);
+ el('play').classList.toggle('squeezing',door);
  if(door){
-  target.style.left=((130+a.opening.side*PLATFORM.aim)*100/260)+'%';
+  target.style.left=((a.doorAim-50)*100/260)+'%';
   // The demo and the actual landing zone share one rail coordinate.
   if(teachSwipe)el('firstTip').style.setProperty?.('--aim',target.style.left);
   if(a.forward)teachSwipe=false
  }
  el('firstTip').hidden=!teachSwipe||!door||phone.open||mode!=='run';
  if(a.precision)target.style.left=((a.gate.xs[a.gate.direct]-50)*100/260)+'%';
- const moveLabel=door||seam?'滑向绿线':a.stage===3&&a.speed>HALL.jog+8?'松开急停':'左右滑动';
+ const direction=door?(a.doorDir===1?'右':'左'):'';
+ const slide=door&&a.opening.beat<3?'往'+direction+(a.opening.beat===1?'收肩':'挤'):'继续往前';
+ const moveLabel=door?slide:seam?'滑向绿线':a.stage===3&&a.speed>HALL.jog+8?'松开急停':'左右滑动';
  setText(el('moveLabel'),a.tour?.break?'稍等一下':a.tour?.route.reading?'正在认路':a.work?.locked?(a.work.job?'等发完再走':a.work.call?'先接或挂断':'先提箱子'):a.tray?(a.profile?'放稳行李':'按住放包'):a.floorCheck?'确认楼层':a.ride?.lift?'直梯上行':a.stage>=3&&!a.ticketGate&&(a.fork||a.recheck)?'先查手机':a.fork?'点上方路牌':
-  a.caught?.encounter.brief?'被拽住了':a.caught?(a.caught.encounter.reply==null?'先道歉':'鞠躬中'):a.onEscalator?(a.ride.walking?'向上走':'随梯上行'):!a.forward?(door?'按住往'+(a.opening.side===1?'右':'左')+'滑':'按住前进'):a.locked?'保持按住':a.precision?'对准绿线':a.focus?'滑动选路':moveLabel);
+  a.caught?.encounter.brief?'被拽住了':a.caught?(a.caught.encounter.reply==null?'先道歉':'鞠躬中'):a.onEscalator?(a.ride.walking?'向上走':'随梯上行'):!a.forward?(door?'按住往'+direction+'滑':'按住前进'):a.locked?'保持按住':a.precision?'对准绿线':a.focus?'滑动选路':moveLabel);
  el('forward').classList.toggle('choosing',!!a.fork);
  const pos=movePointer&&!a.locked?movePointer.target:a.x;
  el('thumb').style.left=((pos-50)*100/260)+'%';
- const [label,sub]=sprintLabel(a);
+ const [label,sub]=asking?['借过！','点一下喊话']:sprintLabel(a);
  setText(el('actLabel'),label);setText(el('actSub'),sub);
- const sprint=el('act'),available=a.sprintButtonActive;
+ const sprint=el('act'),available=asking||a.sprintButtonActive;
+ sprint.classList.toggle('guide',asking);
  sprint.classList.toggle('quiet',!available);
  sprint.setAttribute('aria-disabled',String(!available));
  const resumeTurn=(a.turn||a.tour?.route.segment)&&!a.forward&&!phone.open&&mode==='run';
@@ -989,7 +995,7 @@ function result(){
   w?.job?'工作还没处理完就停检了。下次试试趁排队回复「上车办」。':
   w?.joint.jam?'卡住时按住箱子往上提。下次提前松开冲刺，或走绿板。':
   w&&game.belt?'电脑包和行李箱都得取走。先点亮起的电脑包，再取箱。':
-  game.inDoor?'先点车门上的黄按钮喊借过，再按住蓝轨滑到绿线，趁人群让开赶紧下车。':
+  game.inDoor?'先点右下角喊借过，按住蓝轨跟着绿线来回滑。碰到箱子，先收肩再往外挤。':
   game.tray?'刷证后按住放包，等进度条填满，再往前走拿包。':
   game.floorCheck?'上楼后点一下 2F 出发牌，确认楼层再去安检。':
   game.recheck?'数字和字母都要看清。走错后再点手机核对检票口。':
@@ -1053,7 +1059,17 @@ for(const evt of ['pointerup','pointercancel','lostpointercapture']){
   movePointer=null;controlsChanged()
  })
 }
+function callOut(){
+ if(mode!=='run'||game.needs!=='excuse'||phone.open||phone.call)return;
+ startClock();game.interact('excuse');update()
+}
 el('act').addEventListener('pointerdown',e=>{
+ // The first tap is a call, never a held sprint. Lift and press again
+ // to boost. The blue rail alone is enough to get through the carriage.
+ if(mode==='run'&&game.needs==='excuse'){
+  if(e.button>0)return;
+  e.preventDefault();callOut();return
+ }
  if(mode==='run'&&game.fork&&!phone.open)game.fork.remind=true;
  if(mode!=='run'||actionPointer!==null||e.button>0||!game.sprintButtonActive)return;
  e.preventDefault();el('act').setPointerCapture(e.pointerId);
@@ -1102,6 +1118,7 @@ function onKey(e){
   if(code==='KeyE'&&mode==='run'){
    e.preventDefault();
    if(game.tour&&!el('stopHere').hidden){optionalStop();return}
+   if(game.needs==='excuse'){callOut();return}
    if(startParcel('keyboard'))return;
    if(game.needs==='wheel'&&!reader.hidden)game.work.holdWheel(true);
    else if(game.tray&&!reader.hidden)game.holdTray(true);

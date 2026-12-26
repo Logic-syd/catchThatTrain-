@@ -381,9 +381,11 @@ footer{height:166px;flex-shrink:0;padding:0 10px 12px;background:var(--ink);colo
 #homeOptions button{height:56px}
 #toHome{font-size:15px;padding:0 0 0 12px;color:#9be9df;min-height:38px;box-shadow:inset 1px 0 #43647c}
 /* Keep the shout as the only bright yellow action at the blocked door. */
-#play.asking .controls .key:not(.down){filter:saturate(.34) brightness(.77)}
-#play.asking #act:not(.down){background:#acc7d6;box-shadow:inset 0 4px #dce5eb,inset 0 -6px #65859d,0 3px #10192e}
+#play.asking #forward:not(.down){filter:saturate(.4) brightness(.84)}
+#play.asking #actLabel::before{display:none}
+#play.asking #actLabel{font-size:23px}
 #play.asking #actSub{color:var(--ink)}
+#play.squeezing #opening{width:16%;background:#4bffad;border-color:#09604a}
 #firstTip>svg{display:block;width:100%;height:100%}
 #firstTip{position:absolute;top:-7px;left:var(--aim);width:23px;height:24px;transform:translateX(-40%);pointer-events:none}
 @media(prefers-reduced-motion:no-preference){

@@ -32,6 +32,9 @@ function steer(g,lane,last){
   return gate.xs[gate.qs.reduce((p,q,i)=>q.end<gate.qs[p].end?i:p,0)];
  }
  if(g.stage===0){
+  // Follow the same marker as the player, at the selected input cadence.
+  // Holding a fixed side through the shoulder turn no longer clears the car.
+  if(g.inDoor)return g.doorAim;
   if(g.block)return g.block.x>180?60:300;
   return g.z<219?180+g.opening.side*66:180-g.opening.stairSide*96;
  }
@@ -97,7 +100,7 @@ function simulate(city,seed,hour,limit){
  assert.equal(g.z,0);
  assert(g.interact('excuse'));
  g.setForward(true);g.setHold(!env.WALK);
- let last=180+g.opening.side*66,wait=0,sign=0,choices=0,lookups=0,prev='',z=0,idle=0,longest=0,at=[],stuck='';
+ let last=g.doorAim,wait=0,sign=0,choices=0,lookups=0,prev='',z=0,idle=0,longest=0,at=[],stuck='';
  let seen=0;
  for(let frame=0;frame<Math.max(10000,g.limit*120+2)&&!g.outcome;frame++){
   if(frame%hold===0){

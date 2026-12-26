@@ -132,10 +132,11 @@ const workerView=(()=>{
  }
  function actor(c,a,x,y,k,t,dir,bow){
   const w=a.work,step=w.roll/15,fall=a.fall;
-  const motion=a.speed>6&&(!a.onEscalator||a.ride.walking)&&!a.ride?.belt;
-  const pulse=motion?Math.sin(step):0;
+  const pressing=a.pressing;
+  const motion=pressing||a.speed>6&&(!a.onEscalator||a.ride.walking)&&!a.ride?.belt;
+  const pulse=pressing?Math.sin(t*14)*.72:motion?Math.sin(step):0;
   const hurt=fall?Math.min(1,fall.age/.24,Math.max(0,(1.5-fall.age)/.85)):0;
-  const lean=R(Math.max(-4,Math.min(4,-w.sway*.18+dir*1.6)));
+  const lean=R(Math.max(-4,Math.min(4,-w.sway*.18+dir*(pressing?3.5:1.6))));
   const lift=w.joint.jam?w.joint.lift:w.lifted?Math.max(0,1-(a.t-w.joint.freeAt)*2):0;
   const bag=!a.belt&&!a.ride?.belt&&!a.tray;
   const carrying=bag||w.laptop;
@@ -153,7 +154,7 @@ const workerView=(()=>{
   }
   box(-8,-15,16,6,navy);
   const bob=motion?R(-Math.abs(pulse)*(a.running?2:1)):Math.floor(t*1.6)%2;
-  const bodyY=-28+bob+bow+R(hurt*18);
+  const bodyY=-28+bob+bow+(pressing?2:0)+R(hurt*18);
   const side=a.inDoor?a.opening.side*-1:1;
   const handX=side*(11+(a.inDoor?-2:1))+R(w.sway*.18),handY=-13+R(hurt*9-lift*6);
   for(const d of [-1,1]){

@@ -275,7 +275,7 @@ function setupPlatform(game){
  const flip=()=>rng()<.5?-1:1;
  const side=flip(),stairSide=flip(),direct=flip();
  const other=rng()<.5?'虹桥机场':'公交枢纽';
- const door=game.opening={side,stairSide,direct,other,called:null,space:0,push:0};
+ const door=game.opening={side,stairSide,direct,other,called:null,space:0,push:0,tuck:0,drive:0,beat:0,changedAt:-1,strain:0};
  const g=game.gates[0];
  g.concourse=true;
  // All open turnstiles now lead to the same exit hall. The actual
@@ -309,7 +309,7 @@ function setupPlatform(game){
  rider('case',59,72,65,56);
  rider('strap',-61,80,-13,43);
  rider('bag',46,11,65,43);
- rider('reader',-45,-7,-5,42);
+ rider('reader',-45,-7,37,42);
  rider('mom',-109,133,-11);
  rider('office',106,118,55);
  rider('dad',104,65,62);
@@ -326,6 +326,56 @@ function setupPlatform(game){
  set(walker,'climb',180+86*stairSide,451,'bag');
  game.waves.push(walker)
 }
+// A suitcase rocks back into the opening after the first short step.
+// Lean out, pull the pack inside its handle, then sidestep past the last
+// shoulder. Accept a swipe past centre, even on a very short phone rail.
+function leanInCar(game,dt){
+ const m=game.opening;
+ if(m.called!=null&&game.z<=PLATFORM.wait&&game.t-m.called>2.8)m.called=null;
+ m.space=toward(m.space,m.called==null?0:1,dt/.48);
+ const held=m.called!=null&&game.forward,offset=(game.tx-180)*m.side;
+ const inside=m.beat===1,aimed=inside?offset<=21:offset>=37;
+ m.strain=toward(m.strain,held&&m.beat<3?(aimed?1:.7):0,dt/.15);
+ if(m.called==null)m.push=toward(m.push,0,dt/.49);
+ if(!held||m.beat===3)return game.tx;
+ // Brace against the case until the thumb actually comes back. Keep the
+ // pack in the pocket while stepping around it, even on a short flick.
+ if(inside){
+  const nudge=18*smooth((game.t-m.changedAt)/.22);
+  if(!aimed)return 180+m.side*Math.min(offset,(66-nudge)*(1-smooth(m.tuck)))
+ }
+ if(aimed){
+  const key=['push','tuck','drive'][m.beat];
+  m[key]=toward(m[key],1,dt/(inside?.32:m.beat===0?.44:.34))
+ }
+ // The phone user's back is the inner edge. The finger can overshoot
+ // without walking the player through them or selecting the opposite gap.
+ return aimed?game.doorAim:m.beat>0&&offset<0?180:game.tx
+}
+function stepInCar(game,dz){
+ const m=game.opening;
+ const cap=z=>Math.min(dz,Math.max(0,z-game.z));
+ if(m.space<1)return cap(PLATFORM.wait);
+ if(m.beat===3||!dz)return dz;
+ const across=(game.x-180)*m.side;
+ const through=()=>{
+  m.changedAt=game.t;m.beat++;
+  game.emit(m.beat===1?'rattle':m.beat===2?'press':'release')
+ };
+ if(m.beat===0){
+  // A straight run still hits the real passenger at the head of the aisle.
+  if(!m.push)return dz;
+  if(game.z>=36&&m.push===1&&across>=48)through();
+  return cap(36)
+ }
+ if(m.beat===1){
+  if(m.tuck<1||across>14)return cap(36+6*m.tuck);
+  if(game.z>=64)through();
+  return cap(64)
+ }
+ if(game.z>=70&&m.drive===1&&across>=50)through();
+ return cap(70)
+}
 // The shout frees the threshold. Only leaning into that opening gets
 // the shoulders and luggage in the player's own row to move.
 function carriageBounds(game,prevX,x){
@@ -337,7 +387,11 @@ function carriageBounds(game,prevX,x){
   const last=p.x;
   const u=p.z>110?m.space:p.z>48?(m.push-.15)/.85:m.push;
   p.step=smooth(u);
-  p.x=p.x0+m.side*p.step*p.shift;
+  const squeeze=smooth(m.tuck);
+  const kick=m.beat===1?smooth((game.t-m.changedAt)/.22):m.beat>1?1:0;
+  const extra=!p.clearance?0:p.kind==='case'?-(18*kick+37*squeeze)*(1-smooth(m.drive)):
+   p.kind==='strap'?-38*squeeze:p.kind==='reader'?-39*squeeze:0;
+  p.x=p.x0+m.side*(p.step*p.shift+extra);
   // If the player has already moved sideways, someone stepping back
   // into the aisle must stop at their pack, never push them through it.
   if(p.clearance&&p.dir<0){
@@ -356,13 +410,14 @@ function platformTraveller(p,game,dt){
  p.age+=dt;
  if(p.role==='aisle'){
   const last=p.x;
-  p.x=p.x0-m.side*8*smooth(m.push);
+  p.x=p.x0-m.side*(8*smooth(m.push)+44*smooth(m.tuck));
   p.stopped=Math.abs(last-p.x)<.01;
  }else if(p.role==='yield'){
-  const aside=58+36*smooth((game.z-121)/93);
+  const last=p.x;
+  const aside=20+38*smooth(m.drive)+36*smooth((game.z-121)/93);
   p.x=p.x0+m.side*aside*m.space;
   p.z=p.z0+15*m.space;
-  p.stopped=m.space===0||m.space===1;
+  p.stopped=Math.abs(last-p.x)<.01;
   p.state=p.stopped?'look':'walk'
  }else if(p.role==='climb'&&game.z>258){
   p.stopped=false;
@@ -779,6 +834,24 @@ class Rush{
  get gate(){return this.gates[this.next]}
  get focus(){return this.gate?.active&&!this.ride&&!this.belt}
  get inDoor(){return !!this.opening&&this.stage===0&&this.z<PLATFORM.sill}
+ get doorAim(){return 180+(this.opening.beat===1?0:this.opening.side*PLATFORM.aim)}
+ get doorDir(){return this.opening.side*(this.opening.beat===1?-1:1)}
+ get pressing(){return this.inDoor&&this.forward&&this.opening.called!=null&&this.opening.beat<3&&!this.caught}
+ get shoulderDir(){
+  const m=this.opening;
+  const turnIn=m.beat===1?m.tuck>0:m.beat===2&&m.drive===0;
+  return turnIn?-m.side:m.side
+ }
+ get doorHint(){
+  const m=this.opening;
+  if(m.called==null)return '门口堵住了，点右下角喊借过';
+  const side=this.doorDir===1?'右':'左';
+  if(m.beat===3)return '就差一步，按住往前挤！';
+  if(!this.forward)return '按住蓝轨往'+side+'滑到绿线';
+  if(m.beat===1)return '箱子卡住了！往'+side+'收肩';
+  if(m.beat===2)return '有缝了！往'+side+'挤出去';
+  return '往'+side+'挤，别松手！'
+ }
  get climbing(){return !!this.opening&&this.stage===0&&this.z>=PLATFORM.start&&this.z<PLATFORM.top}
  get precision(){return !!(this.focus&&this.gate.single&&!this.gate.ready)}
  get detouring(){return this.stage>0&&this.link!=null&&this.link.travelled<this.link.length}
@@ -1189,7 +1262,10 @@ class Rush{
   }else if(oldGap-offset<BODY.front-1e-6){
    const edge=oldCentre+side*width;
    if((this.x-edge)*side< -1e-6){
-    impact=advancing&&(this.x-prevX)*side< -1e-6;
+    // At the sill the thumb can already return to centre. Keep the pack
+    // clear of people behind it without starting a new face-to-face tug.
+    const leavingCar=p.cabin&&oldGap<0&&this.z>=PLATFORM.sill;
+    impact=!leavingCar&&advancing&&(this.x-prevX)*side< -1e-6;
     this.x=clamp(edge,Math.min(this.x,prevX),Math.max(this.x,prevX));
     this.stride.vx=0
    }
@@ -1299,14 +1375,7 @@ class Rush{
   if(this.caught){this.waitForApology(dt);return}
   if(this.fall){this.recoverFall(dt);return}
   const g=this.gate;
-  if(this.inDoor){
-   const m=this.opening;
-   // Never close the gap around someone who has stepped onto the sill.
-   if(m.called!=null&&this.z<=PLATFORM.wait&&this.t-m.called>2.8)m.called=null;
-   m.space=toward(m.space,m.called==null?0:1,dt/.48)
-   if(m.called==null)m.push=toward(m.push,0,dt/.49);
-   else if(this.forward&&(this.tx-180)*m.side>=12)m.push=toward(m.push,1,dt/.44)
-  }
+  const steerTo=this.inDoor?leanInCar(this,dt):this.tx;
   if(!g.active&&this.z>=g.z-(g.kind==='end'?160:328))this.activate(g);
   // The metro exit stays in view for a little while after crossing.
   for(const gate of this.gates){
@@ -1329,7 +1398,7 @@ class Rush{
   const hall=this.stage===3;
   this.stride.brake=Math.max(0,this.stride.brake-dt);
   const prevX=this.x;
-  let nextX=hall?this.steerHall(dt):toward(this.x,this.tx,(this.focus?279:250)*dt*(this.profile?.steer(this)??1));
+  let nextX=hall?this.steerHall(dt):toward(this.x,steerTo,(this.focus?279:250)*dt*(this.profile?.steer(this)??1));
   this.face=toward(this.face,Math.sign(nextX-this.x),dt*8);
   const up=this.gates[1],riders=up?.riders;
   if(riders)for(const p of riders){
@@ -1372,13 +1441,14 @@ class Rush{
   else if(this.ride)dz=(this.ride.belt?110:(wants?119:56)*factor)*dt;
   else if(this.opening&&this.z<PLATFORM.sill){
    // Short, sideways steps until both shoulders are past the bottleneck.
-   const shuffle=(wants?94:64)*factor;
+   const free=this.opening.beat===3;
+   const shuffle=(free?(wants?121:89):(wants?94:64))*factor;
    dz=(shuffle+(pace-shuffle)*smooth((this.z-106)/(PLATFORM.sill-106)))*dt
   }
   else if(this.climbing)dz=(wants?119:65)*factor*dt;
   else if(this.focus&&!wants)dz=113*dt;
   if(this.bridge&&this.stage===1)dz/=1.15;
-  if(this.inDoor&&this.opening.space<1)dz=Math.min(dz,Math.max(0,PLATFORM.wait-this.z));
+  if(this.inDoor)dz=stepInCar(this,dz);
   if(riders&&dz>0)for(const p of riders){
    const gap=p.z-this.z;
    if(gap>0&&Math.abs(p.x-this.x)<ESC.width){
@@ -1568,11 +1638,8 @@ class Rush{
   if(this.fork)return cue('fork','选方向','点上方路牌，去「铁路出发」','点一下路牌，去铁路出发！');
   if(this.turn)return null;
   if(this.inDoor){
-   if(action==='excuse')return cue('train','下车','快出地铁！点上方黄按钮喊借过','已经开始检票了！');
-   if(this.forward&&(this.x-180)*this.opening.side>=50)
-    return cue('squeeze','下车','别松手，侧身挤出车门！');
-   const side=this.opening.side===1?'右':'左';
-   return cue('gap','下车','按住蓝轨往'+side+'滑到绿线')
+   if(action==='excuse')return cue('train','下车',this.doorHint,'已经开始检票了！');
+   return cue(this.forward?'squeeze':'gap','下车',this.doorHint)
   }
   if(action==='metro'){
    if(!gate.concourse&&this.lane!==gate.direct)return cue('wrong','绕路','这个口要绕路！找铁路出发');
@@ -1649,11 +1716,7 @@ class Rush{
    if(!this.needs)return (p.type==='grandma'?'奶奶':'大爷')+'拽住了你的书包！';
    return '快点「对不起！」道歉'
   }
-  if(this.inDoor){
-   if(this.opening.called==null)return '车门被堵住了，点上方黄按钮喊借过';
-   const side=this.opening.side===1?'右':'左';
-   return '按住蓝轨往'+side+'滑到绿线'
-  }
+  if(this.inDoor)return this.doorHint;
   const rush=this.pressure;
   if(rush){
    const side=rush.exitX<this.x?'左':'右';

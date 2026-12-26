@@ -96,15 +96,16 @@ const touristView=(()=>{
    portrait(c,x,y,k,t,w.break.kind==='seat'?'sit':'coffee');
    carry(c,x+39,y,k);return
   }
-  const moving=a.speed>6&&(!a.onEscalator||a.ride.walking)&&!a.ride?.belt;
-  const phase=w.roll/14,step=moving?Math.sin(phase):0,dash=a.running;
+  const pressing=a.pressing;
+  const moving=pressing||a.speed>6&&(!a.onEscalator||a.ride.walking)&&!a.ride?.belt;
+  const phase=pressing?t*13:w.roll/14,step=moving?Math.sin(phase):0,dash=a.running;
   const hurt=a.fall?Math.max(0,Math.min(1,a.fall.age/.26,(1.55-a.fall.age)/.85)):0;
   const bag=!a.belt&&!a.ride?.belt&&!a.tray;
   const side=a.inDoor?-a.opening.side:1;
   const idle=!moving&&w.band>=2;
   const lower=R((moving?-Math.abs(step)*(dash?2:1):Math.sin(t*3)*.65)+hurt*15+
-    (idle?2:0)+(a.onEscalator?2:0)+bow+(w.break?.kind==='wheel'?9:0));
-  const lean=R(dir*2+(a.onEscalator?2:0)+(idle?Math.sin(t*2)*.7:0)-w.sway*.17);
+    (idle||pressing?2:0)+(a.onEscalator?2:0)+bow+(w.break?.kind==='wheel'?9:0));
+  const lean=R(dir*(pressing?4:2)+(a.onEscalator?2:0)+(idle?Math.sin(t*2)*.7:0)-w.sway*.17);
   c.save();c.translate(R(x),R(y));c.scale(k,k);
   r(-14,0,27,2,'#17243c4d');
   for(const d of [-1,1]){
