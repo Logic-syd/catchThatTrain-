@@ -5,6 +5,7 @@
 // From the project root (tested with Node 24):
 //   npm install --no-save --package-lock=false @napi-rs/canvas@0.1.100
 //   node tests/playthrough.cjs
+//   FRONT=1 MODES=normal SIZES=390x844 node tests/playthrough.cjs
 //   MENU=1 SERIES=1 MODES=normal SIZES=320x568 node tests/playthrough.cjs
 //   WRONG=all WRONGLANE=1 DELAYLOOKUP=1 TRAYINTERRUPT=1 MODES=normal node tests/playthrough.cjs
 //   CITY=wuhan LIFT=1 IMAGES=1 JSON=out.json node tests/playthrough.cjs
@@ -30,7 +31,7 @@ const files=Array.from(html.matchAll(/script src="([^"?]+)/g), ([,file])=>{
 GlobalFonts.registerFromPath(dir+'arrival.woff2','Arrival');
 const nil=()=>{},shared=new Map(),cleared=new Set();
 function run(city,mode,seed,width,height){
- const tight=mode==='tight', menu=tight||env.MENU, prefix='playthrough-'+city+'-'+mode+'-'+width+'-'+seed;
+ const tight=mode==='tight',front=!!env.FRONT,menu=!!env.MENU||tight&&!front,prefix='playthrough-'+city+'-'+mode+'-'+width+'-'+seed;
  const lift=env.LIFT===undefined?tight:env.LIFT==='1';
  const el={},data=env.SERIES?shared:new Map(),storage={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,String(v)),removeItem:k=>data.delete(k)};
  let tm=0,raf;
@@ -50,7 +51,9 @@ function run(city,mode,seed,width,height){
   if(/ hidden[ >]/.test(raw))el[id].hidden=true;
  }
  const doc=mock({createElement:s=>s==='canvas'?createCanvas(1,1):mock(),getElementById:id=>el[id]||el.film.children.find(v=>v.id===id),body:mock(),documentElement:mock()});
- const win=mock({location:{search:(env.MENU?'':'?station='+city)+(menu?'':'&start=metro')+(worker&&!env.MENU?'&role=worker':tourist&&!env.MENU?'&role=tourist':'')},localStorage:storage});
+ const role=worker?'worker':tourist?'tourist':'student';
+ const search=env.MENU?'':'?station='+city+'&role='+role+(menu||front?'':'&start=metro');
+ const win=mock({location:{search},localStorage:storage});
  const c=vm.createContext({window:win,document:doc,console,URLSearchParams,Math:Object.create(Math),Date:class extends Date{getHours(){return +(env.HOUR||12)}},
   localStorage:storage,innerWidth:width,innerHeight:height,navigator:{maxTouchPoints:3},Path2D,performance:{now:()=>tm},requestAnimationFrame:cb=>raf=cb,
   getComputedStyle:()=>({paddingBottom:'0',paddingTop:'0',paddingLeft:'0',paddingRight:'0'})});
@@ -158,25 +161,46 @@ function run(city,mode,seed,width,height){
   assert.equal(el.charge.textContent,'100%')
  }
  tick(50);
+ if(menu||front){
+  assert.equal(state().mode,'home');
+  assert(!el.home.hidden&&el.cover.hidden&&el.welcome.hidden&&!state().game);
+  const scene=el.frontArt;
+  assert.equal(scene.height,parseFloat(el.box.style.height));
+  const pixels=scene.getContext('2d').getImageData(0,0,scene.width,scene.height).data;
+  assert(pixels.some((v,i)=>i%4===3&&v>0),'empty title scene');
+  picture('frontArt','front');
+ }
  if(state().mode==='welcome'){
   assert(!el.welcome.hidden&&el.cover.inert&&!state().game);
   tick(550);tap('understood');assert(el.welcome.hidden&&!el.cover.inert)
  }
+ // A series may remember the previous difficulty on reload. Set the
+ // requested mode explicitly instead of assuming every visit starts normal.
  if(menu){
-  if(worker&&env.MENU)tap('workerRole');
-  if(tourist&&env.MENU)tap('touristRole');
+  tap('chooseTrip');assert.equal(state().mode,'menu');
+  assert(el.home.hidden&&!el.cover.hidden);
+  if(env.MENU)tap(role+'Role');
   assert.equal(state().tourist,tourist);
   assert.equal(state().worker,worker);
   if(env.MENU)tap('station-'+city);
-  if(tight)tap('level');
+  if((el.level.textContent==='压线模式')!==tight)tap('level');
   tick(50);
   assert.equal(el['station-'+city].getAttribute('aria-pressed'),'true');
   assert.equal(cityList.filter(id=>el['station-'+id].getAttribute('aria-pressed')==='true').length,1);
   if(env.SERIES)assert.equal(el.stationCount.textContent,'已赶上 '+cleared.size+' / 6');
-  picture('poster','poster');tap('go');tick(40)
+  picture('poster','poster');
+  if(front){tap('toHome');tick(100);assert.equal(state().mode,'home')}
+  else{tap('go');tick(40)}
  }
+ if(front){
+  if((el.homeLevelText.textContent==='压线模式')!==tight)tap('homeLevel');
+  assert.equal(el.homeRoleText.textContent,worker?'打工人':tourist?'游客':'大学生');
+  tap('homeGo');tick(40)
+ }
+ assert(el.home.hidden&&el.cover.hidden&&el.welcome.hidden);
  atHome();
  const g=state().game,frames=new Set(),wrongKinds=new Set(),goal=180+g.opening.side*66;
+ assert.equal(el.level.textContent,tight?'压线模式':'普通模式');
  let paused=false,interrupted=false,looked=false,choices=0,previous='',via=goal,wrongSeen=0,wrongLane=false,interruptions=0,rechecks=0;
  const trace=()=>[g.t.toFixed(2),Math.round(g.x),Math.round(g.z),g.landmark,g.fork?.kind,g.needs,g.block?.type,g.caught?.type,g.fall?.age,el.hint.textContent].join(' ');
  function save(tag){
@@ -195,6 +219,10 @@ function run(city,mode,seed,width,height){
  if(!env.SERIES)assert.equal(g.seed,seed);
  assert.equal(g.stage,0);assert(g.inDoor);
  assert.equal(el.ticketOrigin.textContent,g.city.name);assert.equal(el.ticketDest.textContent,g.city.dest);
+ if(front){
+  assert.equal(el.homeFrom.textContent,g.city.name);assert.equal(el.homeTo.textContent,g.city.dest);
+  assert.equal(el.homeCode.textContent,g.city.train)
+ }
  assert.equal(el.ticketTrain.textContent,g.city.train);
  assert.equal(el.phoneOrigin.textContent,g.city.name);assert.equal(el.phoneDest.textContent,g.city.dest);
  const first=g.seed;
@@ -206,7 +234,8 @@ function run(city,mode,seed,width,height){
  };
  try{
   tap('world');tick(450);assert.equal(g.t,0);assert.equal(g.z,0);assert.equal(g.forward,false);
-  save('start');assert.equal(g.needs,'excuse');tap('reader');tick(80);aim(goal);
+  save('start');assert.equal(g.needs,'excuse');tap('reader');tick(80);
+  assert(el.firstTip.hidden);aim(goal);
   for(let n=0;n<1500&&!g.outcome;n++){
    tick(+(env.STEP||60));
    const signature=[g.stage,g.landmark,g.caught?.type,g.fall?.water,g.block?.type,g.focus,g.lane,g.needs,g.ride?.lane,g.fork?.kind,g.detouring].join('/');

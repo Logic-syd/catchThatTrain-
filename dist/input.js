@@ -10,10 +10,20 @@ let started=false,finishAt=0,shownReader=null,idle=0;
 const touchDevice=navigator.maxTouchPoints>0;
 const options=window.location?.search?new URLSearchParams(window.location.search):null;
 const entry=options?.get('start'),classic=options?.get('view')==='top';
-const requested=options?.get('station');
-let selected=Object.hasOwn(CITIES,requested)?CITIES[requested]:CITIES.shanghai;
-let worker=options?.get('role')==='worker'&&entry!=='rush'&&entry!=='hall';
-let tourist=options?.get('role')==='tourist'&&entry!=='rush'&&entry!=='hall';
+const direct=['metro','rush','hall'].includes(entry);
+const tripKey='hq-home-trip-v1';
+const stillHome=window.matchMedia?.('(prefers-reduced-motion: reduce)');
+let prefs=null;
+if(!direct)try{prefs=JSON.parse(localStorage.getItem(tripKey))}catch{}
+const requested=options?.get('station')??prefs?.station;
+let selected=typeof requested==='string'&&Object.hasOwn(CITIES,requested)?CITIES[requested]:CITIES.shanghai;
+const requestedRole=entry==='rush'||entry==='hall'?'student':options?.get('role')??prefs?.role;
+let worker=requestedRole==='worker',tourist=requestedRole==='tourist';
+if(prefs?.tight===true)limit=45;
+const activeRole=()=>worker?'worker':tourist?'tourist':'student';
+function rememberTrip(){
+ try{localStorage.setItem(tripKey,JSON.stringify({role:activeRole(),station:selected.id,tight:limit!==LIMIT}))}catch{}
+}
 let packing=null;
 function savedStops(key){
  const seen=new Set();
@@ -37,6 +47,7 @@ function size(){
  const tall=clamp(Math.floor(h/ratio),618,826);
  box.style.transform='scale('+ratio+')';box.style.height=tall+'px';
  box.classList.toggle('short',tall<653);
+ if(el('frontArt').height!==tall){el('frontArt').height=tall;lastPaint=-100}
  if(world.height!==tall-235)world.height=tall-235;
  if(game){art.draw(world,game,idle);syncReader(game)}
 }
@@ -44,7 +55,8 @@ function renderSound(){
  let path=sound?'M15 7v3h2v4h-2v3h3v-2h1V9h-1V7z M20 4v4h1v8h-1v4h2v-3h1V7h-1V4z':'M15 8h2v2h2V8h2v3h-2v2h2v3h-2v-2h-2v2h-2v-3h2v-2h-2z';
  el('sound').innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 8h5V6h3V4h3v16H9v-2H6v-2H1Z '+path+'"/></svg>';
  el('sound').setAttribute('aria-label',sound?'关闭声音':'开启声音');
- el('nightSound').innerHTML=el('sound').innerHTML;
+ el('nightSound').innerHTML=el('homeSound').innerHTML=el('sound').innerHTML;
+ el('homeSound').setAttribute('aria-label',sound?'关闭声音':'开启声音');
  el('nightSound').setAttribute('aria-label',sound?'关闭声音':'开启声音');
 }
 function wake(){
@@ -328,6 +340,7 @@ let phone;
 function startClock(){
  if(started)return;
  wake();
+ el('firstTip').hidden=true;
  started=true;prev=performance.now();acc=0
 }
 function quickReply(a){
@@ -810,6 +823,10 @@ function nightKeys(e){
 const studentNotes=el('pauseNotes').innerHTML;
 function start(hallOnly=game?.hallOnly,rushStart=game?.rushStart,packed=null,outing=null){
  if(mode==='welcome')return;
+ if(mode==='home'||mode==='menu'){
+  if(!launchingLink)rememberTrip();
+  el('home').hidden=true
+ }
  if(tourist&&!outing){beginTrip();return}
  el('outing').hidden=true;trip=null;
  if(worker&&!packed){beginPacking();return}
@@ -844,6 +861,11 @@ function start(hallOnly=game?.hallOnly,rushStart=game?.rushStart,packed=null,out
  el('workActions').hidden=true;el('reply').hidden=false;
  el('messages').replaceChildren();
  for(const id of ['phoneGate','phoneTime','reply','railNotice','sender','preview'])setText(el(id),'');
+ el('firstTip').hidden=!needsTip;
+ if(needsTip){
+  setText(el('firstTip'),touchDevice?'喊完借过，按住蓝轨左右滑动':'喊完借过，按住 W 前进，A / D 绕人');
+  seenGuide()
+ }
  started=false;mode='run';prev=performance.now();acc=idle=0;
  el('cover').hidden=true;el('play').hidden=false;el('sleep').hidden=true;
  beat=foot=low=-1;notify('gate');update();el('go').blur()
@@ -911,12 +933,13 @@ function title(){
  el('packing').hidden=true;packing=null;lastPaint=-100;
  showMenuControls();
  release();mode='menu';game=null;
+ el('home').hidden=true;el('toHome').hidden=false;
  el('name').hidden=false;el('intro').hidden=false;el('cover').hidden=false;
  el('endcard').hidden=true;el('sleep').hidden=true;el('play').hidden=true
 }
 function result(){
  phone.open=false;el('phone').hidden=true;release();
- mode='result';finishAt=anim;
+ mode='result';finishAt=anim;el('toHome').hidden=true;
  el('name').hidden=true;el('cover').hidden=false;el('play').hidden=true;
  el('endcard').hidden=false;el('intro').hidden=true;
  const win=game.outcome==='win',k=tourist?'tourist-run-'+game.city.id+'-'+limit:worker?'worker-run-'+game.city.id+'-'+limit:game.rushStart?'hq-rush-v1':game.hallOnly?(game.crowded?'hq-hall-v2':'hq-hall-v1'):
@@ -1059,11 +1082,12 @@ function onKey(e){
    else finishMomCall(false);
    return
   }
+  if(code==='Escape'&&mode==='menu'){e.preventDefault();returnHome();return}
   if(code==='Escape'&&mode==='packing'){e.preventDefault();title();return}
   if(code==='Escape'&&mode==='run'&&phone.notices.offer){e.preventDefault();dismissOffer();return}
   if(code==='Escape'||code==='KeyP'){mode==='paused'?resume():pause();return}
   if(code==='Enter'&&document.activeElement?.tagName!=='BUTTON'){
-   if(mode==='menu'||mode==='result')start();else if(mode==='paused')resume();return
+   if(mode==='home'||mode==='menu'||mode==='result')start();else if(mode==='paused')resume();return
   }
   if(code==='KeyQ'&&mode==='run'){e.preventDefault();togglePhone();return}
   if(code==='KeyE'&&mode==='run'){
@@ -1091,6 +1115,7 @@ window.addEventListener('blur',pause);
 window.addEventListener('pagehide',pause);
 document.addEventListener('freeze',pause);
 function restoreHome(){
+ if(mode==='home'){frontScene.reset();showHome();return}
  if(typeof cityNight!=='undefined'&&tourist){
   cityNight.reset();lastPaint=-100;
   if(mode==='outing')visitorUI.page(trip,nightT,touchDevice);
@@ -1104,6 +1129,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();els
 el('nightScene').addEventListener('contextlost',pause);
 el('nightScene').addEventListener('contextrestored',restoreHome);
 el('souvenir').addEventListener('contextrestored',restoreHome);
+el('frontArt').addEventListener('contextrestored',restoreHome);
 el('homeScene').addEventListener('contextrestored',restoreHome);
 world.addEventListener('contextlost',pause);
 world.addEventListener('contextrestored',()=>{
@@ -1114,11 +1140,47 @@ el('go').onclick=()=>start();
 el('backHome').onclick=title;
 el('again').onclick=el('retry').onclick=()=>start();
 el('pause').onclick=pause;el('resume').onclick=resume;el('menu').onclick=title;
-el('sound').onclick=el('nightSound').onclick=()=>{sound=!sound;if(sound){wake();tone(800)}else silenceCall();renderSound()};
+el('sound').onclick=el('homeSound').onclick=el('nightSound').onclick=()=>{sound=!sound;if(sound){wake();tone(800)}else silenceCall();renderSound()};
 el('level').onclick=()=>{
  limit=limit===LIMIT?45:LIMIT;showMenuControls()
 };
-el('threshold').style.left=SPRINT.unlock+'%';showMenuControls();
+el('threshold').style.left=SPRINT.unlock+'%';
+function showHome(){
+ mode='home';lastPaint=-100;
+ el('cover').hidden=el('play').hidden=el('welcome').hidden=true;
+ el('home').hidden=false;
+ const role=activeRole(),name=tourist?'游客':worker?'打工人':'大学生';
+ // The illustration's speech balloon never enters the playable inbox.
+ const [sender,message,avatar]=tourist?['旅伴','末班车啊！','friend']:worker?['老板','方便语音吗','advisor']:['妈妈','上车了吗？','mom'];
+ el('homePing').classList.toggle('worker',worker);
+ el('pingIcon').className='avatar '+avatar;
+ setText(el('pingSender'),sender);setText(el('pingText'),message);
+ setText(el('homeFrom'),selected.name);setText(el('homeTo'),selected.dest);setText(el('homeCode'),selected.train);
+ setText(el('homeRoleText'),name);setText(el('homeLevelText'),limit===LIMIT?'普通模式':'压线模式');
+ setText(el('homeGo'),tourist?'赶末班车':worker?'返工去！':'赶车去！');
+ el('homeRole').setAttribute('aria-label','切换角色，当前是'+name);
+ el('homeLevel').setAttribute('aria-label','切换难度，当前是'+el('homeLevelText').textContent);
+ el('chooseTrip').setAttribute('aria-label',selected.name+'到'+selected.dest+'，'+selected.train+'，换站');
+ frontScene.icon(el('roleIcon'),role);
+ showMenuControls()
+}
+function returnHome(){
+ if(mode!=='menu')return;
+ rememberTrip();showHome()
+}
+el('toHome').onclick=returnHome;
+el('chooseTrip').onclick=()=>{if(mode==='home')title()};
+el('homeGo').onclick=()=>{if(mode==='home')start(false,false)};
+el('homeRole').onclick=()=>{
+ if(mode!=='home')return;
+ const prevRole=activeRole();
+ worker=prevRole==='student';tourist=prevRole==='worker';
+ rememberTrip();showHome()
+};
+el('homeLevel').onclick=()=>{
+ if(mode!=='home')return;
+ limit=limit===LIMIT?45:LIMIT;rememberTrip();showHome()
+};
 function frame(ts){
  // A queued frame can predate resume(). Never rewind the simulation clock.
  let elapsed=Math.max(0,(ts-prev)/1000);prev=Math.max(ts,prev);anim+=Math.min(.1,elapsed);
@@ -1142,6 +1204,12 @@ function frame(ts){
  }else if(mode==='packing'&&!document.hidden&&ts-lastPaint>50){
   if(typeof doorway!=='undefined')doorway.paint(el('homeScene'),packing,anim);
   lastPaint=ts
+ }else if(mode==='home'||mode==='welcome'&&!el('home').hidden){
+  const reduced=stillHome?.matches;
+  if(!document.hidden&&(lastPaint<0||!reduced&&mode==='home'&&ts-lastPaint>=40)){
+   frontScene.paint(el('frontArt'),selected,activeRole(),reduced?0:anim);
+   lastPaint=ts
+  }
  }else if((mode==='menu'||mode==='result'||mode==='welcome')&&ts-lastPaint>41){
   if(mode==='menu'&&Math.floor(ts/1000)!==Math.floor(lastPaint/1000))showPeriod();
   if(mode!=='result'&&tourist)cityNight.poster(poster,selected,anim);
@@ -1152,7 +1220,8 @@ function frame(ts){
  requestAnimationFrame(frame)
 }
 window.addEventListener('resize',size);renderSound();size();
-// The welcome belongs to the browser, never to a particular route or run.
+// First-time players see a single movement cue in the carriage. The full
+// reference is voluntary on the title screen. Preserve direct scene links.
 const welcomeKey='hq-welcome-v1';
 function returningPlayer(){
  if(lastChallenge!=null)return true;
@@ -1161,31 +1230,42 @@ function returningPlayer(){
  }catch{}
  try{return window.sessionStorage?.getItem(welcomeKey)==='done'}catch{return false}
 }
-function enterGame(){
- if(entry==='hall'||entry==='rush'||entry==='metro')start(entry==='hall',entry==='rush')
-}
-function dismissWelcome(){
- if(mode!=='welcome')return;
+let needsTip=!returningPlayer(),launchingLink=direct;
+function seenGuide(){
+ needsTip=false;
  try{localStorage.setItem(welcomeKey,'done')}catch{
   try{window.sessionStorage?.setItem(welcomeKey,'done')}catch{}
  }
- el('welcome').hidden=true;el('cover').inert=false;mode='menu';
- enterGame()
 }
-el('understood').onclick=dismissWelcome;
-if(returningPlayer())enterGame();
-else{
- if(!touchDevice){
-  setText(el('tipStart'),'按 E 喊「借过！」');
-  setText(el('tipAction'),'靠近闸机后，按 E 刷码或刷证。');
-  setText(el('tipMove'),'按住 W 前进');
-  setText(el('tipTurn'),'用 A / D 绕人，松开 W 停下。');
-  setText(el('tipSprint'),'前进时，按住空格冲刺');
-  setText(el('tipRecover'),'松开空格，恢复体力。');
-  setText(el('tipPhone'),'按 Q 看时间、查检票口')
- }
- mode='welcome';el('cover').inert=true;el('welcome').hidden=false;
+function enterGame(){
+ start(entry==='hall',entry==='rush');launchingLink=false
+}
+function dismissWelcome(){
+ if(mode!=='welcome')return;
+ seenGuide();
+ el('welcome').hidden=true;el('cover').inert=el('home').inert=false;
+ if(launchingLink){mode='menu';enterGame()}
+ else{showHome();el('homeHelp').focus?.({preventScroll:true})}
+}
+function guide(){
+ mode='welcome';el('cover').inert=el('home').inert=true;el('welcome').hidden=false;
  el('understood').focus?.({preventScroll:true})
 }
+if(!touchDevice){
+ setText(el('tipStart'),'按 E 喊「借过！」');
+ setText(el('tipAction'),'靠近闸机后，按 E 刷码或刷证。');
+ setText(el('tipMove'),'按住 W 前进');
+ setText(el('tipTurn'),'用 A / D 绕人，松开 W 停下。');
+ setText(el('tipSprint'),'前进时，按住空格冲刺');
+ setText(el('tipRecover'),'松开空格，恢复体力。');
+ setText(el('tipPhone'),'按 Q 看时间、查检票口')
+}
+el('homeHelp').onclick=()=>{if(mode==='home')guide()};
+el('understood').onclick=dismissWelcome;
+if(launchingLink){
+ showMenuControls();el('home').hidden=true;
+ if(needsTip){el('cover').hidden=false;guide()}else enterGame()
+}else showHome();
+el('boarding').hidden=true;
 requestAnimationFrame(frame)
 })();

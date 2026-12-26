@@ -274,7 +274,7 @@ var drawShanghai = (() => {
     c=out.getContext('2d');paint();c=null;
     return out;
   }
-  return function drawShanghai(ctx,t=0) {
+  function drawShanghai(ctx,t=0) {
     if(!backdrop) {
       backdrop=layer(128,sky);
       shore=layer(190,()=>{city();train()});
@@ -295,5 +295,8 @@ var drawShanghai = (() => {
     ctx.drawImage(tile,-shift,190);
     if(shift)ctx.drawImage(tile,360-shift,190);
     ctx.restore();
-  };
+  }
+  // Also let the title screen move the train independently of the skyline.
+  drawShanghai.engine=()=>layer(190,train);
+  return drawShanghai;
 })();

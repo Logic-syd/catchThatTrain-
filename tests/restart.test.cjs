@@ -29,7 +29,8 @@ function node() {
 
 function boot(seed, localStorage, getHour = () => 12, search = '', raw = false, touchscreen = true) {
   let now = 0, frame;
-  const elements = Object.fromEntries(Array.from(html.matchAll(/\bid="([^"]+)"/g), m => [m[1], node()]));
+  const elements = Object.fromEntries(Array.from(html.matchAll(/<[^>]*?\bid="([^"]+)"[^>]*>/g),
+    ([tag, id]) => [id, Object.assign(node(), {hidden: / hidden[ >]/.test(tag)})]));
   const win = node();
   win.location = { search };
   // The next draw can be forced to repeat the previous seed. Keep subsequent
@@ -47,6 +48,7 @@ function boot(seed, localStorage, getHour = () => 12, search = '', raw = false, 
     document: Object.assign(node(), { body: {}, createElement: node, getElementById: id => elements[id] }),
     performance: { now: () => now }, requestAnimationFrame: fn => { frame = fn; },
     getComputedStyle: () => ({ paddingTop: '0', paddingBottom: '0', paddingLeft: '0', paddingRight: '0' }),
+    frontScene: {paint: noop,icon: noop,reset: noop},
     art: { draw: noop, scene: noop, hotspot: g => g.needs ?
       { kind: g.needs, name: g.needs, x: 120, y: 120, left: 80, top: 90, w: 80, h: 60 } : null }
   });
@@ -62,7 +64,10 @@ function boot(seed, localStorage, getHour = () => 12, search = '', raw = false, 
   const down = code => win.send('keydown', code), up = code => win.send('keyup', code);
   const key = code => { down(code); up(code); };
   const click = id => elements[id].onclick();
+  // Most existing cases exercise the full route selector or a direct run.
+  // Leave raw boots untouched so they can check every first-visit action.
   if (!raw && win.inspect().mode === 'welcome') click('understood');
+  if (!raw && win.inspect().mode === 'home') click('chooseTrip');
   const text = id => elements[id].textContent;
   const copy = el => [el.textContent, el.attrs['aria-label'], ...el.children.map(copy)].join(' ');
   const labels = (...ids) => (ids.length ? ids : Object.keys(elements)).map(id => copy(elements[id])).join(' ');
@@ -701,37 +706,130 @@ test('pause freezes a fall and retry starts on the feet without buffered input',
   assert.equal(next.z, 0);
 });
 
-test('First visit pauses before selection and the guide stays dismissed across roles and reloads',()=>{
+function front(storage,search='',touch=true){
+ const ui=boot(31,storage,()=>12,search,true,touch);
+ assert.equal(ui.inspect().mode,'home');
+ assert(!ui.hidden('home')&&ui.hidden('boarding')&&ui.hidden('cover')&&ui.hidden('welcome')&&ui.hidden('play'));
+ assert.equal(ui.inspect().game,null);
+ return ui
+}
+test('First visit opens the title scene, one tap starts the metro and the first hint is only shown once',()=>{
  const data=new Map(),storage={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)};
- const ui=boot(31,storage,()=>12,'',true);
+ const ui=front(storage);
+ assert.equal(ui.text('homeFrom'),'上海虹桥');assert.equal(ui.text('homeTo'),'杭州东');
+ assert.equal(ui.text('homeCode'),'G7395');assert.equal(ui.text('homeRoleText'),'大学生');
  assert.doesNotMatch(html,/先练一遍|再练一次|不计时练习|跳过练习|id="practice"/);
- assert.equal(ui.inspect().mode,'welcome');assert(ui.elements.cover.inert);
  ui.key('KeyW');ui.key('KeyQ');ui.tick(7000);
  assert.equal(ui.inspect().game,null);assert(!data.has('hq-last-challenge'));
- ui.click('understood');assert.equal(ui.inspect().mode,'menu');
- assert(ui.hidden('welcome')&&!ui.elements.cover.inert);
- assert.equal(boot(31,storage,()=>12,'?role=tourist',true).inspect().mode,'menu');
+ ui.click('homeGo');ui.tick(900);
+ const game=ui.inspect().game;
+ assert.equal(ui.inspect().mode,'run');
+ assert(ui.hidden('home')&&ui.hidden('cover')&&!ui.hidden('play'));
+ assert.equal(game.city.id,'shanghai');assert(!game.work&&!game.tour);assert.equal(game.limit,54);
+ assert.equal(game.t,0);assert.equal(game.needs,'excuse');
+ assert(!ui.hidden('firstTip'));assert.match(ui.text('firstTip'),/蓝轨/);assert.match(ui.text('hint'),/借过/);
+ ui.tap('reader');ui.tick(100);
+ assert(game.t>0);assert(ui.hidden('firstTip'));
+ ui.click('pause');ui.click('retry');assert(ui.hidden('firstTip'));
+ const reopened=front(storage);
+ reopened.click('homeGo');assert(reopened.hidden('firstTip'));
+ ui.click('pause');ui.click('menu');assert.equal(ui.inspect().mode,'menu');
  ui.click('touristRole');ui.click('go');assert.equal(ui.inspect().mode,'outing');
  ui.click('nightBack');ui.click('workerRole');ui.click('go');assert.equal(ui.inspect().mode,'packing');
  ui.click('packBack');ui.click('studentRole');ui.click('station-wuhan');ui.key('Enter');
- assert.equal(ui.inspect().game.city.id,'wuhan');
+ assert.equal(ui.inspect().game.city.id,'wuhan');assert(ui.hidden('firstTip'));
  for(const retry of [()=>{ui.click('pause');ui.click('retry')},()=>ui.key('KeyR')]){
   const before=ui.inspect().game;retry();
   assert.equal(ui.inspect().mode,'run');assert.notEqual(before,ui.inspect().game);
-  assert(ui.hidden('welcome'));assert(Number.isFinite(ui.inspect().game.limit))
+  assert(ui.hidden('welcome')&&ui.hidden('firstTip'));assert(Number.isFinite(ui.inspect().game.limit))
+ }
+});
+test('Help is optional and returns to the title without starting or consuming a challenge',()=>{
+ const data=new Map(),storage={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)};
+ const ui=front(storage,'',false);
+ for(const close of [()=>ui.click('understood'),()=>ui.key('Escape')]){
+  ui.click('homeHelp');assert.equal(ui.inspect().mode,'welcome');
+  assert(!ui.hidden('welcome'));assert.match(ui.text('tipMove'),/W/);
+  ui.tick(2000);ui.key('KeyW');close();
+  assert.equal(ui.inspect().mode,'home');assert(ui.hidden('welcome')&&!ui.hidden('home'));
+  assert(!data.has('hq-last-challenge'))
+ }
+ ui.click('homeGo');assert.equal(ui.inspect().mode,'run');assert.equal(ui.inspect().game.t,0)
+});
+test('Home sound is shared with play and quick difficulty matches the selected ticket after restoring the page',()=>{
+ const data=new Map(),storage={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)};
+ const ui=front(storage,'?station=zhengzhou',false);
+ ui.click('homeLevel');ui.click('homeSound');ui.tick(100);
+ ui.doc.hidden=true;ui.doc.send('visibilitychange');ui.tick(4500);
+ ui.doc.hidden=false;ui.doc.send('visibilitychange');ui.elements.frontArt.send('contextrestored');ui.tick(80);
+ assert.equal(ui.inspect().mode,'home');assert(!data.has('hq-last-challenge'));
+ assert.equal(ui.text('homeFrom'),'郑州东');assert.equal(ui.text('homeLevelText'),'压线模式');
+ assert.equal(front(storage).text('homeLevelText'),'压线模式');
+ assert.equal(ui.elements.homeSound.attrs['aria-label'],'开启声音');
+ ui.key('Enter');assert.equal(ui.inspect().game.limit,45);
+ assert.match(ui.text('firstTip'),/W/);ui.down('KeyW');ui.tick(80);ui.up('KeyW');
+ assert(ui.hidden('firstTip'));assert.equal(ui.elements.sound.attrs['aria-label'],'开启声音');
+ ui.click('sound');ui.click('pause');ui.click('menu');ui.click('toHome');
+ assert.equal(ui.elements.homeSound.attrs['aria-label'],'关闭声音')
+});
+test('Quick role changes immediately carry over to a new visit without drawing a run',()=>{
+ const data=new Map(),storage={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)};
+ const ui=front(storage,'?station=beijing');
+ for(const [role,mode] of [['worker','packing'],['tourist','outing'],['student','run']]){
+  ui.click('homeRole');ui.tick(200);
+  assert.equal(ui.inspect().mode,'home');assert(!data.has('hq-last-challenge'));
+  const saved=JSON.parse(data.get('hq-home-trip-v1'));
+  assert.equal(saved.role,role);assert.equal(saved.station,'beijing');
+  const restored=front(storage);
+  restored.click('homeGo');assert.equal(restored.inspect().mode,mode);
+  assert(restored.hidden('home')&&restored.hidden('cover'));
+  if(mode==='outing')assert.equal(restored.inspect().trip.city.id,'beijing');
+  if(mode==='run')assert.equal(restored.inspect().game.city.id,'beijing')
+ }
+});
+test('Trip settings return to the title, survive reload and never override a direct run',()=>{
+ const data=new Map(),storage={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)};
+ const ui=front(storage);
+ ui.click('chooseTrip');assert.equal(ui.inspect().mode,'menu');
+ assert(ui.hidden('home')&&!ui.hidden('cover'));
+ ui.click('station-wuhan');ui.click('level');ui.click('toHome');
+ assert.equal(ui.inspect().mode,'home');
+ assert(!data.has('hq-last-challenge'));
+ const restored=front(storage);
+ restored.click('homeGo');
+ assert.equal(restored.inspect().game.city.id,'wuhan');assert.equal(restored.inspect().game.limit,45);
+ restored.click('pause');restored.click('menu');restored.click('workerRole');restored.key('Escape');
+ assert.equal(restored.inspect().mode,'home');assert(!restored.hidden('home'));
+ const worker=front(storage);
+ worker.key('Enter');assert.equal(worker.inspect().mode,'packing');
+ const direct=boot(31,storage,()=>12,'?start=metro',true);
+ assert.equal(direct.inspect().mode,'run');assert.equal(direct.inspect().game.city.id,'shanghai');
+ assert.equal(direct.inspect().game.limit,54);
+ const tour=front(storage,'?role=tourist&station=hangzhou');
+ tour.click('homeGo');assert.equal(tour.inspect().trip.city.id,'hangzhou')
+});
+test('A malformed saved route cannot block the default departure',()=>{
+ for(const bad of ['{','null','[false]',JSON.stringify({role:'bogus',station:'__proto__',tight:'no'})]){
+  const ui=front({getItem:k=>k==='hq-home-trip-v1'?bad:null});
+  ui.click('homeGo');
+  assert.equal(ui.inspect().mode,'run');assert.equal(ui.inspect().game.city.id,'shanghai');
+  assert.equal(ui.inspect().game.limit,54)
  }
 });
 test('Previous lessons and existing players need no new guide',()=>{
- for(const data of [{'hq-lesson-v3':'done'},{'hq-last-challenge':'0'}]){
-  const ui=boot(42,{getItem:k=>data[k]},()=>12,'',true);
-  assert.equal(ui.inspect().mode,'menu')
+ for(const data of [{'hq-welcome-v1':'done'},{'hq-lesson-v3':'done'},{'hq-last-challenge':'0'}]){
+  const ui=front({getItem:k=>data[k]});
+  ui.click('homeGo');assert.equal(ui.inspect().mode,'run');
+  assert(ui.hidden('welcome')&&ui.hidden('firstTip'))
  }
 });
 test('Blocked persistent storage still allows the first visit and never reopens during a session',()=>{
  const fail=()=>{throw new Error('No storage')};
- const ui=boot(44,{getItem:fail,setItem:fail},()=>12,'',true);
- assert.equal(ui.inspect().mode,'welcome');ui.key('Escape');ui.click('go');
- ui.click('pause');ui.click('menu');assert.equal(ui.inspect().mode,'menu');assert(ui.hidden('welcome'))
+ const ui=front({getItem:fail,setItem:fail});
+ ui.click('chooseTrip');ui.click('go');assert(!ui.hidden('firstTip'));
+ ui.key('KeyQ');ui.tick(100);assert(ui.hidden('firstTip'));
+ ui.click('pause');ui.click('menu');ui.click('toHome');ui.click('homeGo');
+ assert.equal(ui.inspect().mode,'run');assert(ui.hidden('welcome')&&ui.hidden('firstTip'))
 });
 
 // Exclude the former challenge lengths without rejecting :45 or :54 on a clock.
@@ -1311,7 +1409,8 @@ test('choosing a role does not spend a seed; backing out preserves the selected 
  ui.elements.packYes.onclick({detail:2});assert.equal(ui.text('packStep'),'2 / 3');
  assert.match(ui.text('packLoad'),/枣糕/);
  ui.key('Escape');assert.equal(ui.inspect().mode,'menu');
- assert.deepEqual([...data.keys()],['hq-welcome-v1']);
+ assert(!data.has('hq-last-challenge'));
+ assert.equal(JSON.parse(data.get('hq-home-trip-v1')).role,'worker');
  ui.click('level');ui.click('go');ui.click('packNo');ui.click('packNo');ui.click('packYes');
  const g=ui.inspect().game;
  assert.equal(g.city.id,'beijing');assert.equal(g.work.level,'tight');
