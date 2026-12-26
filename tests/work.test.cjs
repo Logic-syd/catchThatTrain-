@@ -287,3 +287,86 @@ test('a runner pulls the case behind them when a walker passes on the right, the
  for(let i=0;i<48;i++)w.trail(a,1/120);
  assert.equal(w.caseOffset(a),wide)
 });
+
+function counter(city='shanghai',ticket=false,read=true){
+ const g=start('101',city);
+ g.waves=[];g.stage=g.next=ticket?3:2;
+ const gate=g.gate,lane=ticket?gate.correct:0;
+ if(ticket&&read)assert(g.checkGate());
+ if(gate.qs)gate.qs[lane].remaining=[];
+ g.z=gate.z-74;g.x=g.tx=gate.xs[lane];g.activate(gate);
+ tick(g,.025);
+ return g
+}
+test('coffee comes before ID, stays through Beijing tray loading, then returns once',()=>{
+ for(const city of Object.keys(HOME_TASTES)){
+  const g=counter(city),b=g.work.coffee;
+  assert.equal(g.needs,'cup');assert(!g.interact('check')&&!g.interact('cup'));
+  const z=g.z,x=g.x;g.setForward(true);g.setHold(true);g.step(1);
+  tick(g,.25);assert.equal(g.z,z);assert.equal(g.x,x);
+  assert(b.begin(g));assert(!b.begin(g));
+  b.move(g,.65);tick(g,.5);assert(!b.ready);assert(!b.release(g));
+  assert.equal(b.spills,0);assert.equal(b.x,0);
+  assert(b.begin(g));b.move(g,1);assert(!b.ready);
+  tick(g,.26);assert(b.ready);
+  b.move(g,.97); // slight thumb movement while lifting
+  assert(b.release(g));assert(!b.release(g));assert(b.parked);
+  assert.equal(g.needs,'check');assert(!g.gate.ready);
+  assert(g.interact('check'));
+  if(city==='beijing'){
+   assert.equal(g.needs,'tray');g.holdTray(true);tick(g,.5);
+   assert(b.parked&&!g.gate.ready)
+  }
+  tick(g,1.3);
+  assert(!b.parked);assert.equal(events(g,'coffee-take').length,1);
+  assert.equal(events(g,'coffee-set').length,1)
+ }
+});
+test('a lurch over the coaster costs station time without bypassing security',()=>{
+ const g=counter(),b=g.work.coffee,t=g.time,z=g.z;
+ b.begin(g);b.move(g,1);b.release(g);
+ assert.equal(b.spills,1);assert(b.wipe>0);assert(!g.canUsePhone);
+ assert(!b.begin(g));b.cancel();tick(g,1.25);
+ assert(!b.parked);assert(!g.interact('check'));assert(!g.gate.ready);
+ tick(g,.10);assert(b.parked);assert(g.canUsePhone);assert(!g.gate.ready);
+ assert.equal(g.z,z);almost(t-g.time,1.35);
+ assert.equal(g.needs,'check')
+});
+test('ticket balance requires a lookup and the correct lane; repeated green windows accept release',()=>{
+ for(const moment of [.55,1.65,2.4]){
+  const g=counter('shanghai',true,false),b=g.work.coffee;
+  assert(!g.needs&&!b.begin(g));
+  const lane=g.lane;g.lane=1-lane;g.x=g.tx=g.gate.xs[g.lane];assert(g.checkGate());
+  tick(g,.05);assert(!b.scene&&!g.needs&&!b.begin(g));
+  g.lane=lane;g.x=g.tx=g.gate.xs[lane];tick(g,.025);
+  assert.equal(g.needs,'balance');assert(!g.interact('end')&&!g.interact('balance'));
+  assert(b.begin(g));tick(g,.25);assert(!b.ready);
+  tick(g,moment-.25);assert(b.ready);assert(g.checkedInAt==null);
+  assert(b.release(g));assert(!b.release(g));assert(g.gate.ready&&b.scanned);
+  assert.equal(g.checkedInAt,g.t);assert.equal(events(g,'coffee-scan').length,1)
+ }
+});
+test('an early or late lift wets the ID and never stops the clock before the wipe finishes',()=>{
+ for(const moment of [.12,1]){
+  const g=counter('shanghai',true),b=g.work.coffee;
+  b.begin(g);tick(g,moment);assert(!b.ready);
+  assert(!b.release(g));assert.equal(b.spills,1);tick(g,1.30);
+  assert(!g.gate.ready);assert(g.checkedInAt==null);
+  tick(g,.05);assert(g.gate.ready);assert.equal(g.checkedInAt,g.t)
+ }
+});
+test('a spill finishing exactly at cutoff loses, while a steady release before cutoff counts',()=>{
+ for(const spill of [false,true]){
+  const g=counter('shanghai',true),b=g.work.coffee;
+  b.begin(g);tick(g,spill?.15:.55);
+  g.t=g.limit-g.work.prep-(spill?1.35:.05);b.release(g);
+  tick(g,1.5);
+  if(spill){
+   assert.equal(g.outcome,'lose');assert(!b.scanned);assert(g.checkedInAt==null);
+   assert.equal(g.missedAction,'balance')
+  }else{
+   assert(b.scanned&&g.time>0);g.setForward(true);tick(g,1);
+   assert.equal(g.outcome,'win')
+  }
+ }
+});

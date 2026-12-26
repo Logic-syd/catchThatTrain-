@@ -101,7 +101,7 @@ function simulate(city,seed,hour,limit){
  assert(g.interact('excuse'));
  g.setForward(true);g.setHold(!env.WALK);
  let last=g.doorAim,wait=0,sign=0,choices=0,lookups=0,prev='',z=0,idle=0,longest=0,at=[],stuck='';
- let seen=0;
+ let seen=0,coffeeAt=0;
  for(let frame=0;frame<Math.max(10000,g.limit*120+2)&&!g.outcome;frame++){
   if(frame%hold===0){
    if(env.DEBUG&&(frame%120===0||prev!==[g.landmark,g.caught?.type,g.needs,g.fork?.kind,g.ride?.lane,g.block?.type].join('/'))){
@@ -123,7 +123,23 @@ function simulate(city,seed,hour,limit){
     const kind=g.tour.available(g);
     if(kind&&(stops?stops[kind]:kind==='seat'?env.SEAT:kind==='coffee'?env.COFFEE:env.REPAIR))assert(g.tour.begin(g,kind))
    }
-   if(g.needs){
+   if(g.needs==='cup'||g.needs==='balance'){
+    const b=g.work.coffee,first=g.needs==='cup';
+    if(b.wipe)wait=0;
+    else if(b.held){
+     const progress=Math.min(1,(frame-coffeeAt)/60);
+     if(first)b.move(g,progress);
+     if(b.ready&&(!first||progress===1)){
+      assert(b.release(g));assert(first?b.parked:b.scanned)
+     }
+    }else if((wait+=hold)>=120*reaction){
+     assert(b.begin(g));assert(b.held&&!b.ready);coffeeAt=frame;wait=0;
+     if(env.SPILL==='1'){
+      if(first)b.move(g,1);
+      assert(!b.release(g));assert(b.wipe>0)
+     }
+    }
+   }else if(g.needs){
     wait+=hold;
     if(wait>=120*(reaction+(g.needs==='steady'?.23:0))){
      if(g.needs==='tray')g.holdTray(true);
@@ -171,6 +187,11 @@ function simulate(city,seed,hour,limit){
   assert(g.x>=49&&g.x<=311,'out of bounds');
  }
  assert(g.outcome,'non-terminating game');
+ if(g.work&&g.outcome==='win'){
+  assert.equal(g.work.coffee.spills,env.SPILL==='1'?2:0);
+  assert(g.work.coffee.scanned);
+  for(const name of ['coffee-set','coffee-scan'])assert.equal(g.events.filter(e=>e.name===name).length,1)
+ }
  return {city,seed,hour,mode:limit===54?'normal':'tight',limit:g.limit,won:g.outcome==='win',period:g.period,bump:g.bump,t:+g.elapsed.toFixed(2),z:Math.round(g.z),at,stuck,longest:+(longest/120).toFixed(2),landmark:g.landmark,need:g.needs,choices,badChoices,lookups,events:g.events.map(e=>e.name)};
 }
 const mean=a=>a.length?(a.reduce((s,n)=>s+n,0)/a.length).toFixed(1):'–',total=[];

@@ -110,7 +110,33 @@ const workerView=(()=>{
   }
   c.save();c.translate(0,front?-4:-1);hair(c,front,blink);c.restore()
  }
- function portrait(c,x,y,k,t,dir=1,phone=false,bag=true){
+ // Bottom-centre anchor for the same paper cup on a desk and in either hand.
+ function takeaway(c,x,y,k,t,hand=0,tilt=0,spills=0){
+  const {r,box}=draw(c);
+  // Pivot at the thumb so a tilted cup stays in the player's grip.
+  c.save();c.translate(R(x)-hand*5*k,R(y)-6*k);c.rotate(tilt);
+  c.scale((hand||1)*k,k);c.translate(hand?5:0,6);
+  for(let i=0;i<2;i++){
+   const phase=(t*.9+i*.48)%1,dx=R(Math.sin(phase*7+i)),dy=R(phase*7);
+   const steam=phase>.66?'#fff9e26b':'#fff9e2d9';
+   r(i*4-2+dx,-17-dy,1,2,steam);r(i*4-3+dx,-18-dy,1,1,steam)
+  }
+  r(-5,-13,11,8,ink);r(-4,-6,9,6,ink);
+  r(-4,-12,9,7,white);r(-3,-6,7,5,white);
+  r(3,-11,2,6,'#efbf8a');r(2,-5,2,4,'#efbf8a');
+  r(-4,-9,9,6,red);r(-4,-9,7,5,'#e44538');r(-4,-9,1,5,coral);
+  // Two white lobes separated by the stepped groove of a coffee bean.
+  r(0,-8,2,1,white);r(-1,-7,2,1,white);r(-1,-6,1,1,white);
+  r(2,-7,1,1,white);r(1,-6,2,1,white);r(0,-5,2,1,white);
+  box(-5,-16,11,4,'#653735');r(-6,-14,13,3,ink);
+  r(-5,-13,11,1,'#77433b');r(-3,-15,5,1,'#b86e4c');
+  if(spills){r(2,-12,2,2,'#9b4e31');r(3,-10,1,spills>1?4:2,'#9b4e31')}
+  if(hand){
+   box(-7,-9,6,6,skin);r(-5,-8,3,1,'#ffdea6');r(-5,-6,3,1,shade)
+  }
+  c.restore()
+ }
+ function portrait(c,x,y,k,t,dir=1,phone=false,bag=true,cup=true){
   // Front three-quarter pose for the office and the train window.
   c.save();c.translate(R(x),R(y));c.scale(dir*k,k);
   const {r,box,line}=draw(c);
@@ -121,12 +147,20 @@ const workerView=(()=>{
   }
   c.translate(0,-28+(Math.sin(t*3)>.4?1:0));
   for(const d of [-1,1]){
-   box(d*9-3,0,6,10,white);r(d*9-2,6,4,2,sky);box(d*9-2,8,5,6,skin)
+   box(d*9-3,0,6,10,white);r(d*9-2,6,4,2,sky);
+   const busy=d>0?phone:cup;
+   if(!busy)box(d*9-2,8,5,6,skin)
   }
   torso(c,true,t%3.8>3.6,bag);
+  if(cup){
+   line(-9,10,-14,8,6,ink);line(-9,10,-14,8,4,skin);
+   takeaway(c,-18,14,1,t,-1)
+  }
   if(phone){
-   line(10,11,6,6,5,ink);line(10,11,6,6,3,skin);
-   box(2,1,7,10,navy);r(3,2,2,2,sky);r(3,7,5,1,blue);box(7,7,5,5,skin)
+   line(10,10,11,6,6,ink);line(10,10,11,6,4,skin);
+   box(5,-2,8,12,green);r(6,-1,6,9,mint);r(6,7,6,2,'#36a694');
+   r(7,0,2,3,ink);r(8,0,1,1,sky);r(10,1,1,1,white);
+   box(10,5,5,5,skin);r(11,7,3,1,shade)
   }
   c.restore()
  }
@@ -156,23 +190,39 @@ const workerView=(()=>{
   const bob=motion?R(-Math.abs(pulse)*(a.running?2:1)):Math.floor(t*1.6)%2;
   const bodyY=-28+bob+bow+(pressing?2:0)+R(hurt*18);
   const side=a.inDoor?a.opening.side*-1:1;
+  const tight=a.inDoor||a.focus||a.onEscalator||a.climbing;
+  const parked=w.coffee?.parked===true;
+  const cupX=lean-side*(tight?16:19),cupY=bodyY+14+R(pulse*1.5);
   const handX=side*(11+(a.inDoor?-2:1))+R(w.sway*.18),handY=-13+R(hurt*9-lift*6);
   for(const d of [-1,1]){
    const swing=R(d*pulse*(a.running?5:3)),drag=bag&&d===side;
-   const ex=drag?handX:lean+d*11,ey=drag?handY:bodyY+13+swing;
+   const holding=d===-side&&!parked;
+   const ex=drag?handX:lean+d*(holding?12:11),ey=drag?handY:bodyY+(holding?11:13+swing);
    line(lean+d*7,bodyY+4,ex,ey,6,ink);line(lean+d*7,bodyY+4,ex,ey,4,skin);
    box(lean+d*9-3,bodyY+1,7,10,shirt);r(lean+d*9-2,bodyY+2,4,4,white);
    r(lean+d*9-2,bodyY+8,5,1,blue);
    if(!drag){
-    if(bag&&w.parcel.carried)bundle(c,ex-2,ey+13,.86,w.gift);
-    box(ex-2,ey-2,5,5,skin)
+    if(bag&&w.parcel.carried)bundle(c,ex,ey+13,.86,w.gift);
+    if(holding){
+     // Carry the parcel by the elbow and keep the wrist level.
+     line(ex,ey,cupX+side*5,cupY-6,6,ink);line(ex,ey,cupX+side*5,cupY-6,4,skin)
+    }else box(ex-2,ey-2,5,5,skin)
    }
   }
   c.save();c.translate(lean,bodyY);
   if(hurt)c.rotate(hurt*fall.dir*.86);
   torso(c,false,false,carrying);c.restore();
+  if(parked){
+   const tx=-side*24;
+   r(tx-10,0,20,2,'#17243c4d');
+   box(tx-7,-14,14,15,blue);r(tx-6,-10,12,2,slate);r(tx-5,-8,2,7,sky);
+   box(tx-10,-15,20,5,sky);r(tx-9,-14,18,1,white);
+   takeaway(c,tx,-14,1,t,0,0,w.coffee.spills)
+  }else{
+   const tilt=pulse*(a.running?.10:.055)-w.sway*.004+(hurt?hurt*fall.dir*.38:0);
+   takeaway(c,cupX,cupY,1,t,-side,tilt,w.coffee?.spills)
+  }
   if(bag){
-   const tight=a.inDoor||a.focus||a.onEscalator||a.climbing;
    const bx=w.caseOffset(a)+R(hurt*11);
    const by=R((tight?10:12)-(a.running?3:0)-lift*9+hurt*4);
    r(bx-7,by,15,2,'#1b24354d');
@@ -244,5 +294,5 @@ const workerView=(()=>{
    r(86,54,188,8,slate);r(86,54,188*q.elapsed/q.total,8,mint)
   }
  }
- return {draw,actor,hair,computer,luggage,bundle,portrait,spot,feedback,joint}
+ return {draw,actor,hair,computer,luggage,bundle,takeaway,portrait,spot,feedback,joint}
 })();

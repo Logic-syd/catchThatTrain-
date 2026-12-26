@@ -560,6 +560,7 @@ const art=(()=>{
  function hotspot(a,h){
   const kind=a.needs;
   if(!kind||kind==='excuse')return null;
+  if(kind==='cup'||kind==='balance')return a.work.coffee.wipe?null:cupView.spot(a,h);
   if(kind==='wheel')return workerView.spot(a,h);
   if(kind==='floor'||kind==='tray')return chapterView.spot(a,h);
   if(a.perspective&&a.stage<3&&kind!=='apology')return transferView.reader(a,h);
@@ -826,7 +827,8 @@ const art=(()=>{
   }
   // Warm player marker keeps the cap readable amid commuters.
   const lean=!view&&!lesson&&a.speed>0&&!a.focus?stationRoute.heading(a.z):0;
-  if(!a.caught){
+  const atCounter=!!a.work?.coffee?.scene;
+  if(!a.caught&&!atCounter){
    plate(x-23,hy+6,46,7,gold);
    for(let k=0;k<7;k++)r(x-7+k,hy+13+k,15-2*k,1,ink);
    for(let k=0;k<5;k++)r(x-5+k,hy+11+k,11-2*k,1,gold)
@@ -842,7 +844,7 @@ const art=(()=>{
    c.save();c.translate(x,hy);c.rotate(Math.sin(3*Math.PI*k)*(1-k)*.38);c.translate(-x,-hy)
   }
   if(a.fall)knockdown(x,hy,a.fall,a);
-  else{
+  else if(!atCounter){
    const still=a.speed<5||a.belt||a.ride?.belt||a.onEscalator&&!a.ride.walking;
    const reply=a.caught?.encounter.reply??0;
    const bow=Math.round(5*smooth(reply/.21)*(1-smooth((reply-.29)/.28)));
@@ -888,7 +890,7 @@ const art=(()=>{
    c.save();c.translate(9,-9);plate(x+14,hy-45,17,16,green);r(x+18,hy-37,2,2,white);r(x+20,hy-35,3,2,white);r(x+22,hy-37,2,2,white);r(x+24,hy-39,2,2,white);r(x+26,hy-41,2,2,white);c.restore();
   }
   if(a.tray||a.floorCheck)chapterView.action(c,a,h);
-  else if(a.needs&&a.needs!=='wheel'&&a.needs!=='excuse'&&!a.caught)scanner(hotspot(a,h));
+  else if(a.needs&&!atCounter&&!['wheel','excuse','cup','balance'].includes(a.needs)&&!a.caught)scanner(hotspot(a,h));
   if(view?.cabin&&a.inDoor&&a.opening.called!=null&&!a.caught&&a.z<108){
    // Only the spoken reply uses a speech balloon, after the tap.
    if(a.t-a.opening.called<.48){
@@ -1012,7 +1014,8 @@ const art=(()=>{
     }
    }
   }
-  if(a.work)workerView.feedback(c,a,h);
+  if(atCounter)cupView.draw(c,a,h);
+  else if(a.work)workerView.feedback(c,a,h);
   if(a.closingSoon&&STATION.remaining(a.time)<=60){
    const flash=Math.round(t*5)%2;
    r(0,0,360,4,flash?gold:red);r(0,h-4,360,4,flash?gold:red);

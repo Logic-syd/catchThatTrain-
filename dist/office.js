@@ -125,8 +125,6 @@ const officeView=(()=>{
   r(2,284,86,2,'#c38259');r(11,296,112,2,'#ebb078');
   r(96,285,40,12,wood);r(94,283,40,12,paper);r(94,283,11,12,teal);
   r(109,286,17,2,blue);r(109,290,11,1,blue);r(96,286,6,6,cream);
-  box(100,256,22,23,paper,navy,2);box(118,260,11,14,navy,ink,2);
-  r(118,263,7,8,honey);r(102,258,16,4,wood);r(104,266,12,4,teal);
   // A waist-high plant at the end of the aisle.
   for(const [x,y] of [[322,242],[354,220],[331,227],[365,236],[333,251],[349,239]]){
    line(350,275,x,y,3,'#24565c');box(x-8,y-7,17,14,'#438a69','#24565c',2);
@@ -161,16 +159,20 @@ const officeView=(()=>{
   }
   const c=canvas.getContext('2d'),{r,box,label}=workerView.draw(c),step=p.steps.length;
   c.imageSmoothingEnabled=false;c.drawImage(room,0,0);
-  r(44,245,99,6,'#29335059');r(184,250,91,7,'#29335059');r(258,270,53,6,'#29335059');
+  r(44,245,99,6,'#29335059');r(184,250,91,7,'#29335059');r(277,270,53,6,'#29335059');
   if(!step)closingAt=null;
   else if(closingAt===null)closingAt=t;
   const closing=closingAt==null?1:Math.min(1,Math.max(0,(t-closingAt)*3.2));
   drawColleague(c,t,step,p.gift);
-  workerView.portrait(c,213,251,2.8,t,-1,step===2,step>0&&closing>=1);
-  box(278,159,18,60,blue,ink,3);box(282,170,10,32,teal,ink,1);
-  workerView.luggage(c,286,267,2.63,false);
-  if(p.gifts)workerView.bundle(c,282,215,2.4,p.gift);
+  workerView.portrait(c,213,251,2.8,t,-1,step===2,step>0&&closing>=1,step>=2);
+  box(297,159,18,60,blue,ink,3);box(301,170,10,32,teal,ink,1);
+  workerView.luggage(c,305,267,2.63,false);
+  if(p.gifts)workerView.bundle(c,303,215,2.4,p.gift);
   if(!step||closing<1)laptop(c,step?Math.min(1,closing*1.5):0);
+  if(step<2){
+   r(98,276,27,5,'#77342a66');
+   workerView.takeaway(c,110,278,2.4,t)
+  }
   if(step===2){
    const y=57+Math.round(2*Math.sin(t*5));
    box(92,y,178,42,paper,ink,3);box(100,y+7,30,28,teal,ink,1);

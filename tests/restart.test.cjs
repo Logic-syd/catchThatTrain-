@@ -52,6 +52,7 @@ function boot(seed, localStorage, getHour = () => 12, search = '', raw = false, 
     performance: { now: () => now }, requestAnimationFrame: fn => { frame = fn; },
     getComputedStyle: () => ({ paddingTop: '0', paddingBottom: '0', paddingLeft: '0', paddingRight: '0' }),
     frontScene: {paint: (canvas, city, ...state) => win.frontFrames.push([city.id, ...state]),reset: noop},
+    cupView: {distance: 184},
     art: { draw: noop, scene: noop, hotspot: g => g.needs && g.needs !== 'excuse' ?
       { kind: g.needs, name: g.needs, x: 120, y: 120, left: 80, top: 90, w: 80, h: 60 } : null }
   });
@@ -1652,5 +1653,38 @@ test('A malformed album cannot create a fake station, replace the current ticket
   ui.click('go');assert.equal(ui.inspect().trip.city.id,'shanghai');
   ui.click('takeNap');ui.click('alarm2');ui.tick(900);ui.tick(950);ui.key('Space');ui.click('alight');
   assert.equal(ui.inspect().mode,'run')
+ }
+});
+
+test('coffee links start on touch, handle two fingers and leave first-run guidance and achievements intact',()=>{
+ for(const ticket of [true,false]){
+  const store=new Map(),storage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)};
+  const ui=boot(501,storage,()=>12,'?start=coffee'+(ticket?'&at=ticket':''),true);
+  const g=ui.inspect().game,b=g.work.coffee;
+  assert.equal(ui.inspect().mode,'run');assert.equal(g.needs,ticket?'balance':'cup');
+  assert.match(ui.text('hint'),ticket?/身份证/:/杯垫/);
+  const finger=(type,x=20,pointerId=7)=>ui.elements.reader.send(type,'',{pointerId,clientX:x});
+  ui.tick(500);assert.equal(g.t,0);assert(!b.held);
+  finger('pointerdown');finger('pointermove',153);ui.tick(100);
+  finger('pointerdown',28,8);finger('pointerup',28,8);assert(b.held);
+  finger('lostpointercapture');assert(!b.held&&!b.spills);
+  finger('pointerdown');ui.click('pause');ui.tick(300);ui.click('resume');finger('pointerup');
+  assert(!b.held&&!b.spills);
+  finger('pointerdown');ui.tap('lookup');finger('pointerup');ui.tap('pocket');assert(!b.held&&!b.spills);
+  finger('pointerdown');finger('pointermove',153);ui.tick(ticket?550:270);
+  assert(b.ready);finger('pointerup',153);finger('lostpointercapture');
+  if(ticket){
+   assert(b.scanned&&g.gate.ready);
+   ui.touch('forward','down',3);ui.tick(900);
+   assert.equal(g.outcome,'win');assert.match(ui.text('best'),/不计成绩/);
+   ui.click('again')
+  }else{
+   assert(b.parked);assert.equal(g.needs,'check');assert(!g.gate.ready);
+   ui.click('pause');ui.click('retry')
+  }
+  assert.equal(ui.inspect().game.needs,ticket?'balance':'cup');
+  assert.notEqual(ui.inspect().game.seed,g.seed);
+  for(const key of ['hq-welcome-v1','worker-cleared','worker-gifts','worker-run-shanghai-54','hq-home-trip-v1'])assert(!store.has(key),key);
+  ui.click('pause');ui.click('menu');ui.click('go');assert.equal(ui.inspect().mode,'packing')
  }
 });

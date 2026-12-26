@@ -48,10 +48,10 @@ const picks=[
  ['office','公司','带份年货回家'],
  ['shanghai','上海虹桥','拖箱挤下车','start'],
  ['wuhan','武汉','老板又来催','work'],
- ['beijing','北京南','看行李选队','gate-check'],
+ ['beijing','北京南','安检先放杯','coffee-drag'],
  ['hangzhou','杭州东','袋子松了','act-bag'],
  ['guangzhou','广州南','提箱过缝','act-wheel'],
- ['zhengzhou','郑州东','认准检票口','act-end'],
+ ['zhengzhou','郑州东','稳住再刷证','coffee-ready'],
  ['end','上车啦','给妈妈报平安']
 ];
 (async()=>{

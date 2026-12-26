@@ -816,6 +816,22 @@ class Rush{
   for(const p of this.waves)p.clearance=BODY.width[p.type]||0;
   this.waves.sort((a,b)=>a.z-b.z);
  }
+ // The two direct demo links start at the actual scanner. Onward play uses
+ // the same travel, queues and ticket rules as a run from the office.
+ startAtCounter(ticket){
+  this.coffeeStart=ticket?'ticket':'security';
+  this.next=this.stage=ticket?3:2;
+  this.limit=this.work.prep+(ticket?12:34);
+  this.work.stage=ticket?3:2;
+  this.work.laptop=this.work.joint.passed=ticket;
+  for(let i=0;i<this.next;i++)this.gates[i].entered=this.gates[i].passed=true;
+  this.waves=this.waves.filter(p=>p.part>=this.next);
+  const gate=this.gate,lane=ticket?gate.correct:0;
+  if(ticket)this.checkGate();
+  if(gate.qs)gate.qs[lane].remaining=[];
+  this.tx=this.x=gate.xs[lane];this.z=gate.z-READER_GAP;
+  this.activate(gate);this.work.coffee.tick(this,0)
+ }
  get pressure(){
   if(this.fork||this.turn||this.detouring||!this.crowded||this.caught||this.fall||this.focus||this.outcome)return null;
   const p=this.waves.find(p=>p.crowd&&p.part===this.stage&&!p.met&&p.crowd.start!=null&&
@@ -880,7 +896,7 @@ class Rush{
   const p=this.cleaner;
   return !!p&&this.stage===1&&Math.abs(this.z-p.z)<=STREET.wetHalfLength&&Math.abs(this.x-p.wetX)<=p.width/2
  }
- get canUsePhone(){return !this.tour?.route.reading&&!this.work?.locked&&!!this.gates[3]&&(!this.caught||!!this.caught.encounter.brief)&&!this.fall&&this.checkedInAt==null&&!this.outcome}
+ get canUsePhone(){return !this.work?.coffee.wipe&&!this.tour?.route.reading&&!this.work?.locked&&!!this.gates[3]&&(!this.caught||!!this.caught.encounter.brief)&&!this.fall&&this.checkedInAt==null&&!this.outcome}
  get canCheckGate(){return this.canUsePhone&&!this.ticketGate}
  // Reading the ticket and using the physical scanner are separate actions.
  // Neither the lookup nor its feedback moves the runner or stops the clock.
@@ -914,9 +930,14 @@ class Rush{
   if(g.exits?.[this.lane].closed)return '';
   const tolerance=this.precision?EXIT_TOLERANCE:1;
   if(Math.abs(this.x-x)>tolerance||Math.abs(this.tx-x)>tolerance||Math.abs(g.z-this.z-READER_GAP)>.1)return '';
+  if(this.work&&!this.work.practice){
+   const b=this.work.coffee;
+   if(g.kind==='check'&&!b.parked)return 'cup';
+   if(g.kind==='end'&&!b.scanned)return 'balance'
+  }
   return g.kind
  }
- get locked(){return !!(this.profile?.locked||this.tray||this.floorCheck||this.recheck||this.fork||this.turn||this.caught||this.fall||this.ride||this.belt||(this.focus&&this.gate.ready))}
+ get locked(){return !!(this.profile?.locked||this.work?.coffee.scene||this.work?.coffee.parked||this.tray||this.floorCheck||this.recheck||this.fork||this.turn||this.caught||this.fall||this.ride||this.belt||(this.focus&&this.gate.ready))}
  get onEscalator(){return !!this.ride&&!this.ride.lift&&!this.ride.stairs&&!this.ride.belt}
  // The suitcase wheels turn only when the runner walks relative to the tread.
  get footSpeed(){return this.onEscalator?Math.max(0,this.speed-ESC.speed):this.speed}
@@ -997,7 +1018,7 @@ class Rush{
  }
  interact(kind){
   if(!kind||kind!==this.needs)return false;
-  if(kind==='tray'||kind==='wheel')return false;
+  if(kind==='tray'||kind==='wheel'||kind==='cup'||kind==='balance')return false;
   if(kind==='metro'&&this.work&&!this.work.practice&&this.work.ring(this,'first'))return true;
   if(kind==='laptop'){
    this.work.takeComputer(this);return true
@@ -1100,6 +1121,8 @@ class Rush{
     pram.event=this.ride.pram
    }
   }else if(g.kind==='check'){
+   // After setting the bags down the free hand can pick the cup back up.
+   if(this.work?.coffee.parked){this.work.coffee.parked=false;this.record('coffee-take')}
    g.startBelt=g.age;this.ride={belt:true,exit:g.z+136,lane};
    this.note(this.tour?'出口取小箱子和背包':this.work?'先拿电脑包，再取行李箱':'身份证通过，等黄包出来',.84);
   }else{

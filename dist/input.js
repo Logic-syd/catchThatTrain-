@@ -10,7 +10,7 @@ let started=false,finishAt=0,shownReader=null,idle=0;
 let teachSwipe=false;
 const options=window.location?.search?new URLSearchParams(window.location.search):null;
 const entry=options?.get('start'),classic=options?.get('view')==='top';
-const direct=['metro','rush','escalator','hall'].includes(entry);
+const direct=['metro','rush','escalator','hall','coffee'].includes(entry);
 const tripKey='hq-home-trip-v1';
 const stillHome=window.matchMedia?.('(prefers-reduced-motion: reduce)');
 stillHome?.addEventListener?.('change',()=>{lastPaint=-100});
@@ -18,7 +18,7 @@ let prefs=null;
 if(!direct)try{prefs=JSON.parse(localStorage.getItem(tripKey))}catch{}
 const requested=options?.get('station')??prefs?.station;
 let selected=typeof requested==='string'&&Object.hasOwn(CITIES,requested)?CITIES[requested]:CITIES.shanghai;
-const requestedRole=entry==='rush'||entry==='escalator'||entry==='hall'?'student':options?.get('role')??prefs?.role;
+const requestedRole=entry==='coffee'?'worker':entry==='rush'||entry==='escalator'||entry==='hall'?'student':options?.get('role')??prefs?.role;
 let worker=requestedRole==='worker',tourist=requestedRole==='tourist';
 if(prefs?.tight===true)limit=45;
 const activeRole=()=>worker?'worker':tourist?'tourist':'student';
@@ -80,6 +80,7 @@ function tone(hz,len=.08,v=.03,delay=0,shape='triangle',end=hz,pan=0){
  osc.start(at);osc.stop(at+len+.01)
 }
 function notify(tag,run){
+ if(tag==='cupReady')tone(815,.09,.04,0,'sine',1020);
  if(tag==='delivery'){tone(510,.14,.042);tone(485,.16,.042,.18)}
  if(tag==='wrongExit'){tone(440,.14,.05,.22);tone(294,.22,.05,.36)}
  if(tag==='ball'){
@@ -237,6 +238,7 @@ function sprintLabel(a){
   const job=a.work.job;
   return [job.action==='now'?'处理中':'回复中',Math.floor(100*job.elapsed/job.total)+'%']
  }
+ if(a.work?.coffee?.scene)return ['冲刺',a.work.coffee.wipe?'正在擦咖啡':a.work.coffee.scene==='cup'?'先放好咖啡':'先刷身份证'];
  if(a.work?.joint.jam)return ['箱轮卡住','上提箱子'];
  if(a.tray||a.floorCheck||a.recheck||a.ride?.lift)return ['冲刺',a.tray?(a.profile?'先放行李':'先放背包'):a.floorCheck?'确认楼层':a.recheck?'先看手机':'直梯上行'];
  if(a.fork)return ['冲刺','选路后可用'];
@@ -281,7 +283,7 @@ function syncReader(a){
  if(!spot){reader.hidden=true;shownReader=null;if(movePointer)movePointer.atReader=null;return}
  // A few pixels of thumb wobble shouldn't make a lit reader disappear.
  if(spot.kind!=='apology'&&movePointer&&!movePointer.atReader)movePointer.atReader={target:movePointer.target,lane:a.x};
- if(!shownReader||shownReader.x!==spot.x||shownReader.y!==spot.y||shownReader.kind!==spot.kind){
+ if(!shownReader||shownReader.x!==spot.x||shownReader.y!==spot.y||shownReader.kind!==spot.kind||shownReader.name!==spot.name){
   reader.style.left=spot.left+'px';reader.style.top=spot.top+'px';
   reader.style.width=spot.w+'px';reader.style.height=spot.h+'px';
   reader.setAttribute('aria-label',spot.name);
@@ -301,6 +303,14 @@ function tapReader(){
  if(game.interact(shownReader.kind)){reader.blur();update()}
 }
 let trayPointer=null,wheelTouch=null,parcelPointer=null;
+let cupTouch=null;
+function cancelCup(){
+ if(cupTouch)game?.work?.coffee?.cancel();
+ cupTouch=null
+}
+function dragCup(e){
+ if(Number.isFinite(e.clientX))game.work.coffee.move(game,(e.clientX-cupTouch.x)/cupTouch.span)
+}
 function startParcel(id){
  if(mode!=='run'||reader.hidden||game.needs!=='bag'||!game.work?.parcel.loose)return false;
  if(parcelPointer!==null)return true;
@@ -321,6 +331,13 @@ function releaseParcel(id,tap){
 reader.addEventListener('pointerdown',e=>{
  if(e.button>0)return;
  e.preventDefault();
+ if(mode==='run'&&!reader.hidden&&(game.needs==='cup'||game.needs==='balance')){
+  if(cupTouch||phone.open||phone.call||shownReader?.kind!==game.needs||!game.work.coffee.begin(game))return;
+  const scale=(world.getBoundingClientRect().width||360)/360;
+  startClock();
+  cupTouch={id:e.pointerId,x:e.clientX,span:cupView.distance*scale};
+  reader.setPointerCapture?.(e.pointerId);update();return
+ }
  if(startParcel(e.pointerId))return;
  if(mode==='run'&&game.needs==='wheel'&&!reader.hidden){
   if(wheelTouch)return;
@@ -336,6 +353,7 @@ reader.addEventListener('pointerdown',e=>{
  tapReader()
 });
 reader.addEventListener('pointermove',e=>{
+ if(mode==='run'&&cupTouch?.id===e.pointerId){dragCup(e);return}
  if(mode!=='run'||wheelTouch?.id!==e.pointerId)return;
  const scale=(world.getBoundingClientRect().width||360)/360;
  if(game.work.pull(game,(wheelTouch.y-e.clientY)/(48*scale))){
@@ -343,6 +361,12 @@ reader.addEventListener('pointermove',e=>{
  }
 });
 for(const event of ['pointerup','pointercancel','lostpointercapture'])reader.addEventListener(event,e=>{
+ if(cupTouch?.id===e.pointerId){
+  if(event==='pointerup'&&mode==='run'&&!phone.open&&!phone.call){
+   dragCup(e);cupTouch=null;game.work.coffee.release(game)
+  }else cancelCup();
+  update();return
+ }
  releaseParcel(e.pointerId,event==='pointerup');
  if(wheelTouch?.id===e.pointerId){wheelTouch=null;game?.work?.holdWheel(false)}
  if(trayPointer===e.pointerId){trayPointer=null;game?.holdTray(false)}
@@ -372,7 +396,7 @@ function togglePhone(sender){
  if(mode!=='run'||phone.call||!game.canUsePhone)return;
  phone.open=!phone.open;
  if(phone.open){
-  startClock();
+  cancelCup();startClock();
   if(parcelPointer!==null)releaseParcel(parcelPointer,false);
   game.holdTray(false);trayPointer=null;game.checkGate();
   phone.notices.open(game,!!sender);
@@ -611,9 +635,9 @@ function phoneHint(a){
   return '趁排队，点手机回妈妈，免得她打来';
  return ''
 }
-function shownAction(kind){return ({tray:game?.tour?'按住放行李':'按住放包',floor:'确认楼层',excuse:'喊借过',metro:'刷码出站',check:'刷身份证',bag:game?.tour?'取行李':game?.work?'取行李箱':'拿回黄包',laptop:'拿电脑包',wheel:'提箱',end:'刷证检票',steady:'扶一把'})[kind]}
+function shownAction(kind){return ({cup:'放下咖啡',balance:'按住身份证',tray:game?.tour?'按住放行李':'按住放包',floor:'确认楼层',excuse:'喊借过',metro:'刷码出站',check:'刷身份证',bag:game?.tour?'取行李':game?.work?'取行李箱':'拿回黄包',laptop:'拿电脑包',wheel:'提箱',end:'刷证检票',steady:'扶一把'})[kind]}
 function update(){
- const a=game,wait=!started;
+ const a=game,wait=!started&&!a.coffeeStart;
  syncPhone(a);
  if(typeof visitorUI!=='undefined')visitorUI.controls(a,mode==='run'&&!a.outcome&&!phone.open&&!phone.call);
  el('time').parentElement.classList.toggle('red',a.closingSoon);
@@ -652,7 +676,7 @@ function update(){
  const direction=door?(a.doorDir===1?'右':'左'):'';
  const slide=door&&a.opening.beat<3?'往'+direction+(a.opening.beat===1?'收肩':'挤'):'继续往前';
  const moveLabel=door?slide:seam?'滑向绿线':a.stage===3&&a.speed>HALL.jog+8?'松开急停':'左右滑动';
- setText(el('moveLabel'),a.tour?.break?'稍等一下':a.tour?.route.reading?'正在认路':a.work?.locked?(a.work.job?'等发完再走':a.work.call?'先接或挂断':'先提箱子'):a.tray?(a.profile?'放稳行李':'按住放包'):a.floorCheck?'确认楼层':a.ride?.lift?'直梯上行':a.stage>=3&&!a.ticketGate&&(a.fork||a.recheck)?'先查手机':a.fork?'点上方路牌':
+ setText(el('moveLabel'),a.tour?.break?'稍等一下':a.tour?.route.reading?'正在认路':a.work?.locked?(a.work.job?'等发完再走':a.work.call?'先接或挂断':'先提箱子'):a.work?.coffee?.scene?(a.work.coffee.wipe?'正在擦拭':a.work.coffee.scene==='cup'?'安检台前':'检票口前'):a.tray?(a.profile?'放稳行李':'按住放包'):a.floorCheck?'确认楼层':a.ride?.lift?'直梯上行':a.stage>=3&&!a.ticketGate&&(a.fork||a.recheck)?'先查手机':a.fork?'点上方路牌':
   a.caught?.encounter.brief?'被拽住了':a.caught?(a.caught.encounter.reply==null?'先道歉':'鞠躬中'):a.onEscalator?(a.ride.walking?'向上走':'随梯上行'):!a.forward?(door?'按住往'+direction+'滑':'按住前进'):a.locked?'保持按住':a.precision?'对准绿线':a.focus?'滑动选路':moveLabel);
  el('forward').classList.toggle('choosing',!!a.fork);
  const pos=movePointer&&!a.locked?movePointer.target:a.x;
@@ -686,6 +710,7 @@ function controlsChanged(){
  }
 }
 function release(){
+ cancelCup();
  trayPointer=null;game?.holdTray(false);
  if(parcelPointer!==null)releaseParcel(parcelPointer,false);
  wheelTouch=null;game?.work?.holdWheel(false);
@@ -709,9 +734,9 @@ function packPage(){
  setText(el('packStep'),(p.steps.length+1)+' / 3');
  setText(el('packTitle'),'公司 · 赶往'+selected.name);
  const load=p.gifts?'电脑包 + '+p.gift:'电脑包 + 行李箱';
- setText(el('packLoad'),p.steps.length?load+(p.meal?' · 储备 +10':'')+(p.seconds?' · 晚走 '+p.seconds+' 秒':' · 准点下班'):'收好电脑，拉上行李箱回家过年');
+ setText(el('packLoad'),p.steps.length?load+(p.meal?' · 储备 +10':'')+(p.seconds?' · 晚走 '+p.seconds+' 秒':' · 准点下班'):'上车还得加班，带杯咖啡提神');
  el('officeScene').setAttribute('aria-label',[
-  '同事在工位旁递来公司发的'+p.gift+'。电脑还放在桌上。',
+  '同事在工位旁递来公司发的'+p.gift+'。桌上有电脑和上车加班要喝的咖啡。',
   '电脑已装包，同事递来一份热盒饭。',
   '同事挥手道别，老板发来春节值班表。'
  ][p.steps.length]);
@@ -861,6 +886,11 @@ function start(hallOnly=game?.hallOnly,rushStart=game?.rushStart,packed=null,out
  }
  if(tourist&&!outing){beginTrip();return}
  el('outing').hidden=true;trip=null;
+ const preview=worker&&(game?.coffeeStart||(launchingLink&&entry==='coffee'&&(options.get('at')==='ticket'?'ticket':'security')));
+ if(preview){
+  packed=new Packing(selected);
+  [true,false,true].forEach((answer,i)=>packed.choose(i,answer))
+ }
  if(worker&&!packed){beginPacking();return}
  el('packing').hidden=true;packing=null;
  silenceCall();announced.clear();lastCall=-Infinity;
@@ -877,12 +907,13 @@ function start(hallOnly=game?.hallOnly,rushStart=game?.rushStart,packed=null,out
  if(!legacy||rushStart)
   game.crowdedRoute(rushStart?(entry==='escalator'?'escalator':'rush'):hallOnly?'hall':'full',selected.id);
  if(worker)new Workday(game,packed||new Packing(selected),STATION.rate,limit!==LIMIT);
+ if(preview)game.startAtCounter(preview==='ticket');
  if(tourist)new Tourist(game,outing||new NightTrip(selected),STATION.rate,limit!==LIMIT);
  el('play').classList.toggle('tourist',tourist);
  game.perspective=!legacy;
  el('play').classList.toggle('worker',worker);
- el('world').setAttribute('aria-label',(tourist?'戴渔夫帽、拉薄荷绿小箱的游客':worker?'挎电脑包、拉橙色行李箱的打工人':'戴鸭舌帽、背黄包的大学生')+'是你。用下方蓝色滑轨移动。');
- el('pauseNotes').innerHTML=tourist?'按住蓝轨前进，左右滑开障碍。出闸后看牌或问站务，点通道牌，再按住前进。<br>手机里有时间、车票和站内图。休息也会走表。':worker?'按住蓝轨前进，左右滑动转向。排队时能回工作群。<br>安检后先拿电脑包，再取行李箱。碰到地缝，走绿板或松开冲刺。卡住就按住箱子往上提。':studentNotes;
+ el('world').setAttribute('aria-label',(tourist?'戴渔夫帽、拉薄荷绿小箱的游客':worker?'端着咖啡、挎电脑包、拉橙色行李箱的打工人':'戴鸭舌帽、背黄包的大学生')+'是你。用下方蓝色滑轨移动。');
+ el('pauseNotes').innerHTML=tourist?'按住蓝轨前进，左右滑开障碍。出闸后看牌或问站务，点通道牌，再按住前进。<br>手机里有时间、车票和站内图。休息也会走表。':worker?'按住蓝轨前进，左右滑动转向。安检前拖咖啡到杯垫，变绿松手。先取电脑包，再取箱子。<br>卡轮时向上提箱。检票时按住身份证，指针进绿区再松手。':studentNotes;
  if(typeof paintDepartures==='function'){
   setText(el('phoneOrigin'),game.city.name);setText(el('phoneDest'),game.city.dest)
  }
@@ -894,7 +925,7 @@ function start(hallOnly=game?.hallOnly,rushStart=game?.rushStart,packed=null,out
  el('messages').replaceChildren();
  for(const id of ['phoneGate','phoneTime','reply','railNotice','sender','preview'])setText(el(id),'');
  teachSwipe=needsTip&&game.inDoor;
- if(needsTip&&!game.escalatorStart)seenGuide();
+ if(needsTip&&!game.escalatorStart&&!preview)seenGuide();
  started=false;mode='run';prev=performance.now();acc=idle=0;
  el('cover').hidden=true;el('play').hidden=false;el('sleep').hidden=true;
  beat=foot=low=-1;notify('gate');update();el('go').blur()
@@ -974,7 +1005,7 @@ function result(){
  const win=game.outcome==='win',k=tourist?'tourist-run-'+game.city.id+'-'+limit:worker?'worker-run-'+game.city.id+'-'+limit:game.escalatorStart?'hq-belt-preview-v1':game.rushStart?'hq-rush-v1':game.hallOnly?(game.crowded?'hq-hall-v2':'hq-hall-v1'):
   (game.opening?'hq-run-v7-':game.crowded?'hq-run-v6-':'hq-run-v5-')+limit+(game.city.end?'-'+game.city.id:'');
  el('resultPhoto').hidden=!(win&&game.tour?.trip.photo);
- if(win&&!game.hallOnly&&!game.rushStart){
+ if(win&&!game.hallOnly&&!game.rushStart&&!game.coffeeStart){
   const stops=cleared();
   stops.add(game.city.id);
   if(tourist)visitorUI.save(game.tour.trip);
@@ -985,15 +1016,15 @@ function result(){
   }
  }
  let best=0;
- try{best=Number(localStorage.getItem(k))}catch{}
+ if(!game.coffeeStart)try{best=Number(localStorage.getItem(k))}catch{}
  if(!(best>0&&best<game.limit))best=0;
- if(win&&(!best||game.elapsed<best)){
+ if(win&&!game.coffeeStart&&(!best||game.elapsed<best)){
   best=game.elapsed;
   try{localStorage.setItem(k,String(best))}catch{}
  }
- setText(el('best'),best?'最早检票 '+game.clock.clock(game.limit-best):game.clock.departure+' 开车');
+ setText(el('best'),game.coffeeStart?'咖啡试玩 · 不计成绩':best?'最早检票 '+game.clock.clock(game.limit-best):game.clock.departure+' 开车');
  setText(el('finishTitle'),win?'赶上了！':game.clock.clock(0,true)+' 已停检');
- const title=win?game.clock.clock(game.time)+' 通过 '+game.ticketGate:game.tour?.route.active?'还在换乘连廊里…':game.missedAction==='end'?'就差最后一次刷证！':'还差 '+game.left+' 米…';
+ const title=win?game.clock.clock(game.time)+' 通过 '+game.ticketGate:game.tour?.route.active?'还在换乘连廊里…':['end','balance'].includes(game.missedAction)?'就差最后一次刷证！':'还差 '+game.left+' 米…';
  setText(el('score'),title);
  const idle=game.events.find(r=>r.name==='check');
  const w=game.work;
@@ -1005,6 +1036,9 @@ function result(){
   v?.trip.missed?'睡过站，折返多花了 1 分 20 秒。试试提前三站设闹钟。':
   m?.wrong?'连廊里走错了 '+m.wrong+' 次。下次先看牌，找绿色的「铁路出发」。':
   v?.carrying?'箱轮歪了，拖着跑好费劲。下次试试停下来扶正，或走扶梯。':
+  w?.coffee.wipe?'咖啡洒了，擦干净也要花时间。下次看到绿色再松手。':
+  w?.coffee.scene==='cup'?'安检前把咖啡拖到右边杯垫，等它变绿再松手。':
+  w?.coffee.scene==='balance'?'按住身份证，等指针回到绿色再松手刷证。':
   w?.call?'老板来电了。接听需要时间，挂断会让你分心。排队时回工作群能减少催问。':
   w?.job?'工作还没处理完就停检了。下次试试趁排队回复「上车办」。':
   w?.joint.jam?'卡住时按住箱子往上提。下次提前松开冲刺，或走绿板。':
@@ -1027,7 +1061,7 @@ function result(){
   game.hallOnly?'直路上按住冲刺。有人横穿时，松开前进急停，等箱子过去再起跑。':
   idle?.wait>2?'安检队里等了 '+STATION.duration(idle.wait)+'。大箱子过检慢，看看背包多的那队。':'下次把冲刺留给安检后的长廊。';
  const homeLine=w?.gift?'“妈，我和'+w.gift+'都上车啦！”':'“妈，我上车啦！给我留碗饭！”';
- const officeLine=w?.finished===2?'工作群终于安静了。':w?.ignored?'刚坐下，老板又发来一条语音。':'同事发来一句“过年好！”';
+ const officeLine=w?.coffee.spills?'还剩半杯，够撑到改完表了。':w?.finished===2?'工作群终于安静了。':w?.ignored?'刚坐下，老板又发来一条语音。':'摊开电脑，咖啡还热着。';
  const visitorLine=!v?'':v.trip.photo?'车门关上，翻到刚才拍的「'+v.trip.info.view+'」。还好没睡，带回来一张夜景。':
   v.trip.missed?'坐过一站，跑回两条腿。总算赶上末班车了。这次闹钟定到终点。':
   m.wrong?'连廊里绕了 '+m.wrong+' 次。刚找好座位，旅伴就发来消息，「你还在找出口吗？」':
@@ -1298,7 +1332,7 @@ el('homeHelp').onclick=()=>{if(mode==='home')guide()};
 el('understood').onclick=dismissWelcome;
 if(launchingLink){
  showMenuControls();el('home').hidden=true;
- if(needsTip&&entry!=='escalator'){el('cover').hidden=false;guide()}else enterGame()
+ if(needsTip&&entry!=='escalator'&&entry!=='coffee'){el('cover').hidden=false;guide()}else enterGame()
 }else showHome();
 // The board is cached. Refresh it once the pixel font is available even
 // when the user has asked the OS to reduce motion.
