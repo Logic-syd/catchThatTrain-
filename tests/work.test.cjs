@@ -32,7 +32,7 @@ function atBelt(a){
  a.belt=true;a.gate.entered=true;a.gate.chosen=1;a.z=2646
 }
 
-test('three home choices are ordered, and repeat clicks cannot charge a step twice',()=>{
+test('three office choices are ordered, and repeat clicks cannot charge a step twice',()=>{
  const p=new Packing(CITIES.beijing);
  assert.equal(p.choose(1,true),false);
  assert.equal(p.choose(0,'yes'),false);
@@ -56,7 +56,7 @@ test('the holiday handover and the message home follow the packing choices',()=>
   chats.select('mom');
   assert.match(chats.current.history[0].text,/年货/);
   assert.equal(chats.response(''),w.gift?'给你带了'+w.gift+'！':'好，今年就带我自己！');
-  assert.equal(chats.current.lines[0][1],w.meal?'刚吃了个包子':'还没顾上吃呢')
+  assert.equal(chats.current.lines[0][1],w.meal?'在公司吃了两口':'还没顾上吃呢')
  }
 });
 test('six distinct local gifts, all packing combinations and both time budgets',()=>{

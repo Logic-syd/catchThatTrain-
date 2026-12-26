@@ -1,4 +1,4 @@
-// Home decisions are committed once, before the station clock starts. All
+// Office decisions are committed once, before the station clock starts. All
 // in-station replies use Rush.tick, including while a queue advances.
 const HOME_TASTES={
  shanghai:'桂花糕',beijing:'枣糕',guangzhou:'腊肠',hangzhou:'龙井茶',wuhan:'藕夹',zhengzhou:'枣馍'
@@ -17,12 +17,12 @@ class Packing {
  get load(){return this.gifts?50:35}
  get page(){
   return [
-   {speaker:'室友',text:'“这袋'+this.gift+'，带回家过年吧。”',
-    yes:'绑在箱子上',benefit:'负重增加 · 上车集章',no:'留给室友',cost:'轻装赶车'},
-   {speaker:'室友',text:this.gifts?'“给你扎紧了。吃个热包子再走？”':'“那我收下啦。吃个包子再走？”',
-    yes:'吃个包子',benefit:'晚走 20 秒 · 长廊体力 +10',no:'来不及了',cost:'不耽误时间'},
+   {speaker:'同事',text:'“公司发的'+this.gift+'，带回家过年吧。”',
+    yes:'绑在箱子上',benefit:'负重增加 · 上车集章',no:'分给同事',cost:'轻装赶车'},
+   {speaker:'同事',text:'“盒饭还热着，吃两口再走？”',
+    yes:'吃两口',benefit:'晚走 20 秒 · 长廊体力 +10',no:'来不及了',cost:'不耽误时间'},
    {speaker:'老板 · 微信',text:'“'+WORK_TEXT.first+'”',
-    yes:'回复「收到」',benefit:'晚走 20 秒 · 能预判快队',no:'先不回',cost:'过闸不回会来电'}
+    yes:'回完再走',benefit:'晚走 20 秒 · 能预判快队',no:'直接出发',cost:'过闸不回会来电'}
   ][this.steps.length]
  }
  choose(index,yes){

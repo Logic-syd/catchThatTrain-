@@ -1461,7 +1461,7 @@ test('choosing a role does not spend a seed; backing out preserves the selected 
  const data=new Map(),storage={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v)};
  const ui=workerUI('1','?role=worker&station=beijing',storage);
  ui.doc.hidden=true;ui.doc.send('visibilitychange');ui.tick(1800);
- ui.doc.hidden=false;ui.doc.send('visibilitychange');ui.elements.homeScene.send('contextrestored');
+ ui.doc.hidden=false;ui.doc.send('visibilitychange');ui.elements.officeScene.send('contextrestored');
  assert.equal(ui.text('packStep'),'2 / 3');assert.equal(ui.inspect().game,null);
  ui.elements.packYes.onclick({detail:2});assert.equal(ui.text('packStep'),'2 / 3');
  assert.match(ui.text('packLoad'),/枣糕/);
@@ -1479,7 +1479,7 @@ test('choosing a role does not spend a seed; backing out preserves the selected 
  assert(!s.work);assert.equal(s.energy,100);assert.equal(ui.text('advisorName'),'辅导员');
  assert.equal(ui.text('friendName'),'朋友');assert(ui.hidden('packing'));
 });
-test('home choice time is counted once, and pre-run idle does not advance the train clock',()=>{
+test('office choice time is counted once, and pre-run idle does not advance the train clock',()=>{
  const ui=workerUI('111'),g=ui.inspect().game;
  ui.tick(1000);assert.equal(g.t,0);assert.equal(g.time,62);assert.equal(ui.text('charge'),'100%');
  assert.equal(ui.text('energyState'),'储备+10');

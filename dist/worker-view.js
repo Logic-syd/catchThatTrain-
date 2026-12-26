@@ -110,8 +110,8 @@ const workerView=(()=>{
   }
   c.save();c.translate(0,front?-4:-1);hair(c,front,blink);c.restore()
  }
- function portrait(c,x,y,k,t,dir=1,phone=false){
-  // Front three-quarter pose for the entryway and the train window.
+ function portrait(c,x,y,k,t,dir=1,phone=false,bag=true){
+  // Front three-quarter pose for the office and the train window.
   c.save();c.translate(R(x),R(y));c.scale(dir*k,k);
   const {r,box,line}=draw(c);
   box(-9,-15,18,7,navy);
@@ -123,7 +123,7 @@ const workerView=(()=>{
   for(const d of [-1,1]){
    box(d*9-3,0,6,10,white);r(d*9-2,6,4,2,sky);box(d*9-2,8,5,6,skin)
   }
-  torso(c,true,t%3.8>3.6);
+  torso(c,true,t%3.8>3.6,bag);
   if(phone){
    line(10,11,6,6,5,ink);line(10,11,6,6,3,skin);
    box(2,1,7,10,navy);r(3,2,2,2,sky);r(3,7,5,1,blue);box(7,7,5,5,skin)

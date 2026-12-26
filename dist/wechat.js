@@ -42,14 +42,14 @@ function homeboundChats({to,from,stop},work){
  return {
   mom:[
    ['家里啥都有，别买年货了。',work.gift?'给你带了'+work.gift+'！':'好，今年就带我自己！','你回来就好。'],
-   ['肚子饿不饿？',work.meal?'刚吃了个包子':'还没顾上吃呢','年夜饭给你留着。'],
+   ['肚子饿不饿？',work.meal?'在公司吃了两口':'还没顾上吃呢','年夜饭给你留着。'],
    ['你爸又出门了。','他去哪儿？','去'+stop+'接你呀！'],
    ['到'+to+'记得多穿点。','知道啦，妈！'],
    ['现在到哪啦？',null,'好，慢点跑。'],
    ['上车了跟我说一声。','好，一定。']
   ],
   friend:[
-   ['你也才到'+from+'？','对，刚下地铁','老板又在群里找你。'],
+   ['你到'+from+'了吗？','刚下地铁！','老板又在群里找你。'],
    ['你这箱子还装得下吗？',work.gift?'外面都绑上了！':'没带年货，够用！','一路小心啊。'],
    ['群里发红包了！','我两只手都没空！','抢了两毛，放心跑吧。'],
    ['有个行李箱刚被地缝卡了。','我走边上的绿板','别冲太快。'],
@@ -113,7 +113,7 @@ class RunChats{
   }
  }
  // Only Workday schedules the boss. Copy delivered entries once, including
- // a reply made at home or by phone before the conversation was opened.
+ // a reply made at the office or by phone before the conversation was opened.
  syncWork(){
   const log=this.work?.log;
   if(!log||this.workCursor>=log.length)return false;

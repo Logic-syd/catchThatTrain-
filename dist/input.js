@@ -687,13 +687,18 @@ function freshChallenge(){
 function packPage(){
  const p=packing,page=p.page;
  setText(el('packStep'),(p.steps.length+1)+' / 3');
- setText(el('packTitle'),selected.name+' · 回家过年');
- setText(el('packLoad'),(p.steps.length?(p.gifts?p.gift+'已装好':'轻装出发'):'电脑包 + 行李箱')+
-  (p.meal?' · 储备 +10':'')+' · '+(p.seconds?'晚走 '+p.seconds+' 秒':'准点出门'));
+ setText(el('packTitle'),'公司 · 赶往'+selected.name);
+ const load=p.gifts?'电脑包 + '+p.gift:'电脑包 + 行李箱';
+ setText(el('packLoad'),p.steps.length?load+(p.meal?' · 储备 +10':'')+(p.seconds?' · 晚走 '+p.seconds+' 秒':' · 准点下班'):'收好电脑，拉上行李箱回家过年');
+ el('officeScene').setAttribute('aria-label',[
+  '同事在工位旁递来公司发的'+p.gift+'。电脑还放在桌上。',
+  '电脑已装包，同事递来一份热盒饭。',
+  '同事挥手道别，老板发来春节值班表。'
+ ][p.steps.length]);
  for(const [id,value] of Object.entries({speaker:page.speaker,quote:page.text,yesText:page.yes,noText:page.no,benefit:page.benefit,cost:page.cost})){
   setText(el(id),value)
  }
- if(typeof doorway!=='undefined')doorway.paint(el('homeScene'),p,anim)
+ if(typeof officeView!=='undefined')officeView.paint(el('officeScene'),p,anim)
 }
 function beginPacking(){
  silenceCall();release();game=null;mode='packing';
@@ -901,7 +906,7 @@ function showMenuControls(){
  el('touristRole').setAttribute('aria-pressed',String(tourist));
  el('workerRole').setAttribute('aria-pressed',String(worker));
  const normal=limit===LIMIT;
- setText(el('go'),tourist?'赶末班车':worker?'收拾行李':'去赶车');
+ setText(el('go'),tourist?'赶末班车':worker?'从公司出发':'去赶车');
  setText(el('level'),normal?'普通模式':'压线模式');
  el('level').setAttribute('aria-label',normal?'普通模式，切换到压线模式':'压线模式，切换到普通模式');
  setText(el('introText'),classic?'下地铁了，别错过检票！':normal?'先喊借过，挤下车再上楼刷码！':'快挤下车，出闸后看路牌！');
@@ -1125,8 +1130,8 @@ function restoreHome(){
   if(mode==='outing')visitorUI.page(trip,nightT);
   if(mode==='album')pickPhoto(albumId)
  }
- if(mode==='packing'&&typeof doorway!=='undefined'){
-  doorway.reset();packPage()
+ if(mode==='packing'&&typeof officeView!=='undefined'){
+  officeView.reset();packPage()
  }
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();else restoreHome()});
@@ -1134,7 +1139,7 @@ el('nightScene').addEventListener('contextlost',pause);
 el('nightScene').addEventListener('contextrestored',restoreHome);
 el('souvenir').addEventListener('contextrestored',restoreHome);
 el('frontArt').addEventListener('contextrestored',restoreHome);
-el('homeScene').addEventListener('contextrestored',restoreHome);
+el('officeScene').addEventListener('contextrestored',restoreHome);
 world.addEventListener('contextlost',pause);
 world.addEventListener('contextrestored',()=>{
  restoreSprites();
@@ -1200,7 +1205,7 @@ function frame(ts){
  }else if(mode==='outing'){
   advanceNight(ts,elapsed)
  }else if(mode==='packing'&&!document.hidden&&ts-lastPaint>50){
-  if(typeof doorway!=='undefined')doorway.paint(el('homeScene'),packing,anim);
+  if(typeof officeView!=='undefined')officeView.paint(el('officeScene'),packing,anim);
   lastPaint=ts
  }else if(mode==='home'||mode==='welcome'&&!el('home').hidden){
   const reduced=stillHome?.matches;

@@ -243,7 +243,7 @@ footer{height:166px;flex-shrink:0;padding:0 10px 12px;background:var(--ink);colo
 #packing{background:var(--ink);color:var(--paper)}
 #packBack{align-self:stretch;color:#a6e3d8;min-width:57px;text-align:left}
 #packStep{width:57px;justify-content:flex-end}
-#homeScene{height:306px;flex:none}
+#officeScene{height:306px;flex:none}
 #packLoad{text-align:center;background:#28445e;border-top:3px solid #142339;border-bottom:3px solid #142339;color:#abeadf;line-height:34px;font-size:15px}
 #packCard{flex:1;display:grid;grid-template-rows:minmax(0,1fr) clamp(55px,27%,75px) clamp(55px,27%,75px);gap:6px;padding:4px 11px 12px;color:var(--ink)}
 #packLine{align-self:center;line-height:1.42;padding:0 6px}

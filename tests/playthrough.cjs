@@ -133,21 +133,22 @@ function run(city,mode,seed,width,height){
   assert.equal(el.advisorName.textContent,'站内图');assert.equal(el.friendName.textContent,'旅伴');
   attempts++;
  }
- function atHome(){
+ function beforeDeparture(){
   if(tourist)return onHoliday();
   if(!worker)return;
   assert.equal(state().mode,'packing');
   assert(!el.packing.hidden&&el.play.hidden&&el.cover.hidden);
-  assert.equal(el.packTitle.textContent,state().packing.city.name+' · 回家过年');
+  assert.equal(el.packTitle.textContent,'公司 · 赶往'+state().packing.city.name);
   for(let i=0;i<3;i++){
    tick(80);assert.equal(el.packStep.textContent,(i+1)+' / 3');
-   assert.equal(el.speaker.textContent,i<2?'室友':'老板 · 微信');
-   if(i===0)assert(el.quote.textContent.includes(state().packing.gift+'，带回家过年'));
+   assert.equal(el.speaker.textContent,i<2?'同事':'老板 · 微信');
+   if(i===0)assert(el.quote.textContent.includes('公司发的'+state().packing.gift+'，带回家过年'));
+   if(i===1)assert.match(el.quote.textContent,/盒饭/);
    if(i===2)assert.match(el.quote.textContent,/春节值班表/);
    if(i===1&&env.BACKGROUND){
     const snapshot=JSON.stringify(state().packing.steps);
     doc.hidden=true;doc.send('visibilitychange');tick(2500);doc.hidden=false;
-    doc.send('visibilitychange');el.homeScene.send('contextrestored');tick(150);
+    doc.send('visibilitychange');el.officeScene.send('contextrestored');tick(150);
     assert.equal(state().game,null);assert.equal(snapshot,JSON.stringify(state().packing.steps));
     assert.equal(el.packStep.textContent,'2 / 3')
    }
@@ -203,7 +204,7 @@ function run(city,mode,seed,width,height){
   tap('homeGo');tick(40)
  }
  assert(el.home.hidden&&el.cover.hidden&&el.welcome.hidden);
- atHome();
+ beforeDeparture();
  const g=state().game,frames=new Set(),wrongKinds=new Set(),goal=180+g.opening.side*66;
  assert.equal(el.level.textContent,tight?'压线模式':'普通模式');
  let paused=false,interrupted=false,looked=false,choices=0,previous='',via=goal,wrongSeen=0,wrongLane=false,interruptions=0,rechecks=0;
@@ -533,7 +534,7 @@ function run(city,mode,seed,width,height){
   if(env.WRONG&&city==='zhengzhou')assert(rechecks>0,'wrong wing did not invalidate ticket');
   if(env.WRONG&&city!=='guangzhou')assert(g.detourDistance>0,'wrong turn without detour');
   if(env.TIMEOUT!=='0'){
-   tap('again');atHome();assert.equal(id(),city);assert.notEqual(state().game.seed,first);assert.equal(state().game.limit,g.limit);
+   tap('again');beforeDeparture();assert.equal(id(),city);assert.notEqual(state().game.seed,first);assert.equal(state().game.limit,g.limit);
    const next=state().game.gates[3];
    assert.notEqual(next.labels[next.correct],g.ticketGate);
    assert.equal(state().game.z,0);assert(!state().game.forward);
@@ -542,10 +543,10 @@ function run(city,mode,seed,width,height){
    assert.equal(state().mode,'result');assert.equal(state().game.outcome,'lose');
    if(tourist){assert.match(el.finishTitle.textContent,/22:42/);assert(el.resultPhoto.hidden)}
    tick(300);picture('poster','lose');
-   const lastSeed=state().game.seed;tap('again');atHome();assert.equal(id(),city);
+   const lastSeed=state().game.seed;tap('again');beforeDeparture();assert.equal(id(),city);
    assert.equal(state().game.z,0);assert.notEqual(state().game.seed,lastSeed);
    fresh(secondAccidents,accidents(state().game));
-   tap('pause');tap('retry');atHome();assert.equal(id(),city);assert.equal(state().game.z,0);
+   tap('pause');tap('retry');beforeDeparture();assert.equal(id(),city);assert.equal(state().game.z,0);
   }
   if(state().mode==='run'){tap('pause');tap('menu')}else tap('backHome');
   assert.equal(state().mode,'menu');
