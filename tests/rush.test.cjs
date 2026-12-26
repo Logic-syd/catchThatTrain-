@@ -182,7 +182,9 @@ test('a tipped pram stops only its own belt and helping beats waiting for the ad
         assert.ok(g.interact('steady'));
         assert.equal(g.interact('steady'),false);
       }
-      for(let j=0;j<1050&&g.ride;j++)g.tick(dt);
+      // Include the adult's response window and the belt restart.
+      const maxFrames=Math.ceil((up.length/35+3.2+.46)/dt);
+      for(let j=0;j<maxFrames&&g.ride;j++)g.tick(dt);
       assert.equal(g.stage,2);
       assert.equal(g.needs,'');
       times.push(g.t);
@@ -192,10 +194,53 @@ test('a tipped pram stops only its own belt and helping beats waiting for the ad
   assert.equal(lanes.size,2);
 });
 
+for(const [seed,lane] of [[501,0],[3041712678,2]]){
+  test('a full escalator carries a blocked runner on the same step all the way up, lane '+lane,()=>{
+    const times=[];
+    for(const input of ['sprint','release','swipe']){
+      const g=start(seed),up=g.gate;
+      assert.equal(up.traffic[lane],'wall');
+      assert.equal(up.length,250);
+      board(g,lane);
+      const pair=up.riders.filter(p=>p.lane===lane&&p.z-g.z<90);
+      assert.equal(pair.length,2);
+      const x=g.x,at=g.t,motion=up.motion[lane],duration=up.length/35;
+      if(input==='release'){g.setForward(false);g.setHold(false)}
+      const frames=Math.ceil(duration/dt);
+      for(let i=1;i<=frames;i++){
+        if(input==='swipe')g.place(i%60<30?50:310);
+        if(i===Math.floor(frames/2)&&input==='sprint'){
+          const before=[g.z,g.t,up.motion[lane]];
+          assert.ok(g.checkGate()&&g.ticketGate);
+          assert.deepEqual([g.z,g.t,up.motion[lane]],before);
+        }
+        g.tick(dt);
+        assert.equal(g.x,x);
+        assert.ok(!g.running);
+        assert.ok(Math.abs(g.z-up.z-Math.min(up.length,i*35*dt))<1e-6);
+        if(i===frames)break;
+        assert.equal(g.ride?.lane,lane);
+        assert.equal(g.ride.walking,false);
+        assert.ok(Math.abs(g.speed-35)<1e-6);
+        assert.ok(Math.abs(g.z-up.z-(up.motion[lane]-motion))<1e-6);
+        // Check the eight-step separation until the pair steps off.
+        for(const p of pair)if(p.z<=up.z+up.length)
+          assert.ok(Math.abs(p.z-g.z-80)<.5);
+      }
+      assert.equal(g.stage,2);
+      assert.equal(g.ride,null);
+      assert.ok(Math.abs(g.t-at-duration)<dt);
+      times.push(g.t-at);
+    }
+    assert.equal(times[0],times[1]);
+    assert.equal(times[0],times[2]);
+  });
+}
+
 test('a double row pins the runner to the tread, while stairs and a single file allow passing', () => {
   for(const [seed,kind] of [[501,'wall'],[507,'single'],[502,'stairs'],[501,'cases']]){
     const g=start(seed);
-    const lane=g.gate.traffic.indexOf(kind);
+    const up=g.gate,lane=up.traffic.indexOf(kind);
     board(g,lane);
     for(let i=0;i<80;i++)g.tick(dt);
     if(kind==='wall'){
@@ -204,7 +249,7 @@ test('a double row pins the runner to the tread, while stairs and a single file 
     }
     if(kind==='single')assert.ok(g.ride.walking && g.speed>70);
     if(lane===1)assert.ok(g.ride.stairs);
-    for(let i=0;i<700&&g.ride;i++)g.tick(dt);
+    for(let i=0;i<Math.ceil(up.length/35/dt)&&g.ride;i++)g.tick(dt);
     assert.equal(g.stage,2);
   }
 });

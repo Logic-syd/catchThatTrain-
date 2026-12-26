@@ -60,7 +60,7 @@ for (const h of [383, 470, 591]) {
     const g=new Rush(501);
     g.crowdedRoute('rush');
     const up=g.gate;
-    for (const z of [0,748,980,1130,up.z,up.z+82,up.z+154,2200,2510,2646]){
+    for (const z of [0,748,980,1130,up.z,up.z+82,up.z+154,up.z+up.length,2200,2510,2646]){
       for (const x of [50,180,310]){
         g.x=x;g.z=z;
         const v=transferView.camera(g,h),foot=v.project(x,z);

@@ -239,7 +239,7 @@ class Tourist {
  update(a,dt){
   if(a.outcome)return;
   this.sway=Math.max(-12,Math.min(12,(this.sway+this.lastX-a.x)*Math.exp(-dt*10)));
-  this.lastX=a.x;this.roll+=a.speed*dt;
+  this.lastX=a.x;this.roll+=a.footSpeed*dt;
   if(this.practice||a.checkedInAt!=null)return;
   if(a.closingSoon&&!this.secondWind){
    this.secondWind=true;a.record('second-wind');a.emit('ready')
@@ -290,7 +290,7 @@ class Tourist {
   if(a.tray)return ['安检','按住按钮，放稳箱子和背包'];
   if(a.fork?.kind==='guangzhou'&&a.period==='peak')return ['晚高峰','拖箱走连桥能避开人流'];
   if(a.fall||a.caught||a.block||a.pressure||a.needs||a.fork||a.turn||a.recheck||a.detouring||a.wet||a.slip)return null;
-  if(a.onEscalator&&!a.ride.pram)return ['歇脚','扶梯能回体力，别忘了看票'];
+  if(a.onEscalator&&!a.ride.pram&&!a.ride.pinned)return ['歇脚','扶梯能回体力，别忘了看票'];
   if(this.available(a)==='wheel'&&!a.focus)return ['轮子歪了','可以停下扶正，硬拖会慢一点'];
   if(this.secondWind&&a.stage===3&&!a.focus&&a.ticketGate&&a.left<78)
    return ['打起精神',a.ticketGate+' 就在前面，抓紧！'];

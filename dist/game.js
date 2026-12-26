@@ -123,25 +123,30 @@ const BODY={front:73,back:60,brush:12,
 const passengerCentre=(p,x=p.x)=>x+(p.type==='case'?7:0);
 const elder=p=>p.type==='grandma'||p.type==='grandpa';
 // Both escalators have the same motor. Travellers occupy actual treads.
-const ESC={length:154,pitch:10,speed:35,walk:43,side:20,space:74,back:46,width:37};
+const ESC={length:154,longFlight:250,pairGap:80,pitch:10,speed:35,walk:43,side:20,space:74,back:46,width:37};
 function laneTarget(g,i){
  return g.xs[i]-(g.kind==='up'&&i!==1&&i!==g.liftLane?ESC.side:0)
 }
 // The two escalators can stop independently. A crowd at the foot of the
 // stairs can still be bypassed until the player steps onto the first tread.
-function rushTransfer(up,rng,trial){
+const riderSpace=p=>p.pair?ESC.pairGap:ESC.space;
+function rushTransfer(up,rng,trial,preview){
+ up.length=ESC.longFlight;
  const pramSide=rng()<.5?0:2,hasPram=trial||rng()<.66;
  const lanes=['wall','cases','wall'];
  if(hasPram)lanes[pramSide]='pram';
  if(!hasPram||rng()<.39)lanes[2-pramSide]='single';
  if(rng()<.21)lanes[1]='stairs';
+ // The short link lets players compare a packed and an open flight.
+ if(preview)lanes.splice(0,3,'wall','stairs','single');
  up.fast=lanes.includes('single')?lanes.indexOf('single'):pramSide;
  up.traffic=lanes;up.motion=[0,0,0];up.approach=0;
  up.delay=4.2+rng()*1.7;
  up.tipAt=.24+rng()*.52;
  const add=(lane,side,type,base)=>{
   const x=up.xs[lane]+side*ESC.side;
-  up.riders.push({lane,side,type,base,x,z:up.z+base,state:'waiting'})
+  const pair=base===0&&lanes[lane]==='wall';
+  up.riders.push({lane,side,type,base,x,z:up.z+base,state:'waiting',pair})
  };
  for(let i=0;i<3;i++){
   const kind=lanes[i];
@@ -154,6 +159,14 @@ function rushTransfer(up,rng,trial){
 }
 function advanceTransfer(game,up,dt){
  const ride=game.onEscalator?game.ride:null;
+ // The stair runner starts behind us. Wait until the travellers carrying
+ // cases have made room. Both the runner and the stairs use world distance.
+ if(ride?.pinned&&!up.hurrying&&game.z-up.z>95&&ride.exit-game.z>ESC.pairGap&&
+    (up.traffic[1]==='stairs'||up.approach>up.delay+.8)){
+  up.hurrying=true;
+  up.riders.push({lane:1,side:0,type:'bag',base:0,x:up.xs[1],z:up.z,
+   state:'walking',hurryAt:up.approach})
+ }
  if(ride&&ride.pram){
   const p=ride.pram;
   p.age+=dt;
@@ -178,28 +191,32 @@ function advanceTransfer(game,up,dt){
  for(const p of up.riders){
   const lane=p.lane,dir=lane===0?-1:1,column=up.xs[lane]+p.side*ESC.side;
   const start=p.base>=100?0:up.start?.[lane]??Infinity;
-  const progress=lane===1?(up.approach-up.delay)*100:up.motion[lane]-start;
+  const progress=p.hurryAt!=null?(up.approach-p.hurryAt)*116:
+   lane===1?(up.approach-up.delay)*100:up.motion[lane]-start;
   const d=p.base+Math.max(0,progress);
   p.z=up.z+d;
-  if(d<=ESC.length){
+  if(d<=up.length){
    p.state=progress<=0?'waiting':lane===1?'walking':'riding';
    p.x=column
   }else{
-   // The leading pair step off onto the landing before turning out.
-   const elapsed=(d-ESC.length)/(lane===1?100:ESC.speed);
-   p.state='leaving';p.z=up.z+ESC.length+elapsed*98;
-   const side=lane===1?p.side:dir;
+   // The pair hesitate at the top. They take the next few steps at belt
+   // pace, then clear the landing together. No sudden speed-up at the crest.
+   const crawl=p.pair?ESC.pairGap:0;
+   const over=d-up.length;
+   const elapsed=Math.max(0,over-crawl)/(p.hurryAt!=null?116:lane===1?100:ESC.speed);
+   p.state='leaving';p.z=up.z+up.length+Math.min(over,crawl)+elapsed*98;
+   const side=lane===1?p.side||1:dir;
    let next=toward(p.x,column+side*220*smooth((elapsed-.24)/1.3),220*dt);
    if(p.z-game.z<ESC.space+ESC.speed*dt&&game.z-p.z<ESC.back)
     next=p.x<game.x?Math.min(next,game.x-ESC.width):Math.max(next,game.x+ESC.width);
    p.x=next
   }
  }
- up.riders=up.riders.filter(p=>p.z<up.z+ESC.length+210&&p.x> -22&&p.x<382)
+ up.riders=up.riders.filter(p=>p.z<up.z+up.length+210&&p.x> -22&&p.x<382)
 }
 function advanceRiders(game,dt){
  const up=game.gates[1];
- if(!up||game.stage<1||game.z<up.z-560||game.z>up.z+450)return;
+ if(!up||game.stage<1||game.z<up.z-560||game.z>up.z+up.length+296)return;
  if(up.traffic)return advanceTransfer(game,up,dt);
  const travel=game.t*ESC.speed,top=up.z+ESC.length;
  up.travel=travel;
@@ -752,7 +769,7 @@ class Rush{
   
   this.gates=[
    {z:748,kind:'metro',xs:[86,180,274],qs:queues(rng,false)},
-   {z:1580,kind:'up',xs:[86,180,274],fast:rng()<.5?0:2,riders:[],last:[],travel:0},
+   {z:1580,kind:'up',length:ESC.length,xs:[86,180,274],fast:rng()<.5?0:2,riders:[],last:[],travel:0},
    {z:2510,kind:'check',xs:[105,255],qs:queues(rng,true)},
    {z:END,kind:'end',xs:[105,255],correct:rng()<.5?1:0}
   ];
@@ -773,7 +790,8 @@ class Rush{
   if(section==='full'&&Object.hasOwn(CITIES,station))this.city=CITIES[station];
   const rng=seeded(Math.imul(this.seed^0x481d92b,0x9e3779b1));
   this.crowded=true;this.perspective=true;
-  this.rushStart=section==='rush';
+  this.escalatorStart=section==='escalator';
+  this.rushStart=section==='rush'||this.escalatorStart;
   if(!this.hallOnly&&!this.rushStart)setupPlatform(this);
   const up=this.gates[1];
   if(this.rushStart){
@@ -781,7 +799,7 @@ class Rush{
    this.gates[0].entered=this.gates[0].passed=true
   }
   if(!this.hallOnly){
-   rushTransfer(up,rng,this.rushStart);
+   rushTransfer(up,rng,this.rushStart,this.escalatorStart);
    if(this.rushStart||['lunch','morning'].includes(this.period)){
     this.waves=this.waves.filter(p=>p.part!==1);
     this.cleaner=null;
@@ -791,6 +809,9 @@ class Rush{
   const side=rng()<.5?1:-1;
   squeeze(this.waves,rng,3,3088,side,this.rushStart?'friends':'elders');
   squeeze(this.waves,rng,3,4840,-side,'boarding');
+  if(this.escalatorStart){
+   this.z=up.z-310;this.waves=this.waves.filter(p=>p.part>1)
+  }
   setupChapter(this);
   for(const p of this.waves)p.clearance=BODY.width[p.type]||0;
   this.waves.sort((a,b)=>a.z-b.z);
@@ -897,9 +918,11 @@ class Rush{
  }
  get locked(){return !!(this.profile?.locked||this.tray||this.floorCheck||this.recheck||this.fork||this.turn||this.caught||this.fall||this.ride||this.belt||(this.focus&&this.gate.ready))}
  get onEscalator(){return !!this.ride&&!this.ride.lift&&!this.ride.stairs&&!this.ride.belt}
+ // The suitcase wheels turn only when the runner walks relative to the tread.
+ get footSpeed(){return this.onEscalator?Math.max(0,this.speed-ESC.speed):this.speed}
  get left(){
   const extra=this.link?this.link.length-this.link.travelled:0;
-  const bridge=this.bridge ? .15*Math.max(0,this.gates[1].z+ESC.length-this.z):0;
+  const bridge=this.bridge ? .15*Math.max(0,this.gates[1].z+this.gates[1].length-this.z):0;
   return Math.max(0,Math.ceil(((this.gates[3]?.z||END)-this.z+extra+bridge)/12))
  }
  get progress(){
@@ -1065,11 +1088,12 @@ class Rush{
   if(g.kind==='end'){this.outcome='win';return}
   if(g.kind==='up'){
    if(lane===g.liftLane){
-    this.ride={lift:true,lane,exit:g.z+ESC.length,duration:g.liftTime,age:0};
+    this.ride={lift:true,lane,exit:g.z+g.length,duration:g.liftTime,age:0};
     this.record('lift');return
    }
-   const blocked=g.riders.some(p=>Math.abs(p.x-this.x)<ESC.width&&p.z-this.z<ESC.space+1);
-   this.ride={stairs:lane===1,fast:lane===g.fast,exit:g.z+ESC.length,lane,walking:lane!==1&&!blocked};
+   const blocked=g.riders.find(p=>Math.abs(p.x-this.x)<ESC.width&&p.z-this.z<riderSpace(p)+.5);
+   this.ride={stairs:lane===1,fast:lane===g.fast,exit:g.z+g.length,lane,walking:lane!==1&&!blocked};
+   if(blocked?.pair)this.ride.pinned=true;
    const pram=g.riders.find(p=>p.lane===lane&&p.type==='pram'&&p.z-this.z<112);
    if(pram){
     this.ride.pram={age:0,tilt:0,braked:false};
@@ -1364,13 +1388,13 @@ class Rush{
   if(this.ride?.lift){
    const r=this.ride;
    r.age+=dt;this.wait+=dt;
-   this.z=this.gate.z+ESC.length*smooth(r.age/r.duration);
+   this.z=this.gate.z+this.gate.length*smooth(r.age/r.duration);
    this.applyMotion(0,false,dt);
    if(r.age>=r.duration){this.z=r.exit;this.ride=null;this.arriveUp()}
    return
   }
   if(this.fork||this.turn){this.walkTurn(dt);return}
-  if(this.bridge&&this.stage===1&&this.z>=this.gates[1].z+ESC.length)this.arriveUp();
+  if(this.bridge&&this.stage===1&&this.z>=this.gates[1].z+this.gates[1].length)this.arriveUp();
   if(!this.bridge)advanceRiders(this,dt);
   if(this.caught){this.waitForApology(dt);return}
   if(this.fall){this.recoverFall(dt);return}
@@ -1403,8 +1427,8 @@ class Rush{
   const up=this.gates[1],riders=up?.riders;
   if(riders)for(const p of riders){
    // Keep the landing clear for the rider still coming up behind us.
-   const rear=p.state==='riding'?up.z+ESC.length:p.z;
-   if(p.z-this.z>=ESC.space||this.z-rear>=ESC.back)continue;
+   const rear=p.state==='riding'?up.z+up.length:p.z;
+   if(p.z-this.z>=riderSpace(p)||this.z-rear>=ESC.back)continue;
    if(this.x<p.x)nextX=Math.min(nextX,p.x-ESC.width);
    else nextX=Math.max(nextX,p.x+ESC.width)
   }
@@ -1436,7 +1460,18 @@ class Rush{
   if(this.slip>0)dz=42*dt;
   if(this.onEscalator){
    // Only the belt moves an idle player. Walking is possible in a free column.
-   dz=this.ride.pram?.braked?0:(ESC.speed+(this.forward?ESC.walk:0))*dt;
+   const r=this.ride;
+   // A side-by-side pair occupies both columns. They only pin us once
+   // we've actually caught up, not just because we picked their lane.
+   if(!r.pinned&&riders.some(p=>p.pair&&p.lane===r.lane&&p.z<=r.exit+ESC.pairGap&&
+      p.z>this.z&&p.z-this.z<=ESC.pairGap+ESC.speed*dt+.01))r.pinned=true;
+   if(r.pinned){
+    r.blockedTime=(r.blockedTime||0)+dt;
+    const look=r.lookUntil>this.t?r.look:Math.sin(Math.min(2.6,r.blockedTime)*2.42);
+    r.lean=toward(r.lean||0,this.forward?look:0,dt/.22);
+    if(this.forward)this.stuck+=dt
+   }
+   dz=r.pram?.braked?0:(ESC.speed+(this.forward&&!r.pinned?ESC.walk:0))*dt;
   }else if(!this.forward||this.belt){dz=0}
   else if(this.ride)dz=(this.ride.belt?110:(wants?119:56)*factor)*dt;
   else if(this.opening&&this.z<PLATFORM.sill){
@@ -1452,7 +1487,7 @@ class Rush{
   if(riders&&dz>0)for(const p of riders){
    const gap=p.z-this.z;
    if(gap>0&&Math.abs(p.x-this.x)<ESC.width){
-    dz=Math.min(dz,Math.max(0,gap-ESC.space))
+    dz=Math.min(dz,Math.max(0,gap-riderSpace(p)))
    }
   }
   if(this.ride){
@@ -1478,6 +1513,9 @@ class Rush{
     g.rejected=this.lane;this.requireRecheck()
    }
    if(wait&&Math.abs(dest-this.z)<.1){this.wait+=dt;g.wait=(g.wait||0)+dt}
+   // Gate entry must respect the same clearance as a normal step.
+   if(!stop&&g.kind==='up'&&g.traffic&&g.riders.some(p=>p.lane===this.lane&&
+     Math.abs(p.x-this.x)<ESC.width&&p.z<g.z+riderSpace(p)))stop=true;
    if(!stop&&this.z+dz>=g.z-1e-8){this.x=c;this.tx=c;this.z=g.z;this.passage(g);return}
   }
   this.block=null;
@@ -1667,6 +1705,10 @@ class Rush{
   }
   if(this.stage===1){
    if(this.detouring)return cue('detour','绕路',this.link.travelled>this.link.post?'快拐回'+this.city.street+'！':'走错了！从'+(this.link.side===1?'右':'左')+'边绕过去');
+   if(this.ride?.pinned&&this.ride.blockedTime>=3.35&&this.ride.blockedTime<5.85&&this.ride.exit-this.z>39){
+    const train=this.city.train;
+    return cue('beltCall','广播',train+' 次旅客请抓紧检票','请乘坐'+train+'次列车的旅客，抓紧时间检票。')
+   }
    if(this.ride)return null;
    if(this.bridge)return cue('bridge','连桥','前面是安检，趁人少冲过去！');
    if(this.focus&&gate.liftLane!=null&&gate.z-this.z>165)return cue('up','换层','走楼梯能冲刺，坐直梯能歇脚');
@@ -1735,8 +1777,8 @@ class Rush{
    const lane=g.traffic[this.lane],front=g.riders.find(p=>p.lane===this.lane&&p.base<100);
    if(lane==='lift')return '直梯直达出发层，乘梯能恢复体力';
    if(lane==='cases'&&g.approach<g.delay)return '楼梯口箱子卡了！往两边滑换路';
+   if(lane==='wall'&&front&&front.z<=g.z+g.length)return '两个人并排站，上去就没法超了';
    if(this.lane!==1&&(!front||front.z-g.z>=112))return '前面的人上去了，按住前进';
-   if(lane==='wall')return '两个人并排站，上去就没法超了';
    if(lane==='pram')return '婴儿车就在前面，小心车轮';
    return lane==='single'?'左边空着，按住前进能往上走':'楼梯通了，按住冲刺上楼！'
   }
@@ -1791,7 +1833,11 @@ class Rush{
   if(this.focus&&g.kind==='end'&&this.lane!==g.correct)return '这里是 '+g.labels[this.lane]+'，滑到 '+this.ticketGate+'！';
   if(this.focus&&g.ready)return !this.forward?'闸门已开，按住蓝色滑轨通过':g.kind==='check'?(this.profile?'已验身份，跟着行李过安检':'身份证已验，跟着黄包过安检'):'闸门已开，继续往前跑！';
   if(this.onEscalator){
-   if(g.traffic?.[this.lane]==='wall'&&!this.ride.walking)return this.ticketGate?'前面站满了，得等他们下扶梯':'前面站满了！趁现在看手机查票';
+   if(this.ride.pinned){
+    if(this.ride.exit-this.z<39)return '快到顶了，准备往前走';
+    if(this.ride.blockedTime>2.2&&!this.ticketGate)return '挤不过去，趁现在用手机查票';
+    return this.ride.blockedTime>3?'怎么还没到顶……':'两个人并排站，只能跟着扶梯走'
+   }
    if(!this.forward)return '扶梯自动上行，到顶后按住前进';
    return this.ride.walking?'左侧有空位，按住往上走':'前面站满了，跟着扶梯上楼'
   }

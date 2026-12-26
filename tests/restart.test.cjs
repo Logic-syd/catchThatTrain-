@@ -411,6 +411,52 @@ test('rush link keeps its starting point and changes its crowd on retry, menu re
   assert.ok(!ui.inspect().game.rushStart);
 });
 
+test('the escalator link keeps the left pair in place while the player swipes, checks the ticket and pauses', () => {
+  const ui=boot(501,undefined,()=>12,'?start=escalator',true);
+  const g=ui.inspect().game;
+  assert.equal(ui.inspect().mode,'run');
+  assert.ok(g.escalatorStart&&g.rushStart);
+  assert.match(ui.text('hint'),/往左/);
+  const voices=[];
+  ui.win.SpeechSynthesisUtterance=class {constructor(text){this.text=text}};
+  ui.win.speechSynthesis={getVoices:()=>[{lang:'zh-CN',localService:true}],speak:u=>voices.push(u.text),cancel(){}};
+  const slide=clientX=>ui.elements.forward.send('pointermove','',{pointerId:1,clientX});
+  ui.touch('forward','down',1);slide(26);
+  ui.touch('act','down',2);
+  for(let i=0;i<150&&!g.ride;i++)ui.tick(50);
+  assert.ok(g.ride?.pinned);
+  assert.equal(ui.text('moveLabel'),'随梯上行');
+  assert.equal(ui.text('actSub'),'前面堵住了');
+  assert.equal(ui.elements.act.attrs['aria-disabled'],'true');
+  const x=g.x,z=g.z,at=g.t;
+  slide(240);ui.tick(350);
+  assert.ok(g.ride.lean>.8);
+  slide(27);ui.tick(500);
+  assert.ok(g.ride.lean<-.8);
+  assert.equal(x,g.x);
+  assert.ok(Math.abs(g.z-z-(g.t-at)*35)<.01&&!g.running);
+  ui.touch('forward','up',1);ui.touch('act','up',2);
+  ui.tap('lookup');ui.tick(650);
+  assert.ok(g.ticketGate&&!ui.hidden('phone'));
+  assert.ok(Math.abs(g.z-z-(g.t-at)*35)<.01&&g.t-at>1.47);
+  ui.tap('lookup');ui.click('pause');
+  const snapshot=JSON.stringify([g.ride,g.gate,g.x,g.z,g.t]);
+  ui.tick(5000);ui.click('resume');
+  assert.equal(JSON.stringify([g.ride,g.gate,g.x,g.z,g.t]),snapshot);
+  for(let i=0;i<25;i++)ui.tick(150);
+  assert.equal(voices.filter(text=>text.includes(g.city.train)).length,1);
+  assert.match(ui.text('hint'),/抓紧检票/);
+  assert.ok(g.gate.hurrying);
+  for(let i=0;i<21;i++)ui.tick(100);
+  assert.equal(g.stage,2);assert.equal(g.speed,0);
+  ui.click('pause');ui.click('retry');
+  const replay=ui.inspect().game;
+  assert.ok(replay.escalatorStart&&!replay.ride);
+  assert.notEqual(replay.seed,g.seed);
+  ui.click('pause');ui.click('menu');ui.click('go');
+  assert.ok(ui.inspect().game.inDoor);
+});
+
 test('hall link supports two-finger running, touch cancellation, pause, replay and full game', () => {
   const ui = boot(501, undefined, undefined, '?start=hall');
   const g = ui.inspect().game;

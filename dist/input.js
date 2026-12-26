@@ -10,7 +10,7 @@ let started=false,finishAt=0,shownReader=null,idle=0;
 let teachSwipe=false;
 const options=window.location?.search?new URLSearchParams(window.location.search):null;
 const entry=options?.get('start'),classic=options?.get('view')==='top';
-const direct=['metro','rush','hall'].includes(entry);
+const direct=['metro','rush','escalator','hall'].includes(entry);
 const tripKey='hq-home-trip-v1';
 const stillHome=window.matchMedia?.('(prefers-reduced-motion: reduce)');
 stillHome?.addEventListener?.('change',()=>{lastPaint=-100});
@@ -18,7 +18,7 @@ let prefs=null;
 if(!direct)try{prefs=JSON.parse(localStorage.getItem(tripKey))}catch{}
 const requested=options?.get('station')??prefs?.station;
 let selected=typeof requested==='string'&&Object.hasOwn(CITIES,requested)?CITIES[requested]:CITIES.shanghai;
-const requestedRole=entry==='rush'||entry==='hall'?'student':options?.get('role')??prefs?.role;
+const requestedRole=entry==='rush'||entry==='escalator'||entry==='hall'?'student':options?.get('role')??prefs?.role;
 let worker=requestedRole==='worker',tourist=requestedRole==='tourist';
 if(prefs?.tight===true)limit=45;
 const activeRole=()=>worker?'worker':tourist?'tourist':'student';
@@ -185,8 +185,20 @@ function showCue(a,cue){
  }
  if(cue.voice)announce(cue)
 }
+let lastTread=-1;
 function sfx(){
  const a=game,hall=a.stage===3;
+ // The joint under the footplate clicks with the belt, even when the
+ // runner's shoes have stopped. A braked flight makes no new clicks.
+ if(a.onEscalator&&a.gate.motion){
+  const step=Math.floor(a.gate.motion[a.ride.lane]/(2*ESC.pitch));
+  if(step!==lastTread){
+   lastTread=step;
+   const pan=a.ride.lane===0?-.3:.3;
+   tone(118,.085,.044,0,'triangle',58,pan);
+   tone(268,.045,.016,.088,'triangle',105,pan)
+  }
+ }else lastTread=-1;
  const f=Math.floor(hall?a.stride.phase:(a.z+(a.link?.travelled||0))/34);
  if(f!==foot&&a.speed>46&&(!a.onEscalator||a.ride.walking)){
   const load=hall?a.strideLoad:0;
@@ -230,6 +242,7 @@ function sprintLabel(a){
  if(a.fork)return ['冲刺','选路后可用'];
  if(a.caught?.encounter.brief)return ['前方受阻','拉扯中'];
  if(a.needs==='steady')return ['扶梯急停','点车上方'];
+ if(a.ride?.pinned)return ['冲刺','前面堵住了'];
  if(a.caught)return ['冲刺',a.caught.encounter.reply!=null?'等一下':a.caught.type==='child'?'被拦住了':'被拉住了'];
  if(a.fall)return ['冲刺',a.fall.age<FALL.rise?'摔倒了':'起身中'];
  if(a.wet)return a.risksSlip?['冲刺','会滑倒！']:['慢行','减速 50%'];
@@ -612,6 +625,7 @@ function update(){
  setText(el('meter'),route?.active?'连廊 · 已走 '+(route.path.length-1)+' 段':a.landmark+' · '+a.left+'米');
  const prompt=a.hint();
  const first=a.inDoor?prompt:
+  a.escalatorStart?'按住蓝轨往左，试试这边的扶梯':
   a.rushStart?'按住蓝轨，左右滑开，赶去上楼！':
   a.hallOnly?'按蓝轨起跑，松黄键减速，松蓝轨停':
   '按住蓝轨下车，看手机也会开始计时';
@@ -861,7 +875,7 @@ function start(hallOnly=game?.hallOnly,rushStart=game?.rushStart,packed=null,out
  }
  const legacy=!tourist&&!worker&&classic&&selected.id==='shanghai';
  if(!legacy||rushStart)
-  game.crowdedRoute(rushStart?'rush':hallOnly?'hall':'full',selected.id);
+  game.crowdedRoute(rushStart?(entry==='escalator'?'escalator':'rush'):hallOnly?'hall':'full',selected.id);
  if(worker)new Workday(game,packed||new Packing(selected),STATION.rate,limit!==LIMIT);
  if(tourist)new Tourist(game,outing||new NightTrip(selected),STATION.rate,limit!==LIMIT);
  el('play').classList.toggle('tourist',tourist);
@@ -880,7 +894,7 @@ function start(hallOnly=game?.hallOnly,rushStart=game?.rushStart,packed=null,out
  el('messages').replaceChildren();
  for(const id of ['phoneGate','phoneTime','reply','railNotice','sender','preview'])setText(el(id),'');
  teachSwipe=needsTip&&game.inDoor;
- if(needsTip)seenGuide();
+ if(needsTip&&!game.escalatorStart)seenGuide();
  started=false;mode='run';prev=performance.now();acc=idle=0;
  el('cover').hidden=true;el('play').hidden=false;el('sleep').hidden=true;
  beat=foot=low=-1;notify('gate');update();el('go').blur()
@@ -957,7 +971,7 @@ function result(){
  mode='result';finishAt=anim;el('toHome').hidden=true;
  el('name').hidden=true;el('cover').hidden=false;el('play').hidden=true;
  el('endcard').hidden=false;el('intro').hidden=true;
- const win=game.outcome==='win',k=tourist?'tourist-run-'+game.city.id+'-'+limit:worker?'worker-run-'+game.city.id+'-'+limit:game.rushStart?'hq-rush-v1':game.hallOnly?(game.crowded?'hq-hall-v2':'hq-hall-v1'):
+ const win=game.outcome==='win',k=tourist?'tourist-run-'+game.city.id+'-'+limit:worker?'worker-run-'+game.city.id+'-'+limit:game.escalatorStart?'hq-belt-preview-v1':game.rushStart?'hq-rush-v1':game.hallOnly?(game.crowded?'hq-hall-v2':'hq-hall-v1'):
   (game.opening?'hq-run-v7-':game.crowded?'hq-run-v6-':'hq-run-v5-')+limit+(game.city.end?'-'+game.city.id:'');
  el('resultPhoto').hidden=!(win&&game.tour?.trip.photo);
  if(win&&!game.hallOnly&&!game.rushStart){
@@ -1042,7 +1056,16 @@ function steer(e){
  if(!p||e.pointerId!==p.id||mode!=='run'||phone.call)return;
  const track=el('rail').getBoundingClientRect();
  const ratio=clamp((e.clientX-track.left)/track.width,0,1);
+ const previous=p.target;
  p.target=50+ratio*260;
+ if(game.ride?.pinned){
+  // A swipe on a packed escalator turns the shoulders, never the feet.
+  const from=p.lastLook??previous;
+  if(Math.abs(p.target-from)>15){
+   game.ride.look=Math.sign(p.target-from);
+   game.ride.lookUntil=game.t+.85;p.lastLook=p.target
+  }else if(p.lastLook==null)p.lastLook=previous
+ }
  if(!game.locked)aimRail();
 }
 pad.addEventListener('pointerdown',e=>{
@@ -1258,7 +1281,7 @@ function seenGuide(){
  }
 }
 function enterGame(){
- start(entry==='hall',entry==='rush');launchingLink=false
+ start(entry==='hall',entry==='rush'||entry==='escalator');launchingLink=false
 }
 function dismissWelcome(){
  if(mode!=='welcome')return;
@@ -1275,7 +1298,7 @@ el('homeHelp').onclick=()=>{if(mode==='home')guide()};
 el('understood').onclick=dismissWelcome;
 if(launchingLink){
  showMenuControls();el('home').hidden=true;
- if(needsTip){el('cover').hidden=false;guide()}else enterGame()
+ if(needsTip&&entry!=='escalator'){el('cover').hidden=false;guide()}else enterGame()
 }else showHome();
 // The board is cached. Refresh it once the pixel font is available even
 // when the user has asked the OS to reduce motion.

@@ -10,9 +10,11 @@ const transferView=(()=>{
   const view=hallView.camera(a,h);
   const z=a.detouring?a.z+a.link.travelled-a.link.length:a.z;
   const base=a.gates[1].z,curve=stationRoute.centre;
+  // Extend the upper floor at the original grade. Stretching out the
+  // same rise would flatten the treads and reduce shoulder clearance.
   const rise=pos=>a.stage===0&&a.opening?
    clamp((pos-PLATFORM.start)/(PLATFORM.top-PLATFORM.start),0,1)*PLATFORM.rise:
-   a.bridge?0:clamp((pos-base)/ESC.length,0,1)*90;
+   a.bridge?0:clamp(pos-base,0,a.gates[1].length)*(90/ESC.length);
   const altitude=rise(z),centre=curve(z);
   function project(x,pos,height=0){
    const d=pos-z,s=view.scale(d);
@@ -57,7 +59,7 @@ const transferView=(()=>{
   const skin=typeof cityArt!=='undefined'&&cityArt.theme(a);
   const deep=skin?.dark||'#2d4662',slate=skin?.glass||'#50728a';
   const {h,z,drop,project:P}=v;
-  const [metro,up,check,gate]=a.gates,landing=up.z+ESC.length;
+  const [metro,up,check,gate]=a.gates,landing=up.z+up.length;
   const roof=drop+183;
   function r(x,y,w,b,k){
    const l=round(x),t=round(y);
@@ -184,6 +186,30 @@ const transferView=(()=>{
     r(x,0,3*p.s,b,deep);r(x+1,0,1.5*p.s,b,ice);
     r(x+pitch*.13,Math.max(0,top),pitch*.24,Math.min(b,b-top),'#fffce137');
    }
+   if(!sub&&!a.bridge){
+    // Joints in the pale stone under the mezzanine stay fixed to the
+    // building. The floor beam and inset wayfinding band rise into view.
+    const step=p.s*52,brick=p.s*88;
+    for(let i=0;b+step*i<h;i++){
+     const y=b+i*step;
+     r(0,y,360,step,i%2?'#b4c6ca':'#c3d1d1');
+     r(0,y,360,p.s,slate);r(0,y+p.s,360,p.s,ice);
+     for(let j=-10;j<=10;j++){
+      const x=p.x+(j+.5*(i%2))*brick;
+      if(x>0&&x<360)r(x,y,1,step,'#839da3')
+     }
+    }
+    r(0,b,360,19*p.s,deep);r(0,b+2*p.s,360,10*p.s,slate);
+    r(0,b+21*p.s,360,5*p.s,'#78929f');
+    r(0,b+12*p.s,360,4*p.s,white);
+    for(const dir of [-1,1]){
+     const x=p.x+dir*218*p.s;
+     if(x< -25||x>385)continue;
+     box(x-28*p.s,b+37*p.s,56*p.s,38*p.s,deep,slate);
+     label('2F',x,b+56*p.s,white,23*p.s);
+     r(x-25*p.s,b+73*p.s,50*p.s,3*p.s,skin?.trim||gold)
+    }
+   }
    r(0,b-10*p.s,360,10*p.s,slate);
    r(0,b-7*p.s,360,3*p.s,ice);
    sprite(p,()=>{
@@ -200,7 +226,12 @@ const transferView=(()=>{
      r(x+30,-107,5,104,slate);r(x+30,-75,4,29,white)
     }
     r(-166,-126,332,14,ink);r(-166,-125,332,6,white);
-    for(const x of [-101,115])person(c,x,-8,x>0?'bag':'office',a.t+x,1,x>0?1:-1,.93);
+    // Let passers-by clear the opening before the glass moves.
+    const away=sub?0:340*smooth((z-landing+245)/140);
+    for(const x of [-101,115]){
+     const dir=Math.sign(x);
+     person(c,x+dir*away,-8,x>0?'bag':'office',a.t+x,1,dir,.93)
+    }
     if(sub)return;
     for(const x of [-114,114]){
      r(x,-roof,6,roof-241,deep);r(x+1,-roof,2,roof-241,white)
@@ -342,54 +373,107 @@ const transferView=(()=>{
   }
   function escalators(){
    if(z>landing+115)return;
-   // The glass balustrades slope up to the landing with the treads.
+   const length=landing-up.z,pitch=ESC.pitch;
+   // Enclose the return run under the side cladding. Short panels follow
+   // the camera's changing perspective even when the lower end is behind us.
    for(const side of [-1,1]){
-    const edge=180+side*140;
-    strip(edge,edge+side*210,up.z,landing,'#607e9a');
-    strip(edge,edge+side*210,up.z,landing,'#adc7ce',5);
-    for(let d=0;d<150;d+=38){
-     strip(edge,edge+side*210,up.z+d,up.z+d+2,slate,6);
-     strip(edge,edge+side*210,up.z+d+2,up.z+d+4,ice,6)
+    const edge=180+side*140,outer=edge+side*22;
+    strip(edge,outer,up.z,landing,'#668597');
+    strip(edge,outer,up.z,landing,'#afc6ce',5);
+    for(let d=Math.floor((length-1)/52)*52;d>=0;d-=52){
+     const f=up.z+d,b=Math.min(landing,f+52);
+     strip(edge,outer,f,f+1.6,deep,6);
+     strip(edge,outer,f+1.6,f+3.4,ice,6);
+     panel(edge+8*side,f,b,0,66,'#5993a8df');
+     panel(edge+8*side,f,b,11,56,'#b3deda9a');
+     strip(edge+3*side,edge+13*side,f,b,deep,67);
+     strip(edge+4*side,edge+8*side,f,b,ice,69);
+     sprite(P(edge+8*side,f),()=>{box(-4,-69,9,71,steel,deep);r(-1,-66,2,59,white)})
     }
-    panel(edge+8*side,up.z,landing,0,66,'#70a6b9db');
-    panel(edge+8*side,up.z,landing,11,56,'#b3deda9a');
-    panel(edge+8*side,up.z,landing,55,59,white);
-    strip(edge+3*side,edge+13*side,up.z,landing,deep,69);
-    strip(edge+4*side,edge+8*side,up.z,landing,ice,71);
-    for(let i=0;i<4;i++){
-     const post=P(edge+8*side,up.z+51*i);
-     sprite(post,()=>{box(-4,-69,9,71,steel,deep);r(-1,-66,2,59,white)})
+    const foot=P(edge,up.z),far=P(outer,up.z);
+    const l=Math.min(foot.x,far.x),w=Math.abs(foot.x-far.x);
+    r(l,foot.y-5*foot.s,w,7*foot.s,deep);
+    r(l,foot.y-4*foot.s,w,2*foot.s,ice)
+   }
+   function comb(x,edge,dir){
+    const floor=edge+dir*11;
+    strip(x-38,x+38,edge,floor,ink);
+    strip(x-37,x+37,edge,floor-dir*1.6,'#91a7af');
+    strip(x-37,x+37,edge,edge+dir*3,gold);
+    if(P(x,edge).s>.65){
+     for(let dx=-33;dx<37;dx+=6)
+      strip(x+dx,x+dx+2,edge,edge+dir*5,'#526579')
     }
+    strip(x-37,x+37,floor-dir*3,floor-dir*2,ice)
    }
    for(let i=0;i<3;i++){
     const stair=i===1,x=up.xs[i],selected=a.stage===1&&up.active&&a.lane===i;
     if(up.liftLane===i){lift(x,selected);continue}
-    const phase=stair?0:up.motion[i]%ESC.pitch;
+    const travel=stair?0:up.motion[i];
     const brake=a.ride?.pram?.braked&&a.ride.lane===i;
     const glow=brake?red:selected?gold:mint;
     strip(x-46,x+46,up.z-4,landing+1,ink);
-    for(let d=phase-10;d<ESC.length;d+=ESC.pitch){
-     const f=up.z+Math.max(0,d),b=Math.min(landing,up.z+d+ESC.pitch);
-     if(b<=f)continue;
-     strip(x-38,x+38,f,b,stair?'#ab9a84':'#446380');
-     strip(x-38,x+38,f+(b-f)*.38,b,stair?'#f2e4c3':'#8ba4b8');
-     strip(x-38,x+38,b-1.6,b,stair?white:'#c5d6de');
-     if(!stair)for(const edge of [x-38,x+27])strip(edge,edge+11,f,f+2,gold)
+    // A rider's anchor coincides with the middle of the flat part of
+    // a step. Only the ends disappear into the stationary comb plates.
+    const phase=stair?0:(travel+.32*pitch)%pitch;
+    for(let d=phase-pitch;d<length;d+=pitch){
+     const edge=up.z+d,f=Math.max(up.z,edge),b=Math.min(landing,edge+pitch);
+     if(b<=f||P(x,b).y>h+3)continue;
+     const flat=Math.max(f,edge+pitch*.36);
+     strip(x-38,x+38,f,b,stair?'#ab9a84':'#344e68');
+     if(flat>=b)continue;
+     strip(x-38,x+38,flat,b,stair?'#f2e4c3':'#91a7b3');
+     strip(x-38,x+38,flat,Math.min(b,flat+1.55),stair?white:'#d2e6e8');
+     if(stair)continue;
+     for(const u of [x-37,x+30])strip(u,u+7,flat,Math.min(flat+2.6,b),gold);
+     if(P(x,flat).s>.75&&b-flat>4){
+      for(let j=-25;j<=25;j+=5)strip(x+j,x+j+1,flat+1.4,b,'#677f90')
+     }
     }
+    if(!stair){comb(x,up.z,-1);comb(x,landing,1)}
     for(const dir of [-1,1]){
      const u=x+dir*42;
-     panel(u,up.z,landing,0,31,'#4e7283');
-     panel(u,up.z,landing,6,26,'#bae5df');
-     strip(u-5,u+5,up.z,landing,ink,34);
-     strip(u-3,u+3,up.z,landing,glow,36);
-     if(!stair)for(let k=up.motion[i]%39;k<ESC.length;k+=39)
-      strip(u-2,u+2,up.z+k,up.z+k+5,slate,36);
-     sprite(P(u,up.z),()=>{
-      box(-6,-38,12,39,steel);r(-3,-34,6,10,glow);r(-3,-16,3,14,ice)
+     if(stair){
+      panel(u,up.z,landing,0,31,'#4e7283');
+      panel(u,up.z,landing,6,26,'#bae5df');
+      strip(u-5,u+5,up.z,landing,ink,34);
+      strip(u-3,u+3,up.z,landing,glow,36);
+      sprite(P(u,up.z),()=>{
+       box(-6,-38,12,39,steel);r(-3,-34,6,10,glow);r(-3,-16,3,14,ice)
+      });
+      continue
+     }
+     // Fixed glass and skirt lights under a continuous rubber handrail.
+     for(let d=0;d<length;d+=40){
+      const f=up.z+d,b=Math.min(landing,f+40);
+      panel(u,f,b,0,39,'#52758e');
+      panel(u,f,b,6,36,'#a4d5d8');
+      strip(u-4,u+4,f,b,'#567282',3);
+      strip(u-3,u+3,f,b,glow,5);
+      strip(u-5,u+5,f,b,ink,40);
+      strip(u-3,u+3,f,b,'#495f77',41);
+     }
+     // Worn joints stay alongside the exact same step during an abrupt stop.
+     for(let d=travel%(pitch*5);d<length;d+=pitch*5){
+      const f=up.z+d,b=Math.min(landing,f+6);
+      strip(u-3,u+3,f,b,silver,41);
+     }
+     for(const stop of [landing,up.z])sprite(P(u,stop),()=>{
+      box(-6,-34,12,36,steel);
+      r(-3,-28,3,26,ice);r(-6,-39,12,12,ink);
+      r(-4,-41,8,2,ink);r(-3,-39,6,2,'#546b7e');
+      if(stop===up.z){
+       r(-5,-28,10,14,ink);
+       if(brake)r(-3,-22,6,3,red);
+       else{
+        r(-1,-25,2,9,mint);
+        r(-3,-23,6,2,mint);r(-4,-21,8,2,mint)
+       }
+      }
      })
     }
-    strip(x-38,x+38,up.z-4,up.z+2,selected?gold:steel);
-    if(selected&&!up.entered)chevron(x,up.z-11,gold)
+    if(stair)strip(x-38,x+38,up.z-4,up.z+2,selected?gold:steel);
+    if(selected&&!up.entered)chevron(x,up.z-15,gold)
    }
    if(z<up.z-83&&z>up.z-358){
     const mid=P(180,up.z),pitch=Math.max(54,94*mid.s);
@@ -617,8 +701,8 @@ const transferView=(()=>{
    if(z>landing-105)security();
    if(z<=landing-105)mezzanine(false);
    else if(z<landing-5){
-    // Blend the whole foreground once, keeping the panes and the frame
-    // opaque to one another as the camera rises past the top step.
+    // The glass parts first; then we pass under the suspended departure
+    // sign. The sign and the security board never show through each other.
     if(!landingLayer)landingLayer=document.createElement('canvas');
     if(landingLayer.height!==h||landingLayer.width!==360){
      landingLayer.width=360;landingLayer.height=h
@@ -626,8 +710,13 @@ const transferView=(()=>{
     const target=c;
     c=landingLayer.getContext('2d');c.imageSmoothingEnabled=false;
     mezzanine(false);c=target;
-    c.save();c.globalAlpha=smooth((landing-5-z)/100);
-    c.drawImage(landingLayer,0,0);c.restore()
+    const p=P(180,landing),mid=round(p.x),beam=round(p.y-112*p.s);
+    const approach=z-landing+105;
+    const apart=round(Math.max(mid,360-mid)*smooth(approach/65));
+    const rise=round(beam*smooth((approach-44)/56));
+    if(rise<beam)c.drawImage(landingLayer,0,rise,360,beam-rise,0,0,360,beam-rise);
+    if(apart<mid)c.drawImage(landingLayer,0,beam,mid,h-beam,-apart,beam,mid,h-beam);
+    if(apart<360-mid)c.drawImage(landingLayer,mid,beam,360-mid,h-beam,mid+apart,beam,360-mid,h-beam)
    }
    if(z<landing+108){
     if(a.bridge)bridge();

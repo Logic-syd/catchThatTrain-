@@ -120,7 +120,7 @@ class Workday {
  trail(a,dt){
   this.sway=Math.max(-17,Math.min(17,(this.sway+this.lastX-a.x)*Math.exp(-dt*9)));
   this.lastX=a.x;
-  this.roll+=Math.min(a.speed,200)*dt;
+  this.roll+=Math.min(a.footSpeed,200)*dt;
   // On the crowded side, turn the suitcase in behind the runner before
   // it overlaps the walker. Keep the wheels visible at the floor seam.
   const narrow=!this.atJoint(a)&&a.waves.some(p=>p.part===a.stage&&p.state!=='gone'&&

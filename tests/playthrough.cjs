@@ -52,7 +52,7 @@ function run(city,mode,seed,width,height){
  }
  const doc=mock({createElement:s=>s==='canvas'?createCanvas(1,1):mock(),getElementById:id=>el[id]||el.film.children.find(v=>v.id===id),body:mock(),documentElement:mock()});
  const role=worker?'worker':tourist?'tourist':'student';
- const search=env.MENU?'':'?station='+city+'&role='+role+(menu||front?'':'&start=metro');
+ const search=env.BELT_CLIP?'?start=escalator':env.MENU?'':'?station='+city+'&role='+role+(menu||front?'':'&start=metro');
  const win=mock({location:{search},localStorage:storage});
  const c=vm.createContext({window:win,document:doc,console,URLSearchParams,Math:Object.create(Math),Date:class extends Date{getHours(){return +(env.HOUR||12)}},
   localStorage:storage,innerWidth:width,innerHeight:height,navigator:{maxTouchPoints:3},Path2D,performance:{now:()=>tm},requestAnimationFrame:cb=>raf=cb,
@@ -166,6 +166,7 @@ function run(city,mode,seed,width,height){
   assert.equal(el.charge.textContent,'100%')
  }
  tick(50);
+ if(env.BELT_CLIP)return require('./belt-clip.cjs')({g:state().game,el,draw,rail,touch,tick,output:env.BELT_CLIP});
  if(menu||front){
   assert.equal(state().mode,'home');
   assert(!el.home.hidden&&el.cover.hidden&&el.welcome.hidden&&!state().game);

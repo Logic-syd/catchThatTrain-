@@ -105,7 +105,7 @@ const art=(()=>{
   for(let i=-1;i<=1;i++)r(x+i*21-5,y+7,10,3,'#ec6952')
  }
  function escalators(a,g,y,active){
-  const top=ESC.length;
+  const top=g.length;
   for(let i=0;i<3;i++){
    const x=g.xs[i],on=active&&a.lane===i||a.ride&&g===a.gate&&g.chosen===i,stair=i===1;
    plate(x-45,y-top-3,90,top+21,stair?'#9aaab0':'#253c54');
@@ -742,9 +742,9 @@ const art=(()=>{
   const part=Math.min(3,a.stage),near=view.z??a.z;
   const people=a.waves.filter(p=>p.part===part&&!p.cabin&&p.state!=='gone'&&p.z>=near-155);
   const up=a.gates[1];
-  if(transfer&&a.stage>=1&&near<up.z+430){
+  if(transfer&&a.stage>=1&&near<up.z+up.length+276){
    people.push(...up.riders.filter(p=>p.z>=near-150));
-   if(a.stage===1&&near>up.z+ESC.length-66)
+   if(a.stage===1&&near>up.z+up.length-66)
     people.push(...a.waves.filter(p=>p.part===2&&p.state!=='gone'))
   }
   if(transfer&&a.gate.active&&a.gate.qs){
@@ -754,7 +754,12 @@ const art=(()=>{
   for(const p of people){
    if(p.encounter?.jostle)continue;
    c.save();
-   if(a.stage===1&&p.part===2)c.globalAlpha=smooth((near-up.z-ESC.length+66)/51);
+   if(a.stage===1&&p.part===2)c.globalAlpha=smooth((near-up.z-up.length+66)/51);
+   // The glass doors hide people who've already crossed the upper landing.
+   if(p.state==='leaving'&&p.lane!=null){
+    const top=up.z+up.length;
+    c.globalAlpha*=1-smooth((p.z-top)/34)*smooth((top-near-77)/28)
+   }
    if(p.encounter){
     // The grab and apology poses are measured from the player's shoes.
     c.translate(-view.follow,0);npc(p,view.feet+a.z-p.z)
@@ -771,7 +776,10 @@ const art=(()=>{
     else if(p.type==='pram')drawPram(c,p.x,0,p.lane===0?1:-1,p.event?.tilt||0,t);
     else if(p.lane!==undefined){
      const moving=p.state==='leaving'||p.state==='walking';
-     person(c,p.x,0,p.type,t+p.side,moving?1:0,p.state==='leaving'?Math.sign(p.x-180):0,1.26)
+     const glance=p.pair&&p.state==='riding'&&a.ride?.pinned&&a.ride.lane===p.lane;
+     const turn=glance&&a.ride.blockedTime>(p.side===1?.4:1.55)&&a.ride.blockedTime<3.6;
+     const haste=p.hurryAt!=null;
+     person(c,p.x,0,p.type,t+p.side,moving?(haste?2:1):0,turn?-p.side:p.state==='leaving'?Math.sign(p.x-180):0,glance?1.38:1.26)
     }else npc(p,0,a)
    }
    c.restore()
@@ -839,9 +847,14 @@ const art=(()=>{
    const reply=a.caught?.encounter.reply??0;
    const bow=Math.round(5*smooth(reply/.21)*(1-smooth((reply-.29)/.28)));
    const squeezing=a.pressing;
-   const dir=squeezing?a.shoulderDir:a.inDoor&&a.opening.beat===3?a.opening.side:Math.abs(a.face)>.3?a.face:lean*1.6;
+   const blocked=a.ride?.pinned;
+   // Lift the shoulders to look for a gap, then settle back without
+   // moving either foot. Input pressure sets the amplitude of the lean.
+   const glance=blocked&&!reducedMotion?.matches?a.ride.lean||0:0;
+   const dir=blocked?glance*1.65:squeezing?a.shoulderDir:a.inDoor&&a.opening.beat===3?a.opening.side:Math.abs(a.face)>.3?a.face:lean*1.6;
    if(a.tour)touristView.actor(c,a,x,hy,1.64*(view?.zoom||1),t,dir,bow);
    else if(a.work)workerView.actor(c,a,x,hy,a.work.actorScale*(view?.zoom||1),t,dir,bow);
+   else if(blocked)person.peek(c,x,hy,t,Math.sign(glance)||1,Math.abs(glance),1.64);
    else if(hall&&!a.caught&&!a.slip){
     const stride=a.stride,brake=stride.brake/HALL.plant;
     const dash=a.running||a.coasting;
@@ -924,18 +937,17 @@ const art=(()=>{
    const pos=view?.project(a.gate.xs[a.ride.lane],a.z+74,85);
    if(p.stop-p.release<1.28)sign('谢谢你！',pos?.x??a.gate.xs[a.ride.lane],pos?pos.y-21:hy-178,96,green,17)
   }
-  if(a.onEscalator&&!a.ride.walking&&a.gate.traffic?.[a.ride.lane]==='wall'){
-   const rise=a.z-a.gate.z;
-   const pos=view?.project(a.gate.xs[a.ride.lane],a.z+74,66);
-   const u=pos?.x??a.gate.xs[a.ride.lane];
-   if(rise<72){
-    c.save();if(pos)c.translate(0,pos.y-29-(hy-156));
-    const tail=u+(rise<32?-19:19);
-    plate(u-53,hy-171,106,30,'#fffbed');
-    text(rise<32?'几号口啊？':'我找找票…',u,hy-156,ink,16);
-    for(let i=0;i<8;i++)r(tail-7+i,hy-144+i,15-2*i,1,ink);
-    for(let i=0;i<6;i++)r(tail-5+i,hy-145+i,11-2*i,1,'#fffbed')
-    c.restore()
+  if(a.ride?.pinned){
+   const age=a.ride.blockedTime||0;
+   const side=age<1.6?-1:1;
+   const speaker=a.gate.riders.find(p=>p.pair&&p.lane===a.ride.lane&&p.side===side);
+   if(speaker&&age>.26&&age<3.3){
+    const pos=view?.project(speaker.x,speaker.z,76);
+    const u=clamp(pos?.x??speaker.x,56,304),v=(pos?.y??hy-144)-18;
+    plate(u-49,v-15,98,30,'#fffbed');
+    text(side===-1?'几号口啊？':'我找找票…',u,v,ink,16);
+    for(let i=0;i<8;i++)r(u-7+i,v+13+i,15-2*i,1,ink);
+    for(let i=0;i<6;i++)r(u-5+i,v+12+i,11-2*i,1,'#fffbed')
    }
   }
   if(a.block?.crowd&&a.pressure){
@@ -984,7 +996,7 @@ const art=(()=>{
     direction(29,next?(link.returnTo?'返回岔口':'返回'+a.city.street):'绕行 '+(link.length/12)+' 米',next?0:link.side,'#86442f')
    }else if(!view&&a.stage===1&&a.z<910)direction(29,'虹桥商业街',-1,'#694030');
    if(!view&&a.z>=1060&&a.z<1252)direction(29,'铁路出发',1,'#24496b');
-   if(!view&&a.z>=1734&&a.z<1940)direction(29,'进站安检',-1,'#145e60');
+   if(!view&&a.z>=a.gates[1].z+a.gates[1].length&&a.z<1940)direction(29,'进站安检',-1,'#145e60');
   }
   if(!view&&a.stage===3&&a.z<3040&&a.hallStart)departureBoard(29,a);
   if(!view&&a.stage===3&&a.closingSoon&&a.z>=3040){

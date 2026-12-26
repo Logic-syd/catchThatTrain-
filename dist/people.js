@@ -267,11 +267,12 @@ var person = (() => {
       r(-3,10,6,3,'w');r(-2,11,4,1,hero?'r':'B');
       if(!hero){r(7,6,2,5,'k');r(7,6,1,4,'w');r(7,5,1,1,'D')}
     }
-    if(down||motion){
-      function link(x1,y1,x2,y2,w,col){
-        const n=Math.max(Math.abs(x2-x1),Math.abs(y2-y1),1),o=w>>1;
-        for(let i=0;i<=n;i++)r(Math.round(x1+(x2-x1)*i/n)-o,Math.round(y1+(y2-y1)*i/n)-o,w,w,col)
-      }
+    function link(x1,y1,x2,y2,w,col){
+      const n=Math.max(Math.abs(x2-x1),Math.abs(y2-y1),1),o=w>>1;
+      for(let i=0;i<=n;i++)r(Math.round(x1+(x2-x1)*i/n)-o,Math.round(y1+(y2-y1)*i/n)-o,w,w,col)
+    }
+    const peek=motion?.peek;
+    if(down||motion&&!peek){
       if(motion&&motion.squeeze!==undefined){
         squeezePose(c,frame,motion.squeeze,r,box,link,pixels);
         return can
@@ -321,6 +322,42 @@ var person = (() => {
     }
     c.save();c.translate(tilt,bob);
     box(-7,-15,14,7,'k',2);box(-6,-14,12,5,pants[1]);r(-5,-12,4,2,pants[2]);
+    if(peek){
+      // The soles stay on the original tread. Turn only above the hips:
+      // one hand catches the pack as the head cranes past the next rider.
+      const round=Math.round,shoulder=round(peek*.86),head=round(peek*1.83);
+      const dip=round(peek/4),lag=round(peek*.38);
+      if(turn<0)c.scale(-1,1);
+      link(0,-17,shoulder,-21,16,'k');link(0,-17,shoulder,-21,14,'g');
+      const elbow=shoulder+10,reach=round(peek*.73);
+      for(const [w,col] of [[6,'k'],[4,'g']]){
+        link(shoulder+7,-21+dip,elbow,-16+dip,w,col);
+        link(elbow,-16+dip,elbow-reach,-12+dip,w,col);
+        link(shoulder-7,-21-dip,-10,-15-dip,w,col)
+      }
+      link(shoulder+7,-22+dip,elbow,-17+dip,2,'m');
+      link(shoulder-7,-22-dip,-11,-16-dip,2,'m');
+      box(elbow-reach-3,-14+dip,5,5,'k');r(elbow-reach-2,-13+dip,3,3,'i');
+      r(elbow-reach-2,-13+dip,2,2,'a');
+      c.save();c.translate(head,-34+dip);
+      box(-9,-5,18,19,'k',4);box(-8,-4,16,16,'n',3);
+      r(-7,10,3,2,'k');r(1,11,3,3,'k');
+      box(6,5,5,7,'k',2);r(7,6,3,5,'i');r(8,6,2,3,'a');
+      cap();
+      // The bill comes into view on the side the runner looks toward.
+      if(peek>1){
+        const brim=peek-1;
+        box(8,2,3+brim,4,'k');r(9,3,1+brim,1,'g');r(9,4,brim,1,'j')
+      }
+      c.restore();
+      c.save();c.translate(lag,-24-dip);pack();c.restore();
+      const palm=lag-9+round(peek*.64),y=-12-peek;
+      link(-10,-15-dip,palm,y,6,'k');link(-10,-15-dip,palm,y,4,'g');
+      link(-11,-15-dip,palm-1,y-1,2,'m');
+      box(palm-2,y-2,6,5,'k');r(palm-1,y-1,4,3,'i');r(palm-1,y-1,3,2,'a');
+      c.restore();
+      return can
+    }
     box(-w-2,top+2,2*w+4,6,'k',2);
     // Arms move opposite their corresponding legs.
     for(const side of [-1,1]){
@@ -496,6 +533,17 @@ var person = (() => {
     const key='stride:'+mode+':'+frame+':'+lean+':'+brake+':'+launch;
     let art=cache.get(key);
     if(!art){art=sprite('hero',mode,frame,0,{lean,brake,launch});cache.set(key,art)}
+    ctx.save();ctx.imageSmoothingEnabled=false;
+    ctx.drawImage(art,Math.round(x-25*scale),Math.round(y-46*scale),Math.round(52*scale),Math.round(50*scale));
+    ctx.restore()
+  };
+  person.peek=function(ctx,x,y,t,side,lean=0,scale=1){
+    const peek=Math.round(Math.max(0,Math.min(1,lean))*6);
+    if(!peek)return person(ctx,x,y,'hero',t,0,0,scale);
+    const turn=side<0?-1:1,frame=Math.floor(t*1.6)&1;
+    const key='peek:'+turn+':'+peek+':'+frame;
+    let art=cache.get(key);
+    if(!art){art=sprite('hero',0,frame,turn,{peek});cache.set(key,art)}
     ctx.save();ctx.imageSmoothingEnabled=false;
     ctx.drawImage(art,Math.round(x-25*scale),Math.round(y-46*scale),Math.round(52*scale),Math.round(50*scale));
     ctx.restore()
