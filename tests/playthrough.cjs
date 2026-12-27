@@ -10,6 +10,7 @@
 //   WRONG=all WRONGLANE=1 DELAYLOOKUP=1 TRAYINTERRUPT=1 MODES=normal node tests/playthrough.cjs
 //   CITY=wuhan LIFT=1 IMAGES=1 JSON=out.json node tests/playthrough.cjs
 //   WORKER=1 PACK=101 node tests/playthrough.cjs
+//   ONE_THUMB=1 MODES=normal node tests/playthrough.cjs
 //   WORKER=1 SPILL=1 IMAGES=1 MODES=normal SIZES=320x568 CITY=shanghai node tests/playthrough.cjs
 //   WORKER=1 CUPINTERRUPT=1 MODES=normal CITY=beijing node tests/playthrough.cjs
 //   WORKER=1 PACK=110 JAM=1 REPLY=later SWIPE=1 MODES=normal node tests/playthrough.cjs
@@ -291,7 +292,8 @@ function run(city,mode,seed,width,height){
   assert.equal(a.events.filter(e=>e.name==='excuse').length,1);
  }
  if(env.DOOR_CLIP)return require('./door-clip.cjs')({el,g,draw,excuse,rail,touch,tick,output:env.DOOR_CLIP});
- const beats=[];
+ const beats=[],oneThumb=env.ONE_THUMB==='1';
+ let pressure=0;
  function squeeze(){
   const beat=g.opening.beat;
   if(beat!==beats.at(-1)){
@@ -299,15 +301,18 @@ function run(city,mode,seed,width,height){
    beats.push(beat);
    save('squeeze-'+beat);
   }
-  assert.equal(g.doorAim,beat===1?180:goal);
-  if(beat<3){
-   assert(!el.opening.hidden,'missing swipe target');
-   const marker=50+parseFloat(el.opening.style.left)*260/100;
-   assert(Math.abs(marker-g.doorAim)<1,'green marker does not match the opening');
+  assert.equal(g.doorAim,goal,'the gesture does not reverse when the bag rocks back');
+  assert(el.opening.hidden,'no precision target in the carriage');
+  assert.equal(state().movePointer?.id,4,'keep the same finger on the rail');
+  assert(g.forward);
+  if(beat>0)assert(g.opening.committed);
+  if(g.opening.committed){
+   const percent=parseFloat(el.thumb.style.left);
+   assert(percent>=pressure&&percent<=100,'the squeeze bar must not rewind');
+   assert(Math.abs(percent-100*g.doorProgress)<1,'bar should show effort instead of the steering position');
+   pressure=percent
   }
-  if(beat>0)assert.equal(state().movePointer?.id,4,'keep the same finger on the rail');
-  aim(g.doorAim);
-  assert(g.forward&&Math.abs(g.tx-g.doorAim)<1,'swipe missed the opening');
+  if(oneThumb)assert(!g.holding&&state().actionPointer===null)
  }
  const id=()=>state().game.city?.id||'shanghai';
  assert.equal(id(),city,'wrong city');
@@ -330,10 +335,18 @@ function run(city,mode,seed,width,height){
  try{
   tap('world');tick(450);assert.equal(g.t,0);assert.equal(g.z,0);assert.equal(g.forward,false);
   save('start');excuse();tick(80);save('shout');
-  assert(el.reader.hidden&&!el.opening.hidden);
+  assert(el.reader.hidden&&el.opening.hidden);
   assert.notEqual(el.actLabel.textContent,'借过！');
+  // Keep the finger still for all three beats. The fast route presses the
+  // open side directly. A single-thumb player nudges once from the middle.
+  if(oneThumb){
+   const middle=rail.left+rail.width/2;
+   touch('forward','down',4,middle);tick(70);
+   touch('forward','move',4,middle+g.opening.side*20*ratio)
+  }else aim(goal);
   squeeze();
-  assert(g.holding&&state().actionPointer===5,'second finger now controls sprint');
+  if(!oneThumb)assert(g.holding&&state().actionPointer===5,'second finger now controls sprint');
+  let settled=false;
   for(let n=0;n<1500&&!g.outcome;n++){
    tick(+(env.STEP||60));
    const signature=[g.stage,g.landmark,g.caught?.type,g.fall?.water,g.block?.type,g.focus,g.lane,g.needs,g.ride?.lane,g.fork?.kind,g.detouring].join('/');
@@ -341,6 +354,15 @@ function run(city,mode,seed,width,height){
    previous=signature;
    if(g.outcome)break;
    if(g.inDoor){squeeze();continue}
+   if(oneThumb&&!settled){
+    assert.equal(state().movePointer?.id,4);
+    assert(g.forward&&!g.holding);
+    // Test the hand-off after the last row, before the first crossing.
+    if(g.z<265)continue;
+    assert(Math.abs(g.x-180)<8,'carriage push leaked into platform steering');
+    assert.equal(g.bump,0,'hit a passenger leaving the carriage');
+    save('platform');settled=true
+   }
    if(g.tour){
     const v=g.tour,m=v.route;
     if(v.break){save('stop-'+v.break.kind);continue}
@@ -568,6 +590,7 @@ function run(city,mode,seed,width,height){
   if(!env.QUIET)console.log(g.outcome,city,mode,width,g.seed,'time',elapsed,'limit',g.limit,'margin',margin,'ticket',g.ticketGate,'bumps',g.bump,'events',events.join(' '));
   assert.equal(state().mode,'result');
   assert.equal(g.outcome,'win','failed to finish '+prefix);
+  if(oneThumb)assert(settled);
   assert.deepEqual(beats,[0,1,2,3],'lean out, tuck the pack, push through, then clear the door');
   assert.equal(events.filter(name=>name==='door').length,1);
   assert(paused&&interrupted&&looked&&(choices>0||totalPassages>=3));

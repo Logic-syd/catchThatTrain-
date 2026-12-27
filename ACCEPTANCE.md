@@ -233,3 +233,12 @@ MENU=1 SERIES=1 SIZES=320x568 MODES=normal node tests/playthrough.cjs
 - 从办公室完整出发用 `?role=worker&station=shanghai&start=metro`。独立体验入口 `?start=coffee` 和 `?start=coffee&at=ticket` 直接排在安检台或正确检票口。首次触摸后才走表，试玩不计最佳成绩、年货与通关记录，回选站再开始恢复完整行程。
 - `node --test tests/*.test.cjs` 通过 266 项。三章各六站两难度、连续换站和直达共 57 局。另跑 `WORKER=1 DRAW=none TIMEOUT=0 node tests/playthrough.cjs` 与加上 `SPILL=1` 的版本，覆盖两种屏宽、两档难度和六站。设置 `CUPINTERRUPT=1` 可检查取消、暂停及中途看手机。模拟触控和画布回放不覆盖微信真机。
 - 复现静音操作演示时，以 `WORKER=1 CITY=shanghai SIZES=320x568 MODES=normal TIMEOUT=0 CUP_CLIP=/tmp/cup-0 node tests/playthrough.cjs` 生成第一组帧。第二组增加 `SPILL=1` 并改用空目录 `/tmp/cup-1`。按顺序拼接，以每秒 20 帧编码为 `dist/work-coffee.mp4`。上下说明条与触摸白圈仅供演示。视频不在游戏内预加载。
+
+# V47 · 单指挤出车门
+
+- 三个角色在车厢里都只需喊一次「借过！」。蓝键上任意点起手，朝空隙轻推一次，或者直接按在空隙一侧。触点允许滑出轨道。人群让开、箱子回顶、收肩绕行、迈过门槛依次发生。按住前进才会继续挤，单手即可完成，冲刺可选。
+- 方向一经确认，车厢里的指示箭头就收起。蓝键上的金条随脚步和肩部动作填满。松手、取消触摸或暂停不会重置进度，再按住即可继续。走表期间等得再久也无需重喊。门槛前没有确定方向时，拇指停在中间可等待提示，主动冲撞仍会被人挡住。
+- 站台不继承挤车门时的侧向输入。人和行李完全绕过最后一名乘客再回到中线，后续转向交还滑轨。打工人的咖啡和箱子、游客的手提箱过门槛时不再换手。
+- `?start=door&station=shanghai` 直接体验打工人下车，跳过公司选择，不计通关、年货与最佳成绩。返回选站可重新从公司出发。正式行程的时间、闸机和安检流程保持不变。
+- `node --test tests/*.test.cjs` 共 271 项通过。三角色各六站两档难度、连续换站和直达共 57 局。另以 `MODES=normal DRAW=none ONE_THUMB=1 node tests/playthrough.cjs` 和 `ONE_THUMB=0` 两种操作分别测试三个角色和两种屏宽，共 72 局。单指路线在车门阶段只轻推一次，不按冲刺。另测上海虹桥打工人车门直达入口全程。测试使用模拟触摸和游戏画布，不覆盖真机浏览器。
+- 在空目录输出帧，命令为 `WORKER=1 CITY=shanghai SIZES=320x568 MODES=normal DOOR_CLIP=/tmp/door-frames node tests/playthrough.cjs`。以每秒 20 帧编码为 `dist/door.mp4` 和 `dist/door.gif`。白圈标记模拟触点，底部为精简演示控件，游戏不预加载演示文件。

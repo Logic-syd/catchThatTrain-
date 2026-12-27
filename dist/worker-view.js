@@ -189,7 +189,7 @@ const workerView=(()=>{
   box(-8,-15,16,6,navy);
   const bob=motion?R(-Math.abs(pulse)*(a.running?2:1)):Math.floor(t*1.6)%2;
   const bodyY=-28+bob+bow+(pressing?2:0)+R(hurt*18);
-  const side=a.inDoor?a.opening.side*-1:1;
+  const side=a.luggageSide??1;
   const tight=a.inDoor||a.focus||a.onEscalator||a.climbing;
   const parked=w.coffee?.parked===true;
   const cupX=lean-side*(tight?16:19),cupY=bodyY+14+R(pulse*1.5);

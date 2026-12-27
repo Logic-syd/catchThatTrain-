@@ -215,16 +215,16 @@ class Workday {
   // On the crowded side, turn the suitcase in behind the runner before
   // it overlaps the walker. Keep the wheels visible at the floor seam.
   const narrow=!this.atJoint(a)&&a.waves.some(p=>p.part===a.stage&&p.state!=='gone'&&
-   p.state!=='hidden'&&p.x>a.x&&p.x-a.x<88&&p.z-a.z<92&&p.z-a.z>-70);
+   p.state!=='hidden'&&(p.x-a.x)*a.luggageSide>0&&Math.abs(p.x-a.x)<88&&p.z-a.z<92&&p.z-a.z>-70);
   this.tuck+=Math.min(1,dt*13)*((narrow?1:0)-this.tuck)
  }
  caseOffset(a){
   if(this.joint.jam)return this.joint.caughtX;
   const tight=a.inDoor||a.focus||a.onEscalator||a.climbing;
-  const side=a.inDoor?-a.opening.side:1;
+  const side=a.luggageSide??1;
   const step=a.speed>6?Math.sin(this.roll/30):0;
   const offset=side*(tight?11:15)+Math.round(this.sway*.38+step);
-  return side===1?Math.round(offset+(6-offset)*this.tuck):offset
+  return Math.round(offset+(side*6-offset)*this.tuck)
  }
  onPlate(a){
   // Same floor coordinates, case sway, sprite scale and axle as the art.

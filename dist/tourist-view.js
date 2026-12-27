@@ -101,7 +101,7 @@ const touristView=(()=>{
   const phase=pressing?t*13:w.roll/14,step=moving?Math.sin(phase):0,dash=a.running;
   const hurt=a.fall?Math.max(0,Math.min(1,a.fall.age/.26,(1.55-a.fall.age)/.85)):0;
   const bag=!a.belt&&!a.ride?.belt&&!a.tray;
-  const side=a.inDoor?-a.opening.side:1;
+  const side=a.luggageSide??1;
   const idle=!moving&&w.band>=2;
   const lower=R((moving?-Math.abs(step)*(dash?2:1):Math.sin(t*3)*.65)+hurt*15+
     (idle||pressing?2:0)+(a.onEscalator?2:0)+bow+(w.break?.kind==='wheel'?9:0));

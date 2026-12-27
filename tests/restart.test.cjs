@@ -137,7 +137,7 @@ test('a real departure accepts either touch order for sprint after shouting', ()
   }
 });
 
-test('mobile metro entry waits for the shout, preserves the crowd and requires an out-in-out swipe to leave', () => {
+test('mobile metro entry waits for the shout, preserves the crowd and accepts a single short nudge', () => {
   const ui = boot(505, undefined, () => 12, '?start=metro');
   const g = ui.inspect().game;
   assert.equal(g.needs, 'excuse');
@@ -148,7 +148,7 @@ test('mobile metro entry waits for the shout, preserves the crowd and requires a
   assert.equal(g.t, 0);
   ui.tap('act');
   ui.tick(400);
-  assert.ok(ui.hidden('reader') && !ui.hidden('opening'));
+  assert.ok(ui.hidden('reader') && ui.hidden('opening'));
   assert.equal(g.z, 0);
   const snapshot = JSON.stringify([g.t, g.opening, g.waves]);
   ui.win.send('pagehide');
@@ -157,21 +157,52 @@ test('mobile metro entry waits for the shout, preserves the crowd and requires a
   ui.click('resume');
   assert.equal(JSON.stringify([g.t, g.opening, g.waves]), snapshot);
   ui.touch('forward', 'down', 1);
-  ui.elements.forward.send('pointermove', '', {pointerId:1, clientX:130 + g.opening.side * 64});
+  ui.elements.forward.send('pointermove', '', {pointerId:1, clientX:130 + g.opening.side * 20});
   ui.tick(850);
-  ui.tick(900);
-  assert.ok(g.inDoor && !ui.hidden('opening') && !g.bump);
+  assert.ok(g.inDoor && ui.hidden('opening') && !g.bump && g.opening.committed);
+  assert.ok(ui.elements.play.classList.contains('pushing'));
+  assert.equal(ui.text('moveLabel'),'按住挤出去');
+  const progress=parseFloat(ui.elements.thumb.style.left);
+  assert(progress>10&&progress<70);
+  ui.tick(400);
+  assert(parseFloat(ui.elements.thumb.style.left)>progress);
+  for(let i=0;i<80&&g.z<254;i++)ui.tick(50);
+  assert.equal(g.events.filter(e=>e.name==='door').length,1);
+  assert.ok(!g.inDoor && !g.bump && g.forward && !g.holding);
+  assert(!ui.elements.play.classList.contains('pushing'));
+  assert.equal(g.tx,180);assert.equal(g.x,180);
+});
+
+test('one thumb can start on either side, rest, resume, and guide the first step off the train',()=>{
+ for(const seed of [500,505])for(const offset of [-110,0,110]){
+  const ui=boot(seed,undefined,()=>12,'?start=metro'),g=ui.inspect().game;
+  const side=g.opening.side,down=130+side*offset;
+  const pad=(event,x)=>ui.elements.forward.send('pointer'+event,'',{pointerId:1,clientX:x});
+  ui.tap('act');ui.tick(500);
+  pad('down',down);ui.tick(600);
+  if(offset<=0){
+   assert(!g.opening.committed&&!g.bump&&g.inDoor);
+   pad('move',down+side*20);ui.tick(150);
+  }
+  assert(g.opening.committed);
+  for(let i=0;i<30&&g.opening.beat<1;i++)ui.tick(50);
   assert.equal(g.opening.beat,1);
-  assert.equal(ui.elements.opening.style.left,'50%');
-  assert.match(ui.text('moveLabel'), /收肩/);
-  ui.elements.forward.send('pointermove', '', {pointerId:1, clientX:130});
-  ui.tick(950);
-  assert.equal(g.opening.beat,2);
-  assert.match(ui.text('moveLabel'), /挤/);
-  ui.elements.forward.send('pointermove', '', {pointerId:1, clientX:130 + g.opening.side * 64});
-  ui.tick(900);
-  ui.tick(850);
-  assert.ok(g.z > 178 && ui.hidden('opening') && !g.bump);
+  pad('cancel',down);ui.tick(100);
+  const stopped=[g.z,g.x,g.doorProgress];
+  for(let i=0;i<4;i++)ui.tick(850);
+  assert.deepEqual([g.z,g.x,g.doorProgress],stopped);
+  assert.match(ui.text('moveLabel'),/接着挤/);
+  assert(!g.forward&&!g.holding&&!g.needs);
+  pad('down',down);
+  for(let i=0;i<90&&g.z<252;i++)ui.tick(50);
+  assert.equal(g.x,180);assert(!g.inDoor&&!g.bump&&g.forward);
+  pad('move',down-side*4);ui.tick(25);
+  assert.equal(g.tx,180,'thumb wobble at the door should not send the runner into a wall');
+  const direction=offset>0?-side:side;
+  pad('move',130+direction*70);ui.tick(25);
+  assert.equal(g.tx,180+direction*70,'ordinary steering resumes on the very next deliberate slide');
+  pad('up',130+direction*70);assert(!g.forward)
+ }
 });
 
 test('fork signs wait for a fresh tap after using the phone or returning from pause', () => {
@@ -791,8 +822,8 @@ test('First visit opens the title scene, one tap starts the metro and the first 
  assert.equal(game.t,0);assert.equal(game.needs,'excuse');
  assert(ui.hidden('firstTip'));assert.match(ui.text('hint'),/右下角喊借过/);
  ui.tap('act');ui.tick(100);
- assert(game.t>0);assert(!ui.hidden('firstTip'));assert(!ui.hidden('opening'));
- assert.match(ui.text('hint'),/按住蓝轨往[左右]滑到绿线/);
+ assert(game.t>0);assert(!ui.hidden('firstTip'));assert(ui.hidden('opening'));
+ assert.match(ui.text('hint'),/按住蓝键往[左右]轻推/);
  ui.touch('forward','down',1);ui.tick(80);assert(ui.hidden('firstTip'));ui.touch('forward','up',1);
  ui.click('pause');ui.click('retry');assert(ui.hidden('firstTip'));
  const reopened=front(storage);
@@ -825,16 +856,15 @@ test('The door asks for a tap, then a swipe, even when the device reports zero t
   assert(!ui.elements.act.classList.contains('guide'));
   assert.equal(g.events.filter(e=>e.name==='excuse').length,1);
   assert(!ui.elements.play.classList.contains('asking'));
-  assert(!ui.hidden('firstTip')&&!ui.hidden('opening')&&ui.hidden('reader'));
-  assert.equal(ui.text('moveLabel'),'按住往'+(g.opening.side===1?'右':'左')+'滑');
+  assert(!ui.hidden('firstTip')&&ui.hidden('opening')&&ui.hidden('reader'));
+  assert.equal(ui.text('moveLabel'),'按住往'+(g.opening.side===1?'右':'左')+'挤');
   ui.click('pause');ui.tick(3600);assert(ui.hidden('firstTip'));
   ui.click('resume');assert(!ui.hidden('firstTip'));
   for(let i=0;i<4;i++)ui.tick(780);
-  assert.equal(g.needs,'excuse');assert(ui.hidden('reader')&&ui.hidden('opening')&&ui.hidden('firstTip'));
-  assert.match(ui.text('hint'),/点.*右下角.*借过/);
-  ui.tap('act');ui.tick(60);
-  assert(!ui.hidden('opening')&&ui.hidden('reader'));assert.equal(g.z,0);
-  assert.equal(g.events.filter(e=>e.name==='excuse').length,2)
+  assert.equal(g.needs,'');assert(ui.hidden('reader')&&ui.hidden('opening')&&!ui.hidden('firstTip'));
+  assert.match(ui.text('hint'),/按住蓝键往[左右]轻推/);
+  assert.equal(g.z,0);
+  assert.equal(g.events.filter(e=>e.name==='excuse').length,1)
  }
 });
 test('Help is optional and returns to the title without starting or consuming a challenge',()=>{
@@ -1686,5 +1716,33 @@ test('coffee links start on touch, handle two fingers and leave first-run guidan
   assert.notEqual(ui.inspect().game.seed,g.seed);
   for(const key of ['hq-welcome-v1','worker-cleared','worker-gifts','worker-run-shanghai-54','hq-home-trip-v1'])assert(!store.has(key),key);
   ui.click('pause');ui.click('menu');ui.click('go');assert.equal(ui.inspect().mode,'packing')
+ }
+});
+
+test('the worker door preview skips packing, keeps the luggage on one side and never replaces full-run progress',()=>{
+ for(const seed of [500,505]){
+  const store=new Map(),storage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)};
+  const ui=boot(seed,storage,()=>12,'?start=door',true);
+  const g=ui.inspect().game;
+  assert.equal(g.workerPreview,'door');
+  assert(g.inDoor&&g.work&&g.work.coffee&&!g.work.coffee.parked);
+  assert.equal(g.needs,'excuse');
+  const side=g.doorDir;
+  ui.tap('act');ui.tick(100);
+  const slide=(type,delta)=>ui.elements.forward.send('pointer'+type,'',{pointerId:6,clientX:130+delta*side});
+  slide('down',0);slide('move',21);slide('move',0);
+  for(let i=0;i<100&&g.z<252;i++){
+   ui.tick(50);
+   assert.equal(g.luggageSide,-side);
+   assert(g.work.caseOffset(g)*side<0,'suitcase jumped hands')
+  }
+  assert(!g.inDoor&&g.forward&&!g.holding);assert.equal(g.x,180);
+  slide('up',0);ui.click('pause');ui.click('retry');
+  const replay=ui.inspect().game;
+  assert.notEqual(replay.seed,g.seed);assert.equal(replay.needs,'excuse');
+  ui.tap('act');ui.tick(120);replay.outcome='win';replay.ticketGate='15A';ui.tick(80);
+  assert.equal(ui.inspect().mode,'result');assert.match(ui.text('best'),/车门试玩/);
+  for(const key of ['hq-welcome-v1','worker-cleared','worker-gifts','worker-run-shanghai-54','hq-home-trip-v1'])assert(!store.has(key),key);
+  ui.click('backHome');ui.click('go');assert.equal(ui.inspect().mode,'packing')
  }
 });

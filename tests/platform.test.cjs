@@ -2,36 +2,42 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { Rush } = require('../dist/game.js');
+const { Workday, Packing } = require('../dist/work.js');
+const { Tourist, NightTrip } = require('../dist/tourist.js');
 
 function run(seed, hour = 12) {
   const game = new Rush(seed, () => {}, 54, hour);
   game.crowdedRoute('full');
   return game;
 }
-// Check separation at every simulation step, including the return swipe.
+// Check separation at every simulation step, including the automatic shoulder turn.
 // A rider alongside the player is still solid after we pass their feet.
 function cabinFrame(g) {
   g.tick(1 / 120);
-  if (!g.inDoor) return;
+  if (g.z > 240) return;
   for (const p of g.opening.riders) {
     if (p.clearance && g.z <= p.z + 60)
       assert.ok((p.x - g.x) * p.dir >= p.clearance - 1e-6,
         p.kind + ' clearance at ' + g.z);
   }
-  const phone = g.waves.find(p => p.role === 'aisle');
-  const gap = phone.z - g.z;
-  if (gap - phone.rowOffset < 73 - 1e-6 && gap > -60)
-    assert.ok((g.x - phone.x) * g.opening.side >= phone.clearance - 1e-6,
-      'crossed the phone user at ' + g.z);
+  for (const p of g.waves) {
+    if (!p.cabin) continue;
+    const gap = p.z - g.z;
+    // The person making space is on the outside of the gap. The phone
+    // user, central rider and far doorpost must stay on the inside.
+    const side = p.role === 'yield' ? -g.opening.side : g.opening.side;
+    if (gap - p.rowOffset < 73 - 1e-6 && gap > -60)
+      assert.ok((g.x - p.x) * side >= p.clearance - 1e-6,
+        'crossed ' + p.role + ' at ' + g.z);
+  }
 }
 function advance(game, frames) {
   for (let i = 0; i < frames; i++) cabinFrame(game);
 }
-function followMarker(g, frames) {
-  for (let i = 0; i < frames; i++) {
-    if (g.inDoor) g.place(g.doorAim);
-    cabinFrame(g);
-  }
+// Pass the last rider's back, but stop before independent platform traffic.
+function clearDoor(g) {
+  for (let i = 0; i < 540 && g.z <= 240; i++) cabinFrame(g);
+  assert.ok(g.z > 240 && !g.inDoor);
 }
 
 for (const seed of [500, 505]) {
@@ -55,66 +61,69 @@ for (const seed of [500, 505]) {
     advance(g, 24);
     assert.equal(m.push, partial);
     g.setForward(true);
-    followMarker(g, 380);
+    clearDoor(g);
     assert.equal(g.bump, 0);
     assert.equal(g.landmark, '地铁站台');
     assert.ok((luggage.x - luggage.x0) * m.side > 50);
     assert.ok((door.x - door.x0) * m.side >= 58);
   });
 
-  test('one held finger steers out, in and out again, seed ' + seed, () => {
+  test('one directional push holds through all three shoulder movements, seed ' + seed, () => {
     const g = run(seed), m = g.opening, side = 180 + m.side * 66;
     assert.ok(g.interact('excuse'));
     assert.equal(m.beat, 0);
-    assert.equal(g.doorAim, side);
     g.setForward(true);
+    g.place(side);
     const marks = [m.beat];
-    // Single finger, 60 move events/s. It takes half a second to slide
-    // between centre and the green mark. Never lift or press sprint.
-    let thumb = 180;
-    for (let i = 0; i < 600 && g.inDoor; i++) {
-      const expected = m.beat === 1 ? 180 : side;
-      assert.equal(g.doorAim, expected);
-      if (i % 2 === 0) {
-        thumb += Math.max(-2, Math.min(2, expected - thumb));
-        g.place(thumb);
-      }
+    // No repeated pointermove, sprint, return swipe or second press.
+    for (let i = 0; i < 480 && g.inDoor; i++) {
+      assert.equal(g.doorAim, side);
+      assert.equal(g.doorDir, m.side);
+      const progress = g.doorProgress;
       cabinFrame(g);
+      assert.ok(g.doorProgress >= progress && g.doorProgress <= 1);
       if (marks.at(-1) !== m.beat) marks.push(m.beat);
     }
     assert.deepEqual(marks, [0, 1, 2, 3]);
+    assert.equal(g.doorProgress, 1);
     assert.ok(!g.inDoor && g.z >= 178);
     assert.equal(g.bump, 0);
     assert.equal(g.events.filter(e => e.name === 'door').length, 1);
   });
 
-  test('the case pushes back, but the shoulder only turns on input, seed ' + seed, () => {
-    const g=run(seed),m=g.opening,bag=m.riders.find(p=>p.kind==='case'&&p.clearance);
-    g.interact('excuse');g.setForward(true);g.place(g.doorAim);
-    for(let i=0;i<120&&!m.beat;i++)cabinFrame(g);
-    assert.equal(m.beat,1);
-    const before={bag:bag.x,x:g.x,z:g.z};
-    for(let i=0;i<32;i++)cabinFrame(g);
-    assert.ok((before.bag-bag.x)*m.side>15&&(before.x-g.x)*m.side>15);
-    assert.equal(g.z,before.z);
-    assert.equal(g.doorDir,-m.side);
-    assert.equal(g.shoulderDir,m.side);
-    g.place(g.doorAim);cabinFrame(g);
-    assert.equal(g.shoulderDir,-m.side);
+  test('the case still pushes back and the shoulder turns without reversing input, seed ' + seed, () => {
+    const g = run(seed), m = g.opening;
+    const bag = m.riders.find(p => p.kind === 'case' && p.clearance);
+    g.interact('excuse');
+    g.setForward(true);
+    g.place(g.doorAim);
+    for (let i = 0; i < 150 && !m.beat; i++) cabinFrame(g);
+    assert.equal(m.beat, 1);
+    const before = {bag: bag.x, x: g.x, z: g.z};
+    for (let i = 0; i < 120 && m.beat === 1 && m.tuck < .65; i++) cabinFrame(g);
+    assert.ok(m.tuck > 0 && m.tuck < 1);
+    assert.ok((before.bag - bag.x) * m.side > 15 && (before.x - g.x) * m.side > 15);
+    assert.ok(g.z < before.z + 10);
+    assert.equal(g.doorDir, m.side);
+    assert.equal(g.shoulderDir, -m.side);
     g.setForward(false);
-    const paused=[g.z,g.x,m.tuck,bag.x];
-    advance(g,100);
-    assert.deepEqual([g.z,g.x,m.tuck,bag.x],paused);
-    g.setForward(true);followMarker(g,360);
-    assert(!g.inDoor&&!g.bump);
+    // Let the case settle against the player's now-stationary shoulder.
+    cabinFrame(g);
+    const paused = [g.z, g.x, m.tuck, bag.x];
+    advance(g, 100);
+    assert.deepEqual([g.z, g.x, m.tuck, bag.x], paused);
+    g.setForward(true);
+    clearDoor(g);
+    assert.equal(g.bump, 0);
   });
 
   test('recentring on the platform keeps the pack clear without a rear grab, seed ' + seed, () => {
     const g=run(seed), middle=g.waves.find(p=>p.role==='centre');
     g.interact('excuse');g.setForward(true);
-    for(let i=0;i<400&&g.inDoor;i++)followMarker(g,1);
+    g.place(g.doorAim);
+    for(let i=0;i<400&&g.inDoor;i++)cabinFrame(g);
     assert.ok(!g.inDoor);
-    g.place(180);
+    assert.equal(g.tx, 180);
     for(let i=0;i<96;i++){
       g.tick(1/120);
       if(g.z<middle.z+60)assert.ok(Math.abs(g.x-middle.x)>=middle.clearance-1e-6);
@@ -123,31 +132,36 @@ for (const seed of [500, 505]) {
     assert.equal(g.x,180);
   });
 
-  test('holding one edge stalls, a full return swipe also needs a second push, seed ' + seed, () => {
-    const g = run(seed), m = g.opening;
-    assert.ok(g.interact('excuse'));
+  test('releasing, waiting and resuming never need a second directional push, seed ' + seed, () => {
+    for (const phase of ['push', 'tuck', 'drive']) {
+      const g = run(seed), m = g.opening;
+      assert.ok(g.interact('excuse'));
+      g.setForward(true);
+      g.place(180 + m.side * 130);
+      for (let i = 0; i < 480 && m[phase] < .25; i++) cabinFrame(g);
+      assert.ok(m.committed && m[phase] >= .25 && m[phase] < 1);
+      const progress = () => [g.z, m.beat, m.push, m.tuck, m.drive, g.doorProgress];
+      g.setForward(false);
+      const stopped = progress();
+      advance(g, 420);
+      assert.deepEqual(progress(), stopped);
+      assert.ok(m.committed && !g.events.some(e => e.name === 'door'));
+      g.setForward(true);
+      clearDoor(g);
+      assert.equal(g.bump, 0);
+      assert.equal(g.events.filter(e => e.name === 'door').length, 1);
+    }
+  });
+
+  test('a resting thumb can wait for the cue without hitting anyone, seed ' + seed, () => {
+    const g = run(seed);
+    g.interact('excuse');
     g.setForward(true);
-    g.place(180 + m.side * 130);
-    advance(g, 300);
-    assert.equal(m.beat, 1);
-    assert.equal(g.doorAim, 180);
-    assert.ok(g.inDoor && Math.abs(g.z - 36) < 1 && g.speed === 0);
-    assert.equal(g.bump, 0);
-    g.place(180 - m.side * 130);
-    advance(g, 240);
-    assert.equal(m.beat, 2);
-    assert.equal(g.doorAim, 180 + m.side * 66);
-    assert.ok(g.inDoor && Math.abs(g.z - 70) < 1 && g.speed === 0);
-    assert.equal(g.bump, 0);
-    assert.ok(!g.events.some(e => e.name === 'door'));
-    const stopped = g.z;
-    g.setForward(false);
-    followMarker(g, 120);
-    assert.equal(g.z, stopped);
-    assert.equal(m.beat, 2);
-    g.setForward(true);
-    followMarker(g, 240);
-    assert.ok(!g.inDoor);
+    g.place(180);
+    advance(g, 420);
+    assert.ok(g.inDoor && !g.bump && !g.opening.committed && !g.speed);
+    g.place(g.doorAim);
+    clearDoor(g);
     assert.equal(g.bump, 0);
   });
 
@@ -164,7 +178,7 @@ for (const seed of [500, 505]) {
     assert.equal(g.events.filter(e => e.name === 'door').length, 0);
   });
 
-  test('the crowd stays put until asked and closes only an unused gap, seed ' + seed, () => {
+  test('one shout keeps the gap open even if the player takes time to start, seed ' + seed, () => {
     const g = run(seed), m = g.opening;
     g.place(180 + m.side * 64);
     g.setForward(true);
@@ -181,18 +195,19 @@ for (const seed of [500, 505]) {
     assert.equal(m.space, 1);
     advance(g, 360);
     assert.equal(g.z, z);
-    assert.equal(m.space, 0);
-    assert.equal(g.needs, 'excuse');
-    assert.ok(g.interact('excuse'));
+    assert.equal(m.space, 1);
+    assert.ok(!m.committed);
+    assert.notEqual(g.needs, 'excuse');
+    assert.equal(g.interact('excuse'), false);
     g.setForward(true);
-    followMarker(g, 75);
+    g.place(g.doorAim);
+    advance(g, 75);
     assert.ok(g.z > z && g.inDoor);
     g.setForward(false);
     advance(g, 420);
     assert.equal(m.space, 1);
     g.setForward(true);
-    followMarker(g, 240);
-    assert.ok(!g.inDoor && g.z > 178);
+    clearDoor(g);
     assert.equal(g.events.filter(e => e.name === 'door').length, 1);
   });
 
@@ -205,23 +220,45 @@ for (const seed of [500, 505]) {
     advance(g, 240);
     assert.ok(g.inDoor && g.block && g.opening.tugged);
     assert.equal(g.bump, 1);
-    followMarker(g, 300);
-    assert.ok(!g.inDoor && g.z > 180);
+    assert.ok(!g.opening.committed);
+    g.place(g.doorAim);
+    clearDoor(g);
     assert.equal(g.bump, 1);
   });
 }
 
-test('both edges of the green marker and a full swipe clear the last shoulder', () => {
-  for (const seed of [500,501,502,504,505,506]) for (const aim of [51,66,81,130]) {
+test('short and full swipes clear the last shoulder without precise aiming', () => {
+  for (const seed of [500,501,502,504,505,506]) for (const aim of [25,51,66,81,130]) {
     const g = run(seed);
     g.interact('excuse');
     g.setForward(true);
     g.setHold(true);
-    for (let i = 0; i < 360; i++) {
-      g.place(g.opening.beat === 1 ? 180 : 180 + g.opening.side * aim);
-      cabinFrame(g);
+    g.place(180 + g.opening.side * aim);
+    clearDoor(g);
+    assert.equal(g.bump, 0, 'seed ' + seed + ', aim ' + aim);
+  }
+});
+
+test('luggage carriers can hold the initial push all the way through without sprinting', () => {
+  for (const seed of [500, 505]) for (const role of ['worker', 'tourist']) {
+    const g = run(seed);
+    if (role === 'worker') {
+      const pack = new Packing(g.city);
+      [true, false, true].forEach((value, i) => pack.choose(i, value));
+      new Workday(g, pack);
+    } else {
+      const trip = new NightTrip(g.city);
+      trip.act('watch');
+      trip.tick(2.2);
+      trip.act('shutter');
+      assert.ok(trip.ready);
+      new Tourist(g, trip);
     }
-    assert.ok(g.z > 240 && g.bump === 0, 'seed ' + seed + ', aim ' + aim);
+    g.interact('excuse');
+    g.setForward(true);
+    g.place(g.doorAim);
+    clearDoor(g);
+    assert.equal(g.bump, 0, role + ' failed to leave carriage, seed ' + seed);
   }
 });
 

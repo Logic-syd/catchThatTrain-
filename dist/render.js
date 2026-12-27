@@ -900,18 +900,18 @@ const art=(()=>{
     for(let i=0;i<8;i++)r(tail-8+i,v+15+i,17-i*2,1,ink);
     for(let i=0;i<6;i++)r(tail-6+i,v+13+i,13-i*2,1,white)
    }
-   // The person, the intended shoulder and the thumb marker switch
-   // together. Keep the platform and door sign clear throughout.
+   // The arrow asks for one push. Once the shoulder is in, the
+   // suitcase and the sweat drop tell the rest of the story.
    const m=a.opening,d=a.doorDir;
    const motion=!reducedMotion?.matches;
    if(m.beat<3){
     const pulse=motion?Math.sin(t*12):0;
     const u=x+d*(33*view.zoom+3*pulse),v=hy-8;
-    for(const offset of [0,14])for(let i=-5;i<=5;i++){
+    if(!m.committed)for(const offset of [0,14])for(let i=-5;i<=5;i++){
      const px=u+d*(offset-2*Math.abs(i)),py=v+i*2;
      r(px-5,py-2,11,6,ink)
     }
-    for(const offset of [0,14])for(let i=-5;i<=5;i++){
+    if(!m.committed)for(const offset of [0,14])for(let i=-5;i<=5;i++){
      const px=u+d*(offset-2*Math.abs(i)),py=v+i*2;
      r(px-3,py,7,2,offset?mint:white)
     }

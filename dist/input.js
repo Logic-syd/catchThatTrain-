@@ -10,7 +10,8 @@ let started=false,finishAt=0,shownReader=null,idle=0;
 let teachSwipe=false;
 const options=window.location?.search?new URLSearchParams(window.location.search):null;
 const entry=options?.get('start'),classic=options?.get('view')==='top';
-const direct=['metro','rush','escalator','hall','coffee'].includes(entry);
+const workerScene=entry==='coffee'?(options.get('at')==='ticket'?'ticket':'security'):entry==='door'?'door':null;
+const direct=!!workerScene||['metro','rush','escalator','hall'].includes(entry);
 const tripKey='hq-home-trip-v1';
 const stillHome=window.matchMedia?.('(prefers-reduced-motion: reduce)');
 stillHome?.addEventListener?.('change',()=>{lastPaint=-100});
@@ -18,7 +19,7 @@ let prefs=null;
 if(!direct)try{prefs=JSON.parse(localStorage.getItem(tripKey))}catch{}
 const requested=options?.get('station')??prefs?.station;
 let selected=typeof requested==='string'&&Object.hasOwn(CITIES,requested)?CITIES[requested]:CITIES.shanghai;
-const requestedRole=entry==='coffee'?'worker':entry==='rush'||entry==='escalator'||entry==='hall'?'student':options?.get('role')??prefs?.role;
+const requestedRole=workerScene?'worker':entry==='rush'||entry==='escalator'||entry==='hall'?'student':options?.get('role')??prefs?.role;
 let worker=requestedRole==='worker',tourist=requestedRole==='tourist';
 if(prefs?.tight===true)limit=45;
 const activeRole=()=>worker?'worker':tourist?'tourist':'student';
@@ -258,6 +259,7 @@ function sprintLabel(a){
   const queue=g.qs[g.single?g.direct:a.lane];
   return ['冲刺',queue.remaining.length?'正在排队':'过闸后可用']
  }
+ if(a.inDoor&&!a.holding)return ['按住冲刺','挤得更快'];
  if(a.stage===3&&a.running)return [a.strideLoad<.95?'加速中':'全速跑','松开减速'];
  if(a.running)return ['冲刺中','松开蓄力'];
  if(!a.forward)return [a.holding?'已按住':'按住冲刺','同时按前进'];
@@ -661,26 +663,27 @@ function update(){
  const asking=a.needs==='excuse'&&!phone.open&&!phone.call;
  const door=a.inDoor&&a.opening.called!=null;
  const seam=a.work?.atJoint(a)&&!a.work.locked;
- target.hidden=!a.precision&&!door&&!seam;
+ target.hidden=!a.precision&&!seam;
  if(seam)target.style.left=((a.work.plateAim-50)*100/260)+'%';
  el('play').classList.toggle('asking',asking);
+ const pushing=door&&a.opening.committed;
  el('play').classList.toggle('squeezing',door);
+ el('play').classList.toggle('pushing',pushing);
+ el('play').classList.toggle('gapLeft',door&&a.doorDir<0);
  if(door){
-  target.style.left=((a.doorAim-50)*100/260)+'%';
-  // The demo and the actual landing zone share one rail coordinate.
-  if(teachSwipe)el('firstTip').style.setProperty?.('--aim',target.style.left);
-  if(a.forward)teachSwipe=false
+  if(teachSwipe)el('firstTip').style.setProperty?.('--aim',a.doorDir<0?'30%':'70%');
+  if(pushing)teachSwipe=false
  }
- el('firstTip').hidden=!teachSwipe||!door||phone.open||mode!=='run';
+ el('firstTip').hidden=!teachSwipe||!door||a.forward||phone.open||mode!=='run';
  if(a.precision)target.style.left=((a.gate.xs[a.gate.direct]-50)*100/260)+'%';
  const direction=door?(a.doorDir===1?'右':'左'):'';
- const slide=door&&a.opening.beat<3?'往'+direction+(a.opening.beat===1?'收肩':'挤'):'继续往前';
- const moveLabel=door?slide:seam?'滑向绿线':a.stage===3&&a.speed>HALL.jog+8?'松开急停':'左右滑动';
+ const slide=pushing?(a.forward?'按住挤出去':'按住接着挤'):'按住往'+direction+'挤';
+ const moveLabel=seam?'滑向绿线':a.stage===3&&a.speed>HALL.jog+8?'松开急停':'左右滑动';
  setText(el('moveLabel'),a.tour?.break?'稍等一下':a.tour?.route.reading?'正在认路':a.work?.locked?(a.work.job?'等发完再走':a.work.call?'先接或挂断':'先提箱子'):a.work?.coffee?.scene?(a.work.coffee.wipe?'正在擦拭':a.work.coffee.scene==='cup'?'安检台前':'检票口前'):a.tray?(a.profile?'放稳行李':'按住放包'):a.floorCheck?'确认楼层':a.ride?.lift?'直梯上行':a.stage>=3&&!a.ticketGate&&(a.fork||a.recheck)?'先查手机':a.fork?'点上方路牌':
-  a.caught?.encounter.brief?'被拽住了':a.caught?(a.caught.encounter.reply==null?'先道歉':'鞠躬中'):a.onEscalator?(a.ride.walking?'向上走':'随梯上行'):!a.forward?(door?'按住往'+direction+'滑':'按住前进'):a.locked?'保持按住':a.precision?'对准绿线':a.focus?'滑动选路':moveLabel);
+  a.caught?.encounter.brief?'被拽住了':a.caught?(a.caught.encounter.reply==null?'先道歉':'鞠躬中'):a.onEscalator?(a.ride.walking?'向上走':'随梯上行'):door?slide:!a.forward?'按住前进':a.locked?'保持按住':a.precision?'对准绿线':a.focus?'滑动选路':moveLabel);
  el('forward').classList.toggle('choosing',!!a.fork);
  const pos=movePointer&&!a.locked?movePointer.target:a.x;
- el('thumb').style.left=((pos-50)*100/260)+'%';
+ el('thumb').style.left=(door?(pushing?a.doorProgress*100:50):(pos-50)*100/260)+'%';
  const [label,sub]=asking?['借过！','点一下喊话']:sprintLabel(a);
  setText(el('actLabel'),label);setText(el('actSub'),sub);
  const sprint=el('act'),available=asking||a.sprintButtonActive;
@@ -886,7 +889,7 @@ function start(hallOnly=game?.hallOnly,rushStart=game?.rushStart,packed=null,out
  }
  if(tourist&&!outing){beginTrip();return}
  el('outing').hidden=true;trip=null;
- const preview=worker&&(game?.coffeeStart||(launchingLink&&entry==='coffee'&&(options.get('at')==='ticket'?'ticket':'security')));
+ const preview=worker&&(game?.workerPreview||(launchingLink&&workerScene));
  if(preview){
   packed=new Packing(selected);
   [true,false,true].forEach((answer,i)=>packed.choose(i,answer))
@@ -907,7 +910,10 @@ function start(hallOnly=game?.hallOnly,rushStart=game?.rushStart,packed=null,out
  if(!legacy||rushStart)
   game.crowdedRoute(rushStart?(entry==='escalator'?'escalator':'rush'):hallOnly?'hall':'full',selected.id);
  if(worker)new Workday(game,packed||new Packing(selected),STATION.rate,limit!==LIMIT);
- if(preview)game.startAtCounter(preview==='ticket');
+ if(preview){
+  game.workerPreview=preview;
+  if(preview!=='door')game.startAtCounter(preview==='ticket')
+ }
  if(tourist)new Tourist(game,outing||new NightTrip(selected),STATION.rate,limit!==LIMIT);
  el('play').classList.toggle('tourist',tourist);
  game.perspective=!legacy;
@@ -1005,7 +1011,7 @@ function result(){
  const win=game.outcome==='win',k=tourist?'tourist-run-'+game.city.id+'-'+limit:worker?'worker-run-'+game.city.id+'-'+limit:game.escalatorStart?'hq-belt-preview-v1':game.rushStart?'hq-rush-v1':game.hallOnly?(game.crowded?'hq-hall-v2':'hq-hall-v1'):
   (game.opening?'hq-run-v7-':game.crowded?'hq-run-v6-':'hq-run-v5-')+limit+(game.city.end?'-'+game.city.id:'');
  el('resultPhoto').hidden=!(win&&game.tour?.trip.photo);
- if(win&&!game.hallOnly&&!game.rushStart&&!game.coffeeStart){
+ if(win&&!game.hallOnly&&!game.rushStart&&!game.workerPreview){
   const stops=cleared();
   stops.add(game.city.id);
   if(tourist)visitorUI.save(game.tour.trip);
@@ -1016,13 +1022,13 @@ function result(){
   }
  }
  let best=0;
- if(!game.coffeeStart)try{best=Number(localStorage.getItem(k))}catch{}
+ if(!game.workerPreview)try{best=Number(localStorage.getItem(k))}catch{}
  if(!(best>0&&best<game.limit))best=0;
- if(win&&!game.coffeeStart&&(!best||game.elapsed<best)){
+ if(win&&!game.workerPreview&&(!best||game.elapsed<best)){
   best=game.elapsed;
   try{localStorage.setItem(k,String(best))}catch{}
  }
- setText(el('best'),game.coffeeStart?'咖啡试玩 · 不计成绩':best?'最早检票 '+game.clock.clock(game.limit-best):game.clock.departure+' 开车');
+ setText(el('best'),game.workerPreview?(game.workerPreview==='door'?'车门':'咖啡')+'试玩 · 不计成绩':best?'最早检票 '+game.clock.clock(game.limit-best):game.clock.departure+' 开车');
  setText(el('finishTitle'),win?'赶上了！':game.clock.clock(0,true)+' 已停检');
  const title=win?game.clock.clock(game.time)+' 通过 '+game.ticketGate:game.tour?.route.active?'还在换乘连廊里…':['end','balance'].includes(game.missedAction)?'就差最后一次刷证！':'还差 '+game.left+' 米…';
  setText(el('score'),title);
@@ -1043,7 +1049,7 @@ function result(){
   w?.job?'工作还没处理完就停检了。下次试试趁排队回复「上车办」。':
   w?.joint.jam?'卡住时按住箱子往上提。下次提前松开冲刺，或走绿板。':
   w&&game.belt?'电脑包和行李箱都得取走。先点亮起的电脑包，再取箱。':
-  game.inDoor?'先点右下角喊借过，按住蓝轨跟着绿线来回滑。碰到箱子，先收肩再往外挤。':
+  game.inDoor?'点一次「借过！」，按住蓝键往人缝轻推一下。碰到箱子也别松手。':
   game.tray?'刷证后按住放包，等进度条填满，再往前走拿包。':
   game.floorCheck?'上楼后点一下 2F 出发牌，确认楼层再去安检。':
   game.recheck?'数字和字母都要看清。走错后再点手机核对检票口。':
@@ -1080,6 +1086,11 @@ function result(){
 const pad=el('forward');
 function aimRail(){
  if(phone.call)return;
+ // Do not carry a stationary thumb's lateral shove onto the platform.
+ if(movePointer.cabin&&!game.inDoor){
+  movePointer.neutral=movePointer.raw;
+  movePointer.cabin=false;movePointer.target=180
+ }
  const {target,atReader}=movePointer;
  const anchored=atReader&&Math.abs(target-atReader.target)<18;
  if(!anchored)movePointer.atReader=null;
@@ -1089,9 +1100,30 @@ function steer(e){
  const p=movePointer;
  if(!p||e.pointerId!==p.id||mode!=='run'||phone.call)return;
  const track=el('rail').getBoundingClientRect();
- const ratio=clamp((e.clientX-track.left)/track.width,0,1);
+ const raw=50+(e.clientX-track.left)*260/track.width;
  const previous=p.target;
- p.target=50+ratio*260;
+ p.target=clamp(raw,50,310);
+ if(game.inDoor){
+  // Start anywhere on the blue key. Either a short relative shove or
+  // pressing directly on the open side works, including off the rail.
+  const side=game.doorDir;
+  p.cabin=true;p.origin??=raw;
+  const delta=(raw-p.origin)*side;
+  if((raw-180)*side>=22||delta>=18||game.opening.committed||p.pushed){
+   p.pushed=true;p.target=game.doorAim
+  }else if(delta> -35)p.target=180;
+ }else if(p.cabin||p.neutral!=null){
+  p.neutral??=p.raw;
+  p.cabin=false;
+  // Respond to a turn even when the finger started at the far edge.
+  // Blend back into normal steering without snapping to the old shove.
+  const shift=raw-p.neutral,travel=Math.max(0,Math.abs(shift)-10);
+  const turn=Math.sign(shift),lane=(p.target-180)*turn;
+  const steer=clamp(lane,Math.min(40,travel*.55),travel*1.6);
+  p.target=180+turn*steer;
+  if(travel&&steer===lane)p.neutral=null
+ }
+ p.raw=raw;
  if(game.ride?.pinned){
   // A swipe on a packed escalator turns the shoulders, never the feet.
   const from=p.lastLook??previous;
@@ -1332,7 +1364,7 @@ el('homeHelp').onclick=()=>{if(mode==='home')guide()};
 el('understood').onclick=dismissWelcome;
 if(launchingLink){
  showMenuControls();el('home').hidden=true;
- if(needsTip&&entry!=='escalator'&&entry!=='coffee'){el('cover').hidden=false;guide()}else enterGame()
+ if(needsTip&&entry!=='escalator'&&!workerScene){el('cover').hidden=false;guide()}else enterGame()
 }else showHome();
 // The board is cached. Refresh it once the pixel font is available even
 // when the user has asked the OS to reduce motion.
