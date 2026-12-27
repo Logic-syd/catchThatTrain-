@@ -110,7 +110,7 @@ function setupChapter(a){
 }
 const SPRINT={floor:19,stairs:29,recover:12,queue:14,blocked:9,unlock:32};
 const STREET={normal:84,sprint:154,wetFactor:.5,wetHalfLength:51};
-const PLATFORM={wait:28,sill:178,aim:66,start:394,top:532,rise:78};
+const PLATFORM={front:14,back:10,sill:178,start:394,top:532,rise:78};
 // On the open concourse the two releases have different purposes:
 // easing off the sprint keeps a few strides, lifting the rail plants both feet.
 const HALL={jog:116,top:202,accelerate:224,coast:270,turn:266,fastTurn:163,plant:.27};
@@ -292,144 +292,103 @@ function setupPlatform(game){
  const flip=()=>rng()<.5?-1:1;
  const side=flip(),stairSide=flip(),direct=flip();
  const other=rng()<.5?'虹桥机场':'公交枢纽';
- const door=game.opening={side,stairSide,direct,other,called:null,space:0,committed:false,push:0,tuck:0,drive:0,beat:0,changedAt:-1,strain:0};
+ const door=game.opening={side,stairSide,direct,other,called:null,rows:[],riders:[],committed:false,beat:0,changedAt:-1,strain:0,follow:0};
  const g=game.gates[0];
  g.concourse=true;
  // All open turnstiles now lead to the same exit hall. The actual
  // route choice is beyond them, independent of which queue was faster.
  for(const exit of g.exits){exit.name='地铁出站';exit.length=0}
  const queue=game.waves.filter(p=>p.part===0&&!p.incident&&p.type!=='cross');
- function set(p,role,x,z,type){
-  Object.assign(p,{role,x0:x,x,z0:z,z,type,stopped:true,state:'look'})
-  if(role!=='climb'){p.cabin=true;p.rowOffset=z-151}
+ // Three staggered rows share one physical gap model with the camera.
+ // The first three commuters already belong to this seed's platform queue.
+ function board(type,x,z,dir,slot){
+  const p={part:0,type,kind:type,x,x0:x,z,z0:z,dir,phase:5*rng(),step:0,
+           moving:false,stopped:true,cabin:true,state:'look'};
+  if(slot!=null){
+   p.role='passenger';
+   Object.assign(queue[slot],p);
+   return queue[slot]
+  }
+  door.riders.push(p);return p
  }
- // The first row is still inside the train. Its feet share a collision
- // edge so a player who aimed at the wrong shoulder can move across.
- const offset=queue[0].x-180;
- set(queue[0],'centre',180+offset*.32,151,'friend');
- set(queue[1],'jamb',180-59*side,155,'office');
- set(queue[2],'yield',180+53*side,153,'bag');
- door.x=queue[2].x;
- // A second row is much closer. The phone user's shoulder and the
- // suitcase sticking into the aisle bound the passage.
- const phone={part:0,age:0,pace:0,phase:5*rng(),dir:-side,met:false,reaction:0};
- set(phone,'aisle',180-side*9+offset*.22,85,'phone');
- phone.rowOffset=-32;
- game.waves.push(phone);
- door.riders=[];
- const rider=(kind,across,z,shift=0,clearance=0)=>{
-  const x=180+side*across;
-  door.riders.push({kind,x,x0:x,z,shift,clearance,phase:rng()*5,dir:Math.sign(across)*side,step:0})
- };
- // Bodies and luggage at the aisle limit how far the player can lean.
- // The outside passengers are pressed back as their neighbours move.
- rider('case',59,72,65,56);
- rider('strap',-61,80,-13,43);
- rider('bag',46,11,65,43);
- rider('reader',-45,-7,37,42);
- rider('mom',-109,133,-11);
- rider('office',106,118,55);
- rider('dad',104,65,62);
- rider('office',-110,58,-16);
- rider(rng()<.5?'friend':'mom',-92,21,-10);
- rider('strap',91,-8,64);
- rider('case',-135,2,-6);
- rider('mom',-35,-48);
- rider('office',48,-43);
- rider('bag',-88,-41);
- rider('friend',94,-54);
- rider(rng()<.5?'dad':'bag',6,-68);
- const walker={part:0,age:0,pace:27,phase:5*rng(),dir:stairSide,met:false,reaction:0,half:17};
- set(walker,'climb',180+86*stairSide,451,'bag');
- game.waves.push(walker)
+ for(let i=0;i<3;i++){
+  const sign=i===1?-side:side,z=38+56*i;
+  // The first commuter's offset is already redrawn without replacement on retry.
+  const distance=i===0?44+Math.round((queue[0].x-180)*.18):40+Math.floor(rng()*9);
+  const aim=180+sign*distance;
+  const inside=board(['phone',rng()<.5?'reader':'office','friend'][i],aim-sign*27,z,-sign,i);
+  const outside=board(['case','strap','bag'][i],aim+sign*27,z,sign);
+  inside.clearance=inside.type==='phone'?46:42;
+  outside.clearance=i===0?53:43;
+  for(const p of [inside,outside])p.row=i;
+  door.rows.push({z,aim,side:sign,open:0,left:sign>0?inside:outside,right:sign>0?outside:inside});
+  // Fill the rest of each row. These passengers stay outside the aisle.
+  for(const [col,kind] of [[-1,['office','mom','strap'][i]],[-2,['bag','dad','reader'][i]],[1,['mom','friend','office'][i]]]){
+   const p=board(kind,aim+sign*Math.sign(col)*(31+Math.abs(col)*48),z-6+Math.floor(rng()*13),sign*Math.sign(col));
+   p.neighbour=i
+  }
+ }
+ for(const [x,z,kind] of [[-63,-3,'strap'],[64,-1,'reader'],[-116,4,'mom'],[116,8,'dad'],
+   [-29,-45,'office'],[36,-44,'bag'],[-89,-39,'friend'],[87,-36,'mom']])
+  board(kind,180+side*x,z,side*Math.sign(x));
+ const walker={part:0,age:0,pace:27,phase:5*rng(),dir:stairSide,met:false,reaction:0,half:17,
+  role:'climb',type:'bag',x:180+86*stairSide,z:451,stopped:true,state:'look'};
+ walker.x0=walker.x;walker.z0=walker.z;game.waves.push(walker)
 }
-// The thumb chooses a side once. The shoulders negotiate the returning
-// suitcase, but every inch of forward travel still requires a held pad.
 function leanInCar(game,dt){
- const m=game.opening,held=m.called!=null&&game.forward;
- m.space=toward(m.space,m.called==null?0:1,dt/.48);
- if(held&&(game.tx-180)*m.side>=22)m.committed=true;
- m.strain=toward(m.strain,held&&m.beat<3?(m.committed?1:.45):0,dt/.15);
- if(!held)return m.committed?game.x:game.tx;
- if(!m.committed)return game.tx;
- if(m.beat===0)m.push=toward(m.push,1,dt/.44);
- if(m.beat===1){
-  m.tuck=toward(m.tuck,1,dt/.32);
-  return 180+PLATFORM.aim*m.side*(1-smooth(m.tuck))
+ const m=game.opening,row=m.rows[m.beat],held=game.forward&&m.called!=null;
+ if(held&&row&&!m.committed&&(game.tx-180)*row.side>=20){
+  m.committed=true;game.emit('press')
  }
- if(m.beat===2)m.drive=toward(m.drive,1,dt/.34);
- return game.doorAim
+ m.strain=toward(m.strain,held&&row?(m.committed?1:.4):0,dt/.15);
+ if(!held)return game.x;
+ if(!row)return 180;
+ // Show a slight turn into the next space even before a shuffling
+ // passenger has made room for the pack. No steering through a body.
+ return m.committed?row.aim:m.beat?m.rows[m.beat-1].aim:180
 }
 function stepInCar(game,dz){
- const m=game.opening;
- const cap=z=>Math.min(dz,Math.max(0,z-game.z));
- // Allow the thumb to rest in the middle while reading the direction.
- if(m.space<1||(!m.committed&&!game.holding&&Math.abs(game.tx-180)<22))return cap(PLATFORM.wait);
- if(m.beat===3||!dz)return dz;
- const across=(game.x-180)*m.side;
- const through=()=>{
-  m.changedAt=game.t;m.beat++;
-  game.emit(m.beat===1?'rattle':m.beat===2?'press':'release')
- };
- if(m.beat===0){
-  // A straight run still hits the real passenger at the head of the aisle.
-  if(!m.push)return dz;
-  if(game.z>=36&&m.push===1&&across>=48)through();
-  return cap(36)
+ const m=game.opening,row=m.rows[m.beat];
+ if(!row||!dz)return dz;
+ const stop=row.z-PLATFORM.front,pass=row.z+PLATFORM.back;
+ const clear=m.committed&&game.x>=row.left.x+row.left.clearance&&game.x<=row.right.x-row.right.clearance;
+ if(!clear)return Math.min(dz,Math.max(0,stop-game.z));
+ if(game.z+dz>=pass){
+  m.changedAt=game.t;m.beat++;m.committed=m.beat===m.rows.length;
+  game.record('squeeze',{row:m.beat,side:row.side});
+  game.emit(m.committed?'release':'rattle')
  }
- if(m.beat===1){
-  if(m.tuck<1||across>14)return cap(36+6*m.tuck);
-  if(game.z>=64)through();
-  return cap(64)
- }
- if(game.z>=70&&m.drive===1&&across>=50)through();
- return cap(70)
+ return dz
 }
-// The shout frees the threshold. Only leaning into that opening gets
-// the shoulders and luggage in the player's own row to move.
-function carriageBounds(game,prevX,x){
+function carriageBounds(game,x,dt){
  const m=game.opening;
- let left=50,right=310;
- for(const p of m.riders){
-  p.moving=false;
-  if(game.z>p.z+BODY.back)continue;
-  if(p.clearance&&m.committed&&!game.forward&&game.inDoor)continue;
-  const last=p.x;
-  const u=p.z>110?m.space:p.z>48?(m.push-.15)/.85:m.push;
-  p.step=smooth(u);
-  const squeeze=smooth(m.tuck);
-  const kick=smooth(m.tuck/.69);
-  const extra=!p.clearance?0:p.kind==='case'?-(18*kick+37*squeeze)*(1-smooth(m.drive)):
-   p.kind==='strap'?-38*squeeze:p.kind==='reader'?-39*squeeze:0;
-  p.x=p.x0+m.side*(p.step*p.shift+extra);
-  // If the player has already moved sideways, someone stepping back
-  // into the aisle must stop at their pack, never push them through it.
-  if(p.clearance&&p.dir<0){
-   p.x=Math.min(p.x,prevX-p.clearance);
-   left=Math.max(left,p.x+p.clearance)
-  }else if(p.clearance){
-   p.x=Math.max(p.x,prevX+p.clearance);
-   right=Math.min(right,p.x-p.clearance)
+ for(const [i,row] of m.rows.entries()){
+  const current=i===m.beat;
+  // People glance and part a little on hearing the shout. Their elbows
+  // open the last few inches only when the player pushes into that gap.
+  const goal=i<m.beat?1:!current||m.called==null?0:m.committed?1:.44;
+  if(!m.committed||game.forward||!current)
+   row.open=toward(row.open,goal,dt/(i===0?.37:.32));
+  for(const p of [row.left,row.right]){
+   const last=p.x;
+   p.step=smooth(row.open);
+   p.x=p.x0+p.dir*(p.clearance-19)*p.step;
+   p.moving=Math.abs(p.x-last)>.01;p.stopped=!p.moving
   }
+  if(game.z>row.z-PLATFORM.front&&game.z<row.z+PLATFORM.back)
+   x=clamp(x,row.left.x+row.left.clearance,row.right.x-row.right.clearance)
+ }
+ for(const p of m.riders)if(p.neighbour!=null){
+  const last=p.x;
+  p.step=smooth(m.rows[p.neighbour].open);
+  p.x=p.x0+p.dir*24*p.step;
   p.moving=Math.abs(p.x-last)>.01
  }
- return clamp(x,left,right)
+ return x
 }
 function platformTraveller(p,game,dt){
- const m=game.opening;
  p.age+=dt;
- if(p.role==='aisle'){
-  const last=p.x;
-  p.x=p.x0-m.side*(8*smooth(m.push)+44*smooth(m.tuck));
-  p.stopped=Math.abs(last-p.x)<.01;
- }else if(p.role==='yield'){
-  const last=p.x;
-  const aside=20+38*smooth(m.drive)+36*smooth((game.z-121)/93);
-  p.x=p.x0+m.side*aside*m.space;
-  p.z=p.z0+15*m.space;
-  p.stopped=Math.abs(last-p.x)<.01;
-  p.state=p.stopped?'look':'walk'
- }else if(p.role==='climb'&&game.z>258){
+ if(p.role==='climb'&&game.z>258){
   p.stopped=false;
   p.state=p.z<PLATFORM.top?'walk':'leave';
   if(p.state==='walk')p.z+=p.pace*dt;
@@ -806,7 +765,8 @@ class Rush{
    this.z=up.z-310;this.waves=this.waves.filter(p=>p.part>1)
   }
   setupChapter(this);
-  for(const p of this.waves)p.clearance=BODY.width[p.type]||0;
+  // Riders in the doorway already have room reserved for shoulders and luggage.
+  for(const p of this.waves)if(!p.cabin)p.clearance=BODY.width[p.type]||0;
   this.waves.sort((a,b)=>a.z-b.z);
  }
  // The two direct demo links start at the actual scanner. Onward play uses
@@ -867,26 +827,20 @@ class Rush{
  // Keep the hand that pulled the case out of the train until the metro
  // scanner, where the traveller needs to get their phone out.
  get luggageSide(){return this.opening&&this.stage===0&&!this.gates[0].ready?-this.opening.side:1}
- get doorAim(){return 180+this.opening.side*PLATFORM.aim}
- get doorDir(){return this.opening.side}
- get doorProgress(){
-  const m=this.opening;
-  // Include the lean while pinned to the suitcase, even with no forward speed.
-  return Math.min(1,.54*this.z/PLATFORM.sill+.16*m.push+.15*m.tuck+.15*m.drive)
- }
+ get doorAim(){return this.opening.rows[this.opening.beat]?.aim??180}
+ get doorDir(){return this.opening.rows[this.opening.beat]?.side??0}
+ get doorProgress(){return Math.min(1,this.z/PLATFORM.sill)}
  get pressing(){return this.inDoor&&this.forward&&this.opening.called!=null&&this.opening.beat<3&&!this.caught}
- get shoulderDir(){
-  const m=this.opening;
-  const turnIn=m.beat===1?m.tuck>0:m.beat===2&&m.drive===0;
-  return turnIn?-m.side:m.side
- }
+ get shoulderDir(){return this.doorDir}
  get doorHint(){
   const m=this.opening;
   if(m.called==null)return '门口堵住了，点右下角喊借过';
-  const side=m.side===1?'右':'左';
-  if(!m.committed)return '按住蓝键往'+side+'轻推，别松手';
-  if(!this.forward)return '再按住蓝键，接着往外挤';
-  return m.beat<2?'前面在让路，按住别松！':'快出去了，继续按住！'
+  if(m.beat===3)return '出车门了，按住往前走！';
+  if(m.committed&&!this.forward)return '再按住蓝键，接着往外挤';
+  const side=this.doorDir===1?'右':'左';
+  if(!m.committed)return m.beat===0?'按住蓝键往'+side+'拨，别松手':(this.forward?'手指往':'按住蓝键往')+side+'拨，钻进人缝';
+  if(m.beat===2)return '最后一排，按住挤过去！';
+  return '下一道缝在'+(this.doorDir===1?'左':'右')+'边'
  }
  get climbing(){return !!this.opening&&this.stage===0&&this.z>=PLATFORM.start&&this.z<PLATFORM.top}
  get precision(){return !!(this.focus&&this.gate.single&&!this.gate.ready)}
@@ -1308,10 +1262,7 @@ class Rush{
   }else if(oldGap-offset<BODY.front-1e-6){
    const edge=oldCentre+side*width;
    if((this.x-edge)*side< -1e-6){
-    // At the sill the thumb can already return to centre. Keep the pack
-    // clear of people behind it without starting a new face-to-face tug.
-    const leavingCar=p.cabin&&oldGap<0&&this.z>=PLATFORM.sill;
-    impact=!leavingCar&&advancing&&(this.x-prevX)*side< -1e-6;
+    impact=advancing&&(this.x-prevX)*side< -1e-6;
     this.x=clamp(edge,Math.min(this.x,prevX),Math.max(this.x,prevX));
     this.stride.vx=0
    }
@@ -1328,12 +1279,10 @@ class Rush{
   }
   if(impact){
    this.block=p;this.chain=0;
-   const door=p.role&&p.role!=='climb'?this.opening:null;
-   if(!p.hit&&!p.crowd?.tugged&&!door?.tugged){
+   if(!p.hit&&!p.crowd?.tugged){
     const dx=p.x-this.x;
     const arm=Math.abs(dx)>12?Math.sign(dx):p.crowd?.side||(this.x>180?-1:1);
     if(p.crowd)p.crowd.tugged=true;
-    if(door)door.tugged=true;
     if(p.grazed){this.near--;p.grazed=false}
     this.stopForApology(p,{jostle:true,brief:!elder(p),side:arm,readyAt:.32});
     this.record('contact',{type:p.type});
@@ -1347,7 +1296,7 @@ class Rush{
   const gap=p.z-this.z;
   p.alongside=gap-(p.rowOffset||0)<BODY.front-1e-6&&gap> -BODY.back;
   if(!p.met&&gap<=0){p.met=true;this.passes++}
-  if(gap>12||gap< -15||p.grazed||p.hit||p.crowd?.tugged||p.crowd?.warned)return;
+  if(p.cabin||gap>12||gap< -15||p.grazed||p.hit||p.crowd?.tugged||p.crowd?.warned)return;
   const space=Math.abs(this.x-passengerCentre(p))-p.clearance;
   if(space< -1e-6||space>=BODY.brush)return;
   this.complain(p)
@@ -1363,7 +1312,7 @@ class Rush{
   for(const other of this.waves)if(other!==this.caught){
    const x=other.x,z=other.z;
    advanceTraveller(other,this,dt,0);
-   if(other.clearance&&other.part===this.stage)this.shoulderContact(other,this.x,x,z,0,dt)
+   if(other.clearance&&!other.cabin&&other.part===this.stage)this.shoulderContact(other,this.x,x,z,0,dt)
   }
  }
  waitForApology(dt){
@@ -1417,6 +1366,10 @@ class Rush{
   }
   if(this.fork||this.turn){this.walkTurn(dt);return}
   if(this.bridge&&this.stage===1&&this.z>=this.gates[1].z+this.gates[1].length)this.arriveUp();
+  if(this.inDoor){
+   const m=this.opening;
+   m.follow+=(this.x-180-m.follow)*(1-Math.exp(-dt*12))
+  }
   if(!this.bridge)advanceRiders(this,dt);
   if(this.caught){this.waitForApology(dt);return}
   if(this.fall){this.recoverFall(dt);return}
@@ -1462,7 +1415,7 @@ class Rush{
    // the passenger who stepped aside, even if the thumb is at the edge.
    const reach=68+62*(this.opening?smooth((this.z-PLATFORM.sill-26)/54):smooth((this.z-72)/18));
    this.x=clamp(this.x,180-reach,180+reach);
-   if(this.opening)this.x=carriageBounds(this,prevX,this.x)
+   if(this.opening)this.x=carriageBounds(this,this.x,dt)
   }
   this.lane=closest(g.xs,this.x);
   // Walking, the station clock and queue service are independent.
@@ -1499,8 +1452,8 @@ class Rush{
   else if(this.opening&&this.z<PLATFORM.sill){
    // Short, sideways steps until both shoulders are past the bottleneck.
    const free=this.opening.beat===3;
-   const shuffle=(free?(wants?121:89):(wants?94:64))*factor;
-   dz=(shuffle+(pace-shuffle)*smooth((this.z-106)/(PLATFORM.sill-106)))*dt
+   const shuffle=(free?(wants?121:89):(wants?100:74))*factor;
+   dz=(shuffle+(pace-shuffle)*smooth((this.z-153)/(PLATFORM.sill-153)))*dt
   }
   else if(this.climbing)dz=(wants?119:65)*factor*dt;
   else if(this.focus&&!wants)dz=113*dt;
@@ -1546,6 +1499,7 @@ class Rush{
    return
   }
   for(const a of this.waves){
+   if(a.cabin)continue; // Already resolved by the two edges of the active gap.
    const prevActorX=a.x,prevActorZ=a.z;
    advanceTraveller(a,this,dt,dz);
    if(a.part!==this.stage)continue;

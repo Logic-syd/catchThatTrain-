@@ -11,6 +11,7 @@
 //   CITY=wuhan LIFT=1 IMAGES=1 JSON=out.json node tests/playthrough.cjs
 //   WORKER=1 PACK=101 node tests/playthrough.cjs
 //   ONE_THUMB=1 MODES=normal node tests/playthrough.cjs
+//   CITY=shanghai SIZES=320x568 MODES=normal DOOR_CLIP=/tmp/metro node tests/playthrough.cjs
 //   WORKER=1 SPILL=1 IMAGES=1 MODES=normal SIZES=320x568 CITY=shanghai node tests/playthrough.cjs
 //   WORKER=1 CUPINTERRUPT=1 MODES=normal CITY=beijing node tests/playthrough.cjs
 //   WORKER=1 PACK=110 JAM=1 REPLY=later SWIPE=1 MODES=normal node tests/playthrough.cjs
@@ -24,7 +25,7 @@ const path=require('node:path'),env=process.env;
 const dir=path.resolve(env.GAME_DIST||path.join(__dirname,'../dist'))+path.sep;
 const html=fs.readFileSync(dir+'index.html','utf8');
 const tourist=!!env.TOURIST,nap=+(env.NAP??0);
-const worker=!!env.WORKER,packing=env.PACK||'101';
+const worker=!!env.WORKER||!!env.DOOR_CLIP&&!tourist&&!env.STUDENT,packing=env.PACK||'101';
 const cityList='shanghai,beijing,guangzhou,hangzhou,wuhan,zhengzhou'.split(',');
 const files=Array.from(html.matchAll(/script src="([^"?]+)/g), ([,file])=>{
   let code=fs.readFileSync(dir+file,'utf8');
@@ -214,7 +215,7 @@ function run(city,mode,seed,width,height){
  }
  assert(el.home.hidden&&el.cover.hidden&&el.welcome.hidden);
  beforeDeparture();
- const g=state().game,frames=new Set(),wrongKinds=new Set(),goal=180+g.opening.side*66;
+ const g=state().game,frames=new Set(),wrongKinds=new Set(),goal=g.doorAim;
  assert.equal(el.level.textContent,tight?'压线模式':'普通模式');
  let paused=false,interrupted=false,looked=false,choices=0,previous='',via=goal,wrongSeen=0,wrongLane=false,interruptions=0,rechecks=0;
  const trace=()=>[g.t.toFixed(2),Math.round(g.x),Math.round(g.z),g.landmark,g.fork?.kind,g.needs,g.block?.type,g.caught?.type,g.fall?.age,el.hint.textContent].join(' ');
@@ -292,26 +293,36 @@ function run(city,mode,seed,width,height){
   assert.equal(a.events.filter(e=>e.name==='excuse').length,1);
  }
  if(env.DOOR_CLIP)return require('./door-clip.cjs')({el,g,draw,excuse,rail,touch,tick,output:env.DOOR_CLIP});
- const beats=[],oneThumb=env.ONE_THUMB==='1';
- let pressure=0;
+ const beats=[],oneThumb=env.ONE_THUMB==='1',middle=rail.left+rail.width/2;
+ let offset=0;
  function squeeze(){
   const beat=g.opening.beat;
   if(beat!==beats.at(-1)){
    assert.equal(beat,beats.length,'skipped a doorway manoeuvre');
    beats.push(beat);
    save('squeeze-'+beat);
+   if(beat<3){
+    const side=beat===1?-g.opening.side:g.opening.side;
+    assert.equal(g.doorDir,side);
+    assert((g.doorAim-180)*side>0,'lean toward the actual opening');
+    assert(!g.opening.committed,'each row needs its own nudge');
+    if(oneThumb){
+     // Thumb stays on the same small patch of glass. The second move
+     // returns to centre, never reaching the other half of the rail.
+     offset+=22*side;
+     touch('forward','move',4,middle+offset*ratio)
+    }else aim(g.doorAim)
+   }
+  }else if(beat<3){
+   assert(g.opening.committed,'one nudge should carry through a whole row');
+   if(oneThumb){
+    const thumb=(parseFloat(el.thumb.style.left)-50)*1.56;
+    assert(Math.abs(thumb-offset)<1,'the knob should follow the short nudge')
+   }
   }
-  assert.equal(g.doorAim,goal,'the gesture does not reverse when the bag rocks back');
   assert(el.opening.hidden,'no precision target in the carriage');
   assert.equal(state().movePointer?.id,4,'keep the same finger on the rail');
   assert(g.forward);
-  if(beat>0)assert(g.opening.committed);
-  if(g.opening.committed){
-   const percent=parseFloat(el.thumb.style.left);
-   assert(percent>=pressure&&percent<=100,'the squeeze bar must not rewind');
-   assert(Math.abs(percent-100*g.doorProgress)<1,'bar should show effort instead of the steering position');
-   pressure=percent
-  }
   if(oneThumb)assert(!g.holding&&state().actionPointer===null)
  }
  const id=()=>state().game.city?.id||'shanghai';
@@ -337,13 +348,8 @@ function run(city,mode,seed,width,height){
   save('start');excuse();tick(80);save('shout');
   assert(el.reader.hidden&&el.opening.hidden);
   assert.notEqual(el.actLabel.textContent,'借过！');
-  // Keep the finger still for all three beats. The fast route presses the
-  // open side directly. A single-thumb player nudges once from the middle.
-  if(oneThumb){
-   const middle=rail.left+rail.width/2;
-   touch('forward','down',4,middle);tick(70);
-   touch('forward','move',4,middle+g.opening.side*20*ratio)
-  }else aim(goal);
+  // Fast route starts on the open side. One thumb starts in the middle.
+  if(oneThumb){touch('forward','down',4,middle);tick(70)}
   squeeze();
   if(!oneThumb)assert(g.holding&&state().actionPointer===5,'second finger now controls sprint');
   let settled=false;
@@ -591,7 +597,9 @@ function run(city,mode,seed,width,height){
   assert.equal(state().mode,'result');
   assert.equal(g.outcome,'win','failed to finish '+prefix);
   if(oneThumb)assert(settled);
-  assert.deepEqual(beats,[0,1,2,3],'lean out, tuck the pack, push through, then clear the door');
+  assert.deepEqual(beats,[0,1,2,3],'weave through the three staggered gaps then cross the threshold');
+  const rows=Array.from(g.events.filter(e=>e.name==='squeeze'),e=>[e.row,e.side]);
+  assert.deepEqual(rows,[[1,g.opening.side],[2,-g.opening.side],[3,g.opening.side]]);
   assert.equal(events.filter(name=>name==='door').length,1);
   assert(paused&&interrupted&&looked&&(choices>0||totalPassages>=3));
   tick(190);picture('poster','win');

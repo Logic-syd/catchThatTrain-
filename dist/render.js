@@ -891,7 +891,7 @@ const art=(()=>{
   }
   if(a.tray||a.floorCheck)chapterView.action(c,a,h);
   else if(a.needs&&!atCounter&&!['wheel','excuse','cup','balance'].includes(a.needs)&&!a.caught)scanner(hotspot(a,h));
-  if(view?.cabin&&a.inDoor&&a.opening.called!=null&&!a.caught&&a.z<108){
+  if(view?.cabin&&a.inDoor&&a.opening.called!=null&&!a.caught){
    // Only the spoken reply uses a speech balloon, after the tap.
    if(a.t-a.opening.called<.48){
     const u=clamp(Math.round(view.hero)-a.opening.side*18,42,318),v=Math.round(hy-78*view.zoom);
@@ -900,13 +900,13 @@ const art=(()=>{
     for(let i=0;i<8;i++)r(tail-8+i,v+15+i,17-i*2,1,ink);
     for(let i=0;i<6;i++)r(tail-6+i,v+13+i,13-i*2,1,white)
    }
-   // The arrow asks for one push. Once the shoulder is in, the
-   // suitcase and the sweat drop tell the rest of the story.
+   // Put the next direction in the gap itself, clear of the backpack.
    const m=a.opening,d=a.doorDir;
    const motion=!reducedMotion?.matches;
    if(m.beat<3){
     const pulse=motion?Math.sin(t*12):0;
-    const u=x+d*(33*view.zoom+3*pulse),v=hy-8;
+    const row=m.rows[m.beat],gap=view.cabin(row.aim,row.z);
+    const u=clamp(gap.x+d*(3*pulse-6),32,328),v=gap.y-26*gap.s;
     if(!m.committed)for(const offset of [0,14])for(let i=-5;i<=5;i++){
      const px=u+d*(offset-2*Math.abs(i)),py=v+i*2;
      r(px-5,py-2,11,6,ink)
@@ -926,7 +926,7 @@ const art=(()=>{
    }
    const age=a.t-m.changedAt;
    if(motion&&age<.24){
-    const side=m.beat===1?m.side:-m.side;
+    const side=m.rows[m.beat-1].side;
     for(let i=-1;i<=1;i++){
      const reach=45+age*72,px=x+side*reach,py=hy-55+i*(10+age*28);
      for(let j=0;j<4;j++)r(px+j*side*3,py+j*i*2,4,4,ink);

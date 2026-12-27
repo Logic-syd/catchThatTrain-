@@ -677,13 +677,14 @@ function update(){
  el('firstTip').hidden=!teachSwipe||!door||a.forward||phone.open||mode!=='run';
  if(a.precision)target.style.left=((a.gate.xs[a.gate.direct]-50)*100/260)+'%';
  const direction=door?(a.doorDir===1?'右':'左'):'';
- const slide=pushing?(a.forward?'按住挤出去':'按住接着挤'):'按住往'+direction+'挤';
+ const slide=pushing?(a.forward?(a.opening.beat===3?'按住出门':'侧身挤过'):'按住接着挤'):(a.forward?'往':'按住往')+direction+'挤';
  const moveLabel=seam?'滑向绿线':a.stage===3&&a.speed>HALL.jog+8?'松开急停':'左右滑动';
  setText(el('moveLabel'),a.tour?.break?'稍等一下':a.tour?.route.reading?'正在认路':a.work?.locked?(a.work.job?'等发完再走':a.work.call?'先接或挂断':'先提箱子'):a.work?.coffee?.scene?(a.work.coffee.wipe?'正在擦拭':a.work.coffee.scene==='cup'?'安检台前':'检票口前'):a.tray?(a.profile?'放稳行李':'按住放包'):a.floorCheck?'确认楼层':a.ride?.lift?'直梯上行':a.stage>=3&&!a.ticketGate&&(a.fork||a.recheck)?'先查手机':a.fork?'点上方路牌':
   a.caught?.encounter.brief?'被拽住了':a.caught?(a.caught.encounter.reply==null?'先道歉':'鞠躬中'):a.onEscalator?(a.ride.walking?'向上走':'随梯上行'):door?slide:!a.forward?'按住前进':a.locked?'保持按住':a.precision?'对准绿线':a.focus?'滑动选路':moveLabel);
  el('forward').classList.toggle('choosing',!!a.fork);
  const pos=movePointer&&!a.locked?movePointer.target:a.x;
- el('thumb').style.left=(door?(pushing?a.doorProgress*100:50):(pos-50)*100/260)+'%';
+ const offset=door&&movePointer?.cabin?clamp(movePointer.raw-movePointer.origin,-38,38):0;
+ el('thumb').style.left=(door?50+offset*100/260:(pos-50)*100/260)+'%';
  const [label,sub]=asking?['借过！','点一下喊话']:sprintLabel(a);
  setText(el('actLabel'),label);setText(el('actSub'),sub);
  const sprint=el('act'),available=asking||a.sprintButtonActive;
@@ -1049,7 +1050,7 @@ function result(){
   w?.job?'工作还没处理完就停检了。下次试试趁排队回复「上车办」。':
   w?.joint.jam?'卡住时按住箱子往上提。下次提前松开冲刺，或走绿板。':
   w&&game.belt?'电脑包和行李箱都得取走。先点亮起的电脑包，再取箱。':
-  game.inDoor?'点一次「借过！」，按住蓝键往人缝轻推一下。碰到箱子也别松手。':
+  game.inDoor?'点「借过！」后按住蓝键。左右拨动，钻过三排人。手指不用回到正中。':
   game.tray?'刷证后按住放包，等进度条填满，再往前走拿包。':
   game.floorCheck?'上楼后点一下 2F 出发牌，确认楼层再去安检。':
   game.recheck?'数字和字母都要看清。走错后再点手机核对检票口。':
@@ -1104,14 +1105,18 @@ function steer(e){
  const previous=p.target;
  p.target=clamp(raw,50,310);
  if(game.inDoor){
-  // Start anywhere on the blue key. Either a short relative shove or
-  // pressing directly on the open side works, including off the rail.
-  const side=game.doorDir;
-  p.cabin=true;p.origin??=raw;
-  const delta=(raw-p.origin)*side;
-  if((raw-180)*side>=22||delta>=18||game.opening.committed||p.pushed){
-   p.pushed=true;p.target=game.doorAim
-  }else if(delta> -35)p.target=180;
+  // A turn is measured from the thumb's last extreme, not the midpoint
+  // of the control. A small reversal can be prepared while still passing
+  // a passenger. Holding at the edge never synthesises another turn.
+  if(!p.cabin){
+   p.cabin=true;p.extreme=p.origin=raw;
+   p.side=game.opening.committed?game.doorDir:Math.abs(raw-180)>=22?Math.sign(raw-180):0
+  }
+  const delta=raw-p.extreme;
+  if(Math.abs(delta)>=18){
+   p.side=Math.sign(delta);p.extreme=raw
+  }else if(delta*p.side>0)p.extreme=raw;
+  p.target=180+p.side*48
  }else if(p.cabin||p.neutral!=null){
   p.neutral??=p.raw;
   p.cabin=false;
@@ -1119,7 +1124,7 @@ function steer(e){
   // Blend back into normal steering without snapping to the old shove.
   const shift=raw-p.neutral,travel=Math.max(0,Math.abs(shift)-10);
   const turn=Math.sign(shift),lane=(p.target-180)*turn;
-  const steer=clamp(lane,Math.min(40,travel*.55),travel*1.6);
+  const steer=clamp(lane,Math.min(40,travel*.55),travel*1.8);
   p.target=180+turn*steer;
   if(travel&&steer===lane)p.neutral=null
  }

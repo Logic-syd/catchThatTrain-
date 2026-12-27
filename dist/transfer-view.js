@@ -22,15 +22,22 @@ const transferView=(()=>{
    return {x:view.X(x+bend,s),y:view.Y(s,height+rise(pos)-altitude),s}
   }
   if(a.opening&&a.stage===0&&z<PLATFORM.sill+80){
-   // The camera is just behind the pack. Widen smoothly as it crosses
-   // the sill. The hero, shoulders, hand luggage and shout share a lens.
-   const zoom=1+.45*smooth((PLATFORM.sill+52-z)/130);
+   // Look down the aisle from just above the backpack. The extra pitch
+   // separates the three shoulder lines on short screens. A single smooth
+   // blend restores the station lens as the door frame passes behind us.
+   const inside=1-smooth((z-119)/99);
+   const feet=view.feet+23*inside,zoom=1+.56*inside;
+   const follow=view.follow+(.61*a.opening.follow-view.follow)*inside;
+   const reach=(h-62)-Math.min(h*.465,207);
    function cabin(x,pos,height=0){
-    const s=view.scale(pos-z),depth=pos<z?1:1-.55*(zoom-1);
-    return {x:180+(x-180-view.follow)*s*zoom,
-     y:view.feet+((view.Y(s)-view.feet)*depth-height*s)*zoom,s:s*zoom}
+    const d=pos-z,ordinary=view.scale(d);
+    const close=d>=0?1.56/(1+d/210):1.56*(1+Math.min(.5,-d/160));
+    const s=ordinary+(close-ordinary)*inside;
+    const drop=d>=0?reach*d*288/((110+d)*178):d*(1.85+reach/180);
+    const y=feet+((view.Y(ordinary)-view.feet)*(1-inside)-drop*inside)-height*s;
+    return {x:180+(x-180-follow)*s,y,s}
    }
-   return {...view,z,project,cabin,zoom,hero:cabin(a.x,z).x}
+   return {...view,z,project,cabin,zoom,feet,hero:cabin(a.x,z).x}
   }
   return {...view,z,project}
  }

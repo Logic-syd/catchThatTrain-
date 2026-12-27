@@ -59,7 +59,7 @@ function drawMetroCar(c,v,a){
  }
  c.save();c.imageSmoothingEnabled=false;
  // Textured carriage floor, warm platform light and a grooved steel sill.
- r(-400,0,800,285,'#90acbc');
+ r(-400,0,800,Math.max(285,(v.h-base.y)/s+2),'#90acbc');
  for(let i=-5;i<=5;i++){
   const px=i*72;
   pane('#69859c',px,0,px+2,0,px*1.6+2,170,px*1.6,170);

@@ -107,37 +107,31 @@ test('a real departure accepts either touch order for sprint after shouting', ()
   assert.equal(ui.text('actSub'), '同时按前进');
   ui.touch('forward', 'down', 2);
   ui.tick(160);
-  assert.equal(g.speed, 94);
+  assert.equal(g.speed, 100);
   assert.equal(ui.text('actLabel'), '冲刺中');
   const energy = g.energy;
   assert.ok(energy < 100);
   ui.touch('act', 'up', 1);
   ui.tick(100);
-  assert.equal(g.speed, 64);
+  assert.equal(g.speed, 74);
   assert.ok(g.energy > energy);
   ui.touch('act', 'down', 3);
   ui.tick(250);
-  assert.equal(g.running, true);
+  assert.equal(g.running, false);
+  assert.equal(g.z, g.opening.rows[0].z - 14);
+  assert.equal(g.opening.beat, 0);
+  assert(!g.caught && !g.bump && !g.near);
+  ui.elements.forward.send('pointermove', '', {pointerId:2,clientX:130 + 24*g.doorDir});
+  ui.tick(300);
+  assert(g.running && g.z > 24);
   ui.touch('forward', 'up', 2);
   ui.tick(50);
   assert.equal(g.speed, 0);
   ui.touch('act', 'cancel', 3);
   assert.equal(g.holding, false);
-  ui.down('KeyW');
-  ui.down('Space');
-  ui.tick(100);
-  assert.equal(g.holding, true);
-  {
-    // This seed puts a phone user directly in the runner's path.
-    assert.equal(g.block.type, 'phone');
-    assert.equal(g.running, false);
-    assert.equal(ui.text('actLabel'), '前方受阻');
-    assert.ok(g.caught?.encounter.brief);
-    assert.equal(ui.text('actSub'), '拉扯中');
-  }
 });
 
-test('mobile metro entry waits for the shout, preserves the crowd and accepts a single short nudge', () => {
+test('mobile metro entry preserves the crowd and requires a fresh turn between each pair', () => {
   const ui = boot(505, undefined, () => 12, '?start=metro');
   const g = ui.inspect().game;
   assert.equal(g.needs, 'excuse');
@@ -157,16 +151,23 @@ test('mobile metro entry waits for the shout, preserves the crowd and accepts a 
   ui.click('resume');
   assert.equal(JSON.stringify([g.t, g.opening, g.waves]), snapshot);
   ui.touch('forward', 'down', 1);
-  ui.elements.forward.send('pointermove', '', {pointerId:1, clientX:130 + g.opening.side * 20});
-  ui.tick(850);
+  const nudge=offset=>ui.elements.forward.send('pointermove','',{pointerId:1, clientX:130+g.opening.side*offset});
+  nudge(22);ui.tick(260);
   assert.ok(g.inDoor && ui.hidden('opening') && !g.bump && g.opening.committed);
   assert.ok(ui.elements.play.classList.contains('pushing'));
-  assert.equal(ui.text('moveLabel'),'按住挤出去');
-  const progress=parseFloat(ui.elements.thumb.style.left);
-  assert(progress>10&&progress<70);
-  ui.tick(400);
-  assert(parseFloat(ui.elements.thumb.style.left)>progress);
+  assert.equal(ui.text('moveLabel'),'侧身挤过');
+  assert.equal(parseFloat(ui.elements.thumb.style.left),50+22*g.opening.side*100/260);
+  ui.tick(1000);
+  assert.equal(g.opening.beat,1);
+  assert(!g.opening.committed);
+  const z=g.z;
+  nudge(18);ui.tick(600);
+  assert.equal(g.z,z);
+  nudge(0);ui.tick(1000);
+  assert.equal(g.opening.beat,2);
+  nudge(22);
   for(let i=0;i<80&&g.z<254;i++)ui.tick(50);
+  assert.deepEqual(Array.from(g.events.filter(e=>e.name==='squeeze'),e=>e.side),[g.opening.side,-g.opening.side,g.opening.side]);
   assert.equal(g.events.filter(e=>e.name==='door').length,1);
   assert.ok(!g.inDoor && !g.bump && g.forward && !g.holding);
   assert(!ui.elements.play.classList.contains('pushing'));
@@ -187,6 +188,8 @@ test('one thumb can start on either side, rest, resume, and guide the first step
   assert(g.opening.committed);
   for(let i=0;i<30&&g.opening.beat<1;i++)ui.tick(50);
   assert.equal(g.opening.beat,1);
+  pad('move',down+(offset<=0?0:-20)*side);ui.tick(100);
+  assert(g.opening.committed);
   pad('cancel',down);ui.tick(100);
   const stopped=[g.z,g.x,g.doorProgress];
   for(let i=0;i<4;i++)ui.tick(850);
@@ -194,9 +197,13 @@ test('one thumb can start on either side, rest, resume, and guide the first step
   assert.match(ui.text('moveLabel'),/接着挤/);
   assert(!g.forward&&!g.holding&&!g.needs);
   pad('down',down);
+  for(let i=0;i<30&&g.opening.beat<2;i++)ui.tick(50);
+  ui.tick(500);assert.equal(g.opening.beat,2);
+  assert(!g.opening.committed,'resuming the same push must not preselect a third turn');
+  pad('move',down+20*side);
   for(let i=0;i<90&&g.z<252;i++)ui.tick(50);
   assert.equal(g.x,180);assert(!g.inDoor&&!g.bump&&g.forward);
-  pad('move',down-side*4);ui.tick(25);
+  pad('move',down+16*side);ui.tick(25);
   assert.equal(g.tx,180,'thumb wobble at the door should not send the runner into a wall');
   const direction=offset>0?-side:side;
   pad('move',130+direction*70);ui.tick(25);
@@ -778,7 +785,7 @@ test('pause freezes a fall and retry starts on the feet without buffered input',
   ui.down('Space');
   for (let i = 0; i < 110 && !game.fall; i++) {
     if (game.inDoor) game.place(game.doorAim);
-    if (game.z > 210) game.place(100);
+    if (game.z > 210) game.place(190);
     ui.tick(50);
   }
   assert.ok(game.fall);
@@ -823,7 +830,7 @@ test('First visit opens the title scene, one tap starts the metro and the first 
  assert(ui.hidden('firstTip'));assert.match(ui.text('hint'),/右下角喊借过/);
  ui.tap('act');ui.tick(100);
  assert(game.t>0);assert(!ui.hidden('firstTip'));assert(ui.hidden('opening'));
- assert.match(ui.text('hint'),/按住蓝键往[左右]轻推/);
+ assert.match(ui.text('hint'),/按住蓝键往[左右]拨/);
  ui.touch('forward','down',1);ui.tick(80);assert(ui.hidden('firstTip'));ui.touch('forward','up',1);
  ui.click('pause');ui.click('retry');assert(ui.hidden('firstTip'));
  const reopened=front(storage);
@@ -862,7 +869,7 @@ test('The door asks for a tap, then a swipe, even when the device reports zero t
   ui.click('resume');assert(!ui.hidden('firstTip'));
   for(let i=0;i<4;i++)ui.tick(780);
   assert.equal(g.needs,'');assert(ui.hidden('reader')&&ui.hidden('opening')&&!ui.hidden('firstTip'));
-  assert.match(ui.text('hint'),/按住蓝键往[左右]轻推/);
+  assert.match(ui.text('hint'),/按住蓝键往[左右]拨/);
   assert.equal(g.z,0);
   assert.equal(g.events.filter(e=>e.name==='excuse').length,1)
  }
@@ -1730,8 +1737,12 @@ test('the worker door preview skips packing, keeps the luggage on one side and n
   const side=g.doorDir;
   ui.tap('act');ui.tick(100);
   const slide=(type,delta)=>ui.elements.forward.send('pointer'+type,'',{pointerId:6,clientX:130+delta*side});
-  slide('down',0);slide('move',21);slide('move',0);
+  slide('down',0);slide('move',21);ui.tick(200);
+  assert(g.opening.committed);
+  slide('move',0); // prepare the second turn before the first squeeze ends
+  let third=false;
   for(let i=0;i<100&&g.z<252;i++){
+   if(!third&&g.opening.beat===2){third=true;slide('move',21)}
    ui.tick(50);
    assert.equal(g.luggageSide,-side);
    assert(g.work.caseOffset(g)*side<0,'suitcase jumped hands')
