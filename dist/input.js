@@ -89,6 +89,7 @@ function notify(tag,run){
   for(let n=0;n<3;n++)tone(335+n*20,.1,.047,n*.24,'sine',112,dir*(n*.39-.72))
  }
  if(tag==='press'){tone(154,.12,.064,0,'triangle',64);tone(126,.08,.04,.12,'triangle',57)}
+ if(tag==='crowd'){tone(122,.14,.07,0,'triangle',54);tone(98,.075,.035,.092,'triangle',67)}
  if(tag==='release'){tone(213,.075,.05,0,'triangle',115);tone(287,.095,.044,.08,'triangle',189)}
  if(tag==='rattle'){tone(660,.055,.03,0,'triangle',370);tone(720,.05,.028,.1,'triangle',430)}
  if(tag==='thud'){tone(160,.22,.11,0,'triangle',44);tone(193,.09,.04,.16,'triangle',70)}
@@ -669,15 +670,18 @@ function update(){
  const pushing=door&&a.opening.committed;
  el('play').classList.toggle('squeezing',door);
  el('play').classList.toggle('pushing',pushing);
- el('play').classList.toggle('gapLeft',door&&a.doorDir<0);
+ const twist=a.turnInGap;
+ const dir=door&&(twist?-a.doorDir:a.doorDir);
+ el('play').classList.toggle('twist',twist);
+ el('play').classList.toggle('gapLeft',dir<0);
  if(door){
   if(teachSwipe)el('firstTip').style.setProperty?.('--aim',a.doorDir<0?'30%':'70%');
   if(pushing)teachSwipe=false
  }
  el('firstTip').hidden=!teachSwipe||!door||a.forward||phone.open||mode!=='run';
  if(a.precision)target.style.left=((a.gate.xs[a.gate.direct]-50)*100/260)+'%';
- const direction=door?(a.doorDir===1?'右':'左'):'';
- const slide=pushing?(a.forward?(a.opening.beat===3?'按住出门':'侧身挤过'):'按住接着挤'):(a.forward?'往':'按住往')+direction+'挤';
+ const direction=door?(dir===1?'右':'左'):'';
+ const slide=twist?'往'+direction+'拨':pushing?(a.forward?(a.opening.beat===3?'按住出门':'侧身挤过'):'按住接着挤'):(a.forward?'往':'按住往')+direction+'挤';
  const moveLabel=seam?'滑向绿线':a.stage===3&&a.speed>HALL.jog+8?'松开急停':'左右滑动';
  setText(el('moveLabel'),a.tour?.break?'稍等一下':a.tour?.route.reading?'正在认路':a.work?.locked?(a.work.job?'等发完再走':a.work.call?'先接或挂断':'先提箱子'):a.work?.coffee?.scene?(a.work.coffee.wipe?'正在擦拭':a.work.coffee.scene==='cup'?'安检台前':'检票口前'):a.tray?(a.profile?'放稳行李':'按住放包'):a.floorCheck?'确认楼层':a.ride?.lift?'直梯上行':a.stage>=3&&!a.ticketGate&&(a.fork||a.recheck)?'先查手机':a.fork?'点上方路牌':
   a.caught?.encounter.brief?'被拽住了':a.caught?(a.caught.encounter.reply==null?'先道歉':'鞠躬中'):a.onEscalator?(a.ride.walking?'向上走':'随梯上行'):door?slide:!a.forward?'按住前进':a.locked?'保持按住':a.precision?'对准绿线':a.focus?'滑动选路':moveLabel);

@@ -13,7 +13,14 @@ function run(seed, hour = 12) {
 // Each gap is bounded by the current positions of two people. Sample both
 // edges on every physics tick, including while a thumb changes direction.
 function cabinFrame(g) {
+  const before = g.z;
   g.tick(1 / 120);
+  assert.ok(g.z >= before - 1e-6, 'shoulder pressure pushed the player backwards');
+  if (g.braced) {
+    const m = g.opening, row = m.rows[m.beat];
+    assert.ok(m.beat < 2 && row.reluctant && m.committed);
+    assert.ok(g.z <= row.z - 14 + 1e-6, 'caught after crossing the shoulder');
+  }
   for (const {z, left, right} of g.opening.rows) {
     assert.ok(left.clearance>=42 && right.clearance>=42,'doorway clearances survive platform setup');
     if (g.z <= z - 14 || g.z >= z + 10) continue;
@@ -57,6 +64,96 @@ function assertBlocked(g, index) {
   assert.ok(!g.events.some(e => e.name === 'door'));
 }
 
+test('one seeded rider hesitates in either early row, never in the last gap', () => {
+  const seen = new Set();
+  for (let seed = 500; seed < 532; seed++) {
+    const {rows} = run(seed).opening;
+    const delayed = rows.filter(row => row.reluctant);
+    assert.equal(delayed.length, 1);
+    const row = delayed[0], n = rows.indexOf(row), p = row.reluctant;
+    assert.ok(n === 0 || n === 1);
+    assert.ok(p === row.left || p === row.right);
+    assert.ok(n === 0 ? p.type === 'case' : ['reader', 'office'].includes(p.type));
+    seen.add(n);
+  }
+  assert.deepEqual(seen, new Set([0, 1]));
+});
+
+// Use the first frame of actual shoulder contact as the time origin.
+// The approach from the previous row and time with a lifted thumb do not
+// count towards the one-second limit to get through a reluctant rider.
+function shoulderRun(seed, twist, pause = false) {
+  const g = run(seed), m = g.opening;
+  const n = m.rows.findIndex(row => row.reluctant), row = m.rows[n];
+  start(g);
+  if (n === 1) crossRow(g);
+  g.place(g.doorAim);
+  for (let i = 0; i < 96 && !g.braced; i++) cabinFrame(g);
+  assert.ok(g.braced && m.beat === n, 'shoulder never caught, seed ' + seed);
+  const contact = g.z;
+  if (pause) {
+    g.setForward(false);
+    const snapshot = () => [g.x, g.z, m.beat, row.open, row.left.x, row.right.x];
+    const frozen = snapshot(), time = g.time;
+    advance(g, 84);
+    assert.deepEqual(snapshot(), frozen);
+    assert.ok(g.time < time);
+    g.setForward(true);
+  }
+  if (twist) g.place(180 - row.side * 48);
+  let release = 0, frames = 0;
+  while (m.beat === n && frames < 120) {
+    cabinFrame(g);
+    frames++;
+    if (!release && !g.braced) release = frames;
+    if (g.braced) assert.ok(g.z <= contact + 5 + 1e-6);
+  }
+  assert.ok(release > 0 && release <= 72, 'rider held for ' + release + ' frames');
+  assert.equal(m.beat, n + 1, 'still blocked after a second, seed ' + seed);
+  assert.ok(g.z >= row.z + 10);
+  // No new input. A turn made under pressure must carry through exactly
+  // one additional row. A held push must stop at the very next row.
+  if (twist) {
+    for (let i = 0; i < 120 && m.beat === n + 1; i++) cabinFrame(g);
+    assert.equal(m.beat, n + 2, 'lost the buffered turn, seed ' + seed);
+  }
+  if (m.beat < 3) {
+    advance(g, 96);
+    assert.equal(m.beat, n + (twist ? 2 : 1));
+    assert.ok(!m.committed && !g.speed && g.z <= m.rows[m.beat].z - 14 + 1e-6);
+  }
+  clearDoor(g);
+  assert.equal(g.bump, 0);
+  return {frames, release};
+}
+
+test('holding frees the shoulder promptly and an early twist carries into the next row', () => {
+  for (let seed = 500; seed < 512; seed++) {
+    const held = shoulderRun(seed, false), twist = shoulderRun(seed, true);
+    assert.ok(held.release > twist.release && held.frames > twist.frames,
+      'turning early did not save time, seed ' + seed);
+    assert.deepEqual(shoulderRun(seed, false, true), held);
+  }
+});
+
+test('a turn already queued before contact clears both rows without an extra push', () => {
+  for (const seed of [500, 505]) {
+    const g = run(seed), m = g.opening, n = m.rows.findIndex(row => row.reluctant);
+    start(g);
+    if (n === 1) crossRow(g);
+    g.place(g.doorAim);
+    advance(g, 12);
+    assert.ok(m.committed && !g.braced);
+    g.place(180 - m.rows[n].side * 48);
+    for (let i = 0; i < 240 && m.beat < n + 2; i++) {
+      cabinFrame(g);
+      assert.ok(!g.braced);
+    }
+    assert.equal(m.beat, n + 2);
+    assert.ok(m.rows[n].twist);
+  }
+});
+
 for (const seed of [500, 505]) {
   test('the runner physically crosses three alternating gaps, seed ' + seed, () => {
     const g = run(seed), m = g.opening;
@@ -98,10 +195,19 @@ for (const seed of [500, 505]) {
     const initial = rows.map(space);
     assert.ok(initial.every(width => width < 0));
     g.interact('excuse');
-    advance(g, 60);
+    // At 75 ms one shoulder has begun to turn. The other is still square.
+    function checkStagger(row) {
+      advance(g, 9);
+      const {left, right} = row;
+      assert.notEqual(left.x === left.x0, right.x === right.x0);
+      if (row.reluctant) assert.equal(row.reluctant.x, row.reluctant.x0);
+    }
+    checkStagger(rows[0]);
+    advance(g, 51);
     assert.ok(space(rows[0]) > initial[0] && space(rows[0]) < 0);
     g.setForward(true);
     for (const [i, row] of rows.entries()) {
+      if (i) checkStagger(row);
       advance(g, 90);
       assert.ok(space(row) < 0 && g.z <= row.z - 14);
       assert.deepEqual(rows.slice(i + 1).map(space), initial.slice(i + 1));

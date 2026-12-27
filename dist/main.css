@@ -386,7 +386,7 @@ footer{height:166px;flex-shrink:0;padding:0 10px 12px;background:var(--ink);colo
 #play.asking #actLabel{font-size:23px}
 #play.asking #actSub{color:var(--ink)}
 /* Show a direction, never a small target to hit. */
-#play.squeezing:not(.pushing) #rail:after{
+#play.squeezing:not(.pushing) #rail:after, #play.twist #rail:after{
  content:'';position:absolute;top:-5px;right:5px;width:33px;height:20px;
  background:#fff296;filter:drop-shadow(1px 1px #17263b);
  clip-path:polygon(0 0,28% 0,50% 50%,28% 100%,0 100%,22% 50%,0 0,50% 0,78% 0,100% 50%,78% 100%,50% 100%,72% 50%,50% 0)

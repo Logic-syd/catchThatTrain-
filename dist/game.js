@@ -311,6 +311,9 @@ function setupPlatform(game){
   }
   door.riders.push(p);return p
  }
+ // Keep the stagger separate from the route, appearance and incident draws.
+ const reaction=seeded(Math.imul(game.seed^0x4ab1,0x45d9f3b));
+ const slowRow=reaction()<.5?0:1;
  for(let i=0;i<3;i++){
   const sign=i===1?-side:side,z=38+56*i;
   // The first commuter's offset is already redrawn without replacement on retry.
@@ -320,8 +323,15 @@ function setupPlatform(game){
   const outside=board(['case','strap','bag'][i],aim+sign*27,z,sign);
   inside.clearance=inside.type==='phone'?46:42;
   outside.clearance=i===0?53:43;
-  for(const p of [inside,outside])p.row=i;
-  door.rows.push({z,aim,side:sign,open:0,left:sign>0?inside:outside,right:sign>0?outside:inside});
+  const reluctant=i===slowRow?(i===0?outside:inside):null;
+  const late=reluctant||(reaction()<.5?inside:outside);
+  for(const p of [inside,outside]){
+   p.row=i;p.brace=0;
+   p.delay=p===late?.10+.07*reaction():.03*reaction();
+   p.duration=.24+.10*reaction()
+  }
+  door.rows.push({z,aim,side:sign,open:0,left:sign>0?inside:outside,right:sign>0?outside:inside,
+    age:0,push:0,reluctant,pressure:0,twist:false,patience:.50+reaction()*.08});
   // Fill the rest of each row. These passengers stay outside the aisle.
   for(const [col,kind] of [[-1,['office','mom','strap'][i]],[-2,['bag','dad','reader'][i]],[1,['mom','friend','office'][i]]]){
    const p=board(kind,aim+sign*Math.sign(col)*(31+Math.abs(col)*48),z-6+Math.floor(rng()*13),sign*Math.sign(col));
@@ -340,19 +350,33 @@ function leanInCar(game,dt){
  if(held&&row&&!m.committed&&(game.tx-180)*row.side>=20){
   m.committed=true;game.emit('press')
  }
- m.strain=toward(m.strain,held&&row?(m.committed?1:.4):0,dt/.15);
+ m.strain=toward(m.strain,held&&row?(game.braced?1:m.committed?.66:.32):0,dt/.12);
  if(!held)return game.x;
  if(!row)return 180;
- // Show a slight turn into the next space even before a shuffling
- // passenger has made room for the pack. No steering through a body.
- return m.committed?row.aim:m.beat?m.rows[m.beat-1].aim:180
+ if(!m.committed)return m.beat?m.rows[m.beat-1].aim:180;
+ // One hand or bag gets in the way only when the shoulders actually meet.
+ // A small turn towards the NEXT gap slips the pack free. The same turn
+ // remains buffered for that gap. Even a motionless thumb always gets out.
+ const p=row.reluctant;
+ if(p&&row.pressure<1&&game.z>=row.z-PLATFORM.front-5&&Math.abs(game.x-row.aim)<=9){
+  if(!row.pressure)game.emit('crowd');
+  if((game.tx-180)*row.side<=-20)row.twist=true;
+  row.pressure=Math.min(1,row.pressure+dt/(row.twist?.16:row.patience));
+ }
+ // Yield sideways to the other shoulder without undoing forward travel.
+ return row.aim-(p?p.dir*p.brace*4:0)
 }
 function stepInCar(game,dz){
  const m=game.opening,row=m.rows[m.beat];
  if(!row||!dz)return dz;
  const stop=row.z-PLATFORM.front,pass=row.z+PLATFORM.back;
- const clear=m.committed&&game.x>=row.left.x+row.left.clearance&&game.x<=row.right.x-row.right.clearance;
- if(!clear)return Math.min(dz,Math.max(0,stop-game.z));
+ const clear=m.committed&&(!row.reluctant||row.pressure===1)&&
+  game.x>=row.left.x+row.left.clearance&&game.x<=row.right.x-row.right.clearance;
+ if(!clear){
+  // Let the player gain a few inches, with the feet planted between pushes.
+  if(game.braced)dz*=.07+.24*Math.max(0,Math.sin(row.pressure*Math.PI*3));
+  return Math.min(dz,Math.max(0,stop-game.z))
+ }
  if(game.z+dz>=pass){
   m.changedAt=game.t;m.beat++;m.committed=m.beat===m.rows.length;
   game.record('squeeze',{row:m.beat,side:row.side});
@@ -363,24 +387,41 @@ function stepInCar(game,dz){
 function carriageBounds(game,x,dt){
  const m=game.opening;
  for(const [i,row] of m.rows.entries()){
-  const current=i===m.beat;
-  // People glance and part a little on hearing the shout. Their elbows
-  // open the last few inches only when the player pushes into that gap.
-  const goal=i<m.beat?1:!current||m.called==null?0:m.committed?1:.44;
-  if(!m.committed||game.forward||!current)
-   row.open=toward(row.open,goal,dt/(i===0?.37:.32));
+  // People on opposite sides notice the call at different times. The
+  // second foot moves only as the runner shoulders into this particular row.
+  const active=i===m.beat&&m.called!=null;
+  if(active&&(!m.committed||game.forward)){
+   row.age+=dt;
+   if(m.committed)row.push+=dt;
+  }
   for(const p of [row.left,row.right]){
    const last=p.x;
-   p.step=smooth(row.open);
+   const look=smooth((row.age-p.delay)/p.duration);
+   const shift=smooth((row.push-p.delay)/p.duration);
+   p.step=i<m.beat?1:.32*look+.68*shift;
+   if(p===row.reluctant){
+    // The case (or elbow) comes back into the opening once. The rider
+    // must finish pulling it in before the physical gap can be used.
+    const u=row.pressure;
+    p.brace=smooth(u/.22)*(1-smooth((u-.62)/.38));
+    p.step=Math.min(p.step,.52-.32*p.brace+.48*smooth((u-.76)/.24))
+   }
    p.x=p.x0+p.dir*(p.clearance-19)*p.step;
    p.moving=Math.abs(p.x-last)>.01;p.stopped=!p.moving
   }
+  row.open=(row.left.step+row.right.step)/2;
   if(game.z>row.z-PLATFORM.front&&game.z<row.z+PLATFORM.back)
    x=clamp(x,row.left.x+row.left.clearance,row.right.x-row.right.clearance)
  }
  for(const p of m.riders)if(p.neighbour!=null){
-  const last=p.x;
-  p.step=smooth(m.rows[p.neighbour].open);
+  const last=p.x,row=m.rows[p.neighbour];
+  // Neighbours take a late half-step. They keep that footing if the
+  // traveller in front briefly leans back in to pull a bag free.
+  const nudge=(p.dir<0?row.left:row.right).step;
+  if((game.forward||!m.committed)&&nudge>p.step){
+   const target=smooth((nudge-.12-.035*p.phase)/.7);
+   p.step=toward(p.step,Math.max(p.step,target),dt/(.18+p.phase*.035))
+  }
   p.x=p.x0+p.dir*24*p.step;
   p.moving=Math.abs(p.x-last)>.01
  }
@@ -831,7 +872,18 @@ class Rush{
  get doorDir(){return this.opening.rows[this.opening.beat]?.side??0}
  get doorProgress(){return Math.min(1,this.z/PLATFORM.sill)}
  get pressing(){return this.inDoor&&this.forward&&this.opening.called!=null&&this.opening.beat<3&&!this.caught}
- get shoulderDir(){return this.doorDir}
+ get braced(){
+  const row=this.inDoor&&this.opening.rows[this.opening.beat];
+  return !!row&&row.pressure>0&&row.pressure<1&&!row.twist
+ }
+ get shoulderLoad(){return this.inDoor?this.opening.rows[this.opening.beat]?.reluctant?.brace||0:0}
+ get turnInGap(){
+  const row=this.inDoor&&this.opening.rows[this.opening.beat];
+  // Keep the cue in the same place until the next turn. No flashing
+  // back to the old direction when the person lets go on their own.
+  return !!row&&this.forward&&row.pressure>0&&!row.twist&&(this.tx-180)*row.side>-20
+ }
+ get shoulderDir(){return this.opening.rows[this.opening.beat]?.twist?-this.doorDir:this.doorDir}
  get doorHint(){
   const m=this.opening;
   if(m.called==null)return '门口堵住了，点右下角喊借过';
@@ -840,7 +892,10 @@ class Rush{
   const side=this.doorDir===1?'右':'左';
   if(!m.committed)return m.beat===0?'按住蓝键往'+side+'拨，别松手':(this.forward?'手指往':'按住蓝键往')+side+'拨，钻进人缝';
   if(m.beat===2)return '最后一排，按住挤过去！';
-  return '下一道缝在'+(this.doorDir===1?'左':'右')+'边'
+  const next=this.doorDir===1?'左':'右';
+  if(this.braced)return (m.beat?'肩膀挤住了':'箱子顶住了')+'，往'+next+'拨更快';
+  if(m.rows[m.beat].twist)return '侧过身了，按住接着走';
+  return '下一道缝在'+next+'边'
  }
  get climbing(){return !!this.opening&&this.stage===0&&this.z>=PLATFORM.start&&this.z<PLATFORM.top}
  get precision(){return !!(this.focus&&this.gate.single&&!this.gate.ready)}

@@ -24,7 +24,7 @@ const drawCarRider=(()=>{
   friend:['#cf4d40','#863d48','#ff8d52'],
   bag:['#c9e4dc','#678eab','#fff8d8']
  };
- function pose(kind,blink,bob,frame){
+ function pose(kind,blink,bob,frame,brace){
   const [outside,heel,inside,toe,waist,head,arm]=sidestep[frame];
   const shop=kind==='strap',phone=kind==='phone'||kind==='reader';
   const suit=kind==='office',travel=kind==='case',pack=kind==='bag';
@@ -41,7 +41,7 @@ const drawCarRider=(()=>{
   }
   box(-12,-3,25,5,'#19223940',2);
   for(const s of [-1,1]){
-   const x=s*4-3+(s>0?inside:outside),lift=s>0?toe:heel;
+   const x=s*4-3+(s>0?inside:outside),lift=Math.max(0,(s>0?toe:heel)-brace);
    r(x,-13,6,11-lift,k);r(x+1,-11,4,8-lift,n);r(x+2,-10,2,6-lift,v);
    box(x-1,-4-lift,9,4,k);r(x,-3-lift,6,2,suit?v:w);r(x+1,-3-lift,3,1,shop?'#b74938':hem)
   }
@@ -60,15 +60,18 @@ const drawCarRider=(()=>{
   for(const y of [-17,-13])r(1,y,1,1,light);
   if(!shop){
    box(-11,-22,6,12,k,2);r(-10,-20,4,9,hem);r(-10,-20,3,7,coat);
-   r(-10,-12,4,1,light);r(-10,-11,4,2,k);r(-9,-11,2,1,skin);
+   if(!brace){r(-10,-12,4,1,light);r(-10,-11,4,2,k);r(-9,-11,2,1,skin)}
    r(-5,-18,4,3,hem);r(-5,-18,4,1,light)
   }
   const elbow=6-Math.round(arm*.5);
   box(elbow,-22,6,12,k);r(elbow+1,-21,4,9,hem);r(elbow+2,-20,3,7,coat);r(elbow+2,-20,2,1,light);
-  if(suit){
+  function briefcase(){
    // Briefcase pulled in behind the knees.
    box(-14,-12,7,4,k);r(-12,-11,3,2,shade);
    box(-18,-10,14,9,k);r(-17,-9,12,7,'#704344');r(-17,-9,12,3,'#90534c');r(-12,-7,2,2,'#ffd056');
+  }
+  if(suit){
+   if(!brace)briefcase();
    r(1,-19,2,6,'#a54048');r(-1,-19,2,2,w)
   }
   if(pack){
@@ -80,7 +83,9 @@ const drawCarRider=(()=>{
   if(kind==='friend'){
    box(-9,-25,16,6,k);r(-8,-24,14,4,'#55b69f');r(-6,-21,3,7,'#24756b');r(-6,-17,3,1,w)
   }
-  c.save();c.translate((shop?0:1)+head,phone&&!arm?1:0);
+  // Plant both feet and tuck the chin as the approaching shoulder
+  // catches the passenger. The luggage moves independently below.
+  c.save();c.translate((shop?0:1)+head,brace||(phone&&!arm?1:0));
   const warm=shop||travel,hair=warm?'#733e38':n,shine=warm?'#b45f3d':v;
   if(travel){
    box(-11,-43,10,9,k,3);box(-10,-42,8,7,hair,2);r(-8,-41,3,2,shine);r(-9,-38,6,2,'#fdb943')
@@ -115,29 +120,49 @@ const drawCarRider=(()=>{
   const glance=arm>=2;
   for(const x of [0,6]){
    r(x-1,-31,3,1,hair);
-   if(blink)r(x-1,-27,3,1,k);else r(x-Number(glance),phone&&!glance?-28:-29,2,suit?3:2,k)
+   if(blink)r(x-1,-27,3,1,k);
+   else if(brace)r(x-Number(suit),suit?-28:-27,2,2,k);
+   else r(x-Number(glance),phone&&!glance?-28:-29,2,suit?3:2,k)
   }
   if(pack){
    r(-7,-29,2,2,w);r(-5,-28,3,1,w);r(-4,-27,4,2,w);
    box(-2,-27,12,6,'#35848f');box(-1,-27,10,5,'#b1e6e3');r(0,-26,8,1,w)
   }else{
    if(!suit)r(-2,-26,3,1,'#f58971');
-   r(3,-24,glance?2:3,glance?2:1,glance?k:'#9a4c40')
+   if(brace)r(2,-24,4,1,'#9a4c40');
+   else r(3,-24,glance?2:3,glance?2:1,glance?k:'#9a4c40')
   }
   c.restore();
-  if(shop){
+  // The spare hand reaches across to secure the item. Work in whole
+  // pixels so the fold in the sleeve stays readable in the second row.
+  if(brace){
+   const hand=-9+brace*(travel?3:2),height=-12-brace-(travel?bob:0);
+   box(-11,height-2,hand+13,7,k,2);r(-10,height-1,hand+11,5,hem);r(-10,height-1,hand+11,3,coat);
+   r(hand-2,height-1,2,4,light);
+   box(hand,height-2,6,6,k);r(hand+1,height-1,4,4,shade);r(hand+1,height-1,4,3,skin)
+  }
+  if(suit&&brace){
+   // Lift the briefcase against the chest, clasp facing outward.
+   c.save();c.translate(4*brace,-2*brace);briefcase();
+   box(-13,-13,6,4,k);r(-12,-12,4,2,skin);
+   c.restore();
+   box(elbow,-13,6,5,k);r(elbow+1,-12,4,3,shade);r(elbow+1,-12,4,2,skin)
+  }else if(shop){
    c.translate(-arm,-Math.round(arm*.5));
    box(7,-15,7,6,k);r(8,-14,5,4,shade);r(9,-14,3,3,skin);
    for(const x of [8,12])r(x,-11,1,4,k);
    box(4,-9,13,9,k);r(5,-8,11,7,'#912f39');r(5,-8,9,6,'#e65841');
    for(let j=-2;j<=2;j++)r(10+Math.abs(j)-2,j-5,5-2*Math.abs(j),1,'#ffde78')
   }else if(phone){
-   c.translate(-arm,arm);
+   if(brace>=2){
+    box(elbow,-14,5,5,k);r(elbow+1,-13,3,3,shade);r(elbow+1,-13,3,2,skin)
+   }
+   c.translate(-arm-2*brace,arm+brace);
    box(9,-26,8,12,k);r(10,-25,6,9,'#52d7d4');r(11,-24,4,2,w);r(11,-20,3,1,w);
    box(7,-19,7,6,k);r(8,-18,5,4,shade);r(8,-18,4,3,skin);r(8,-20,2,4,skin)
   }else if(travel){
    // The wheels stay on the floor while the rider ducks and draws back.
-   c.translate(-Math.round(arm*.65),-bob);
+   c.translate(-Math.round(arm*.65)-4*brace,-bob);
    box(10,-19,8,6,k);r(11,-18,6,4,shade);r(12,-18,5,3,skin);
    box(9,-15,10,6,k);r(11,-13,6,4,v);r(12,-13,4,4,k);
    box(7,-11,15,12,k,2);r(8,-10,13,10,'#ee892f');r(8,-10,12,8,'#ffc342');
@@ -149,12 +174,13 @@ const drawCarRider=(()=>{
   }
   return sheet
  }
- function draw(c,x,y,kind,t,dir,scale=1,step=0){
+ function draw(c,x,y,kind,t,dir,scale=1,step=0,pressure=0){
   const shop=kind==='strap',phase=t+(shop?.31:1.04);
   const frame=Math.round(7*Math.min(1,Math.max(0,step)));
   const blink=phase%3.2<.12,bob=frame>0&&frame<7?Number(frame>=3&&frame<=5):Math.floor(phase*1.6)&1;
-  const key=kind+Number(blink)+bob+frame;
-  if(!cache.has(key))cache.set(key,pose(kind,blink,bob,frame));
+  const brace=Math.round(3*Math.min(1,Math.max(0,pressure)));
+  const key=kind+Number(blink)+bob+frame+brace;
+  if(!cache.has(key))cache.set(key,pose(kind,blink,bob,frame,brace));
   c.save();c.imageSmoothingEnabled=false;c.translate(Math.round(x),Math.round(y));c.scale(dir<0?-1:1,1);
   c.drawImage(cache.get(key),-Math.round(22*scale),-Math.round(56*scale),Math.round(44*scale),Math.round(60*scale));
   c.restore()
@@ -196,7 +222,7 @@ function drawCarCrowd(c,v,a,behind,clock){
   if(x<-60||x>420||y-56*scale>v.h)continue;
   const time=clock+(p.phase||0);
   if(kind==='strap'||kind==='reader'||p.row!=null&&['case','phone','office','friend','bag'].includes(kind)){
-   drawCarRider(c,x,y,kind,time,-p.dir,scale,p.step);
+   drawCarRider(c,x,y,kind,time,-p.dir,scale,p.step,p.brace);
   }else{
    const moving=p.kind?p.moving:!p.stopped;
    c.save();c.translate(Math.round(x),Math.round(y));

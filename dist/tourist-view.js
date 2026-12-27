@@ -98,13 +98,14 @@ const touristView=(()=>{
   }
   const pressing=a.pressing;
   const moving=pressing||a.speed>6&&(!a.onEscalator||a.ride.walking)&&!a.ride?.belt;
-  const phase=pressing?t*13:w.roll/14,step=moving?Math.sin(phase):0,dash=a.running;
+  const brace=a.shoulderLoad||0;
+  const phase=pressing?t*13:w.roll/14,step=moving?Math.sin(phase)*(1-.9*brace):0,dash=a.running;
   const hurt=a.fall?Math.max(0,Math.min(1,a.fall.age/.26,(1.55-a.fall.age)/.85)):0;
   const bag=!a.belt&&!a.ride?.belt&&!a.tray;
   const side=a.luggageSide??1;
   const idle=!moving&&w.band>=2;
   const lower=R((moving?-Math.abs(step)*(dash?2:1):Math.sin(t*3)*.65)+hurt*15+
-    (idle||pressing?2:0)+(a.onEscalator?2:0)+bow+(w.break?.kind==='wheel'?9:0));
+    (idle||pressing?2:0)+(a.onEscalator?2:0)+bow+brace*2+(w.break?.kind==='wheel'?9:0));
   const lean=R(dir*(pressing?4:2)+(a.onEscalator?2:0)+(idle?Math.sin(t*2)*.7:0)-w.sway*.17);
   c.save();c.translate(R(x),R(y));c.scale(k,k);
   r(-14,0,27,2,'#17243c4d');
@@ -128,7 +129,7 @@ const touristView=(()=>{
   hat(c,false,false,false);if(bag)pack(c,-1,16,.91);c.restore();
   if(bag){
    const tight=a.inDoor||a.onEscalator||a.climbing||a.focus;
-   const bx=side*(tight?10:14)+R(w.sway*.3)+R(hurt*8);
+   const bx=side*(tight?10-R(4*brace):14)+R(w.sway*.3)+R(hurt*8);
    const by=(tight?8:10)-(dash?8+R(Math.abs(step)*2):0);
    r(bx-6,9,13,2,'#17243c44');
    for(const d of [-1,1])line(grip+d*2,hand,bx+d*2,by-14,1.3,ink);

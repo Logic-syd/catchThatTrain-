@@ -168,7 +168,8 @@ const workerView=(()=>{
   const w=a.work,step=w.roll/15,fall=a.fall;
   const pressing=a.pressing;
   const motion=pressing||a.speed>6&&(!a.onEscalator||a.ride.walking)&&!a.ride?.belt;
-  const pulse=pressing?Math.sin(t*14)*.72:motion?Math.sin(step):0;
+  const brace=a.shoulderLoad||0;
+  const pulse=pressing?Math.sin(t*14)*(.72-.62*brace):motion?Math.sin(step):0;
   const hurt=fall?Math.min(1,fall.age/.24,Math.max(0,(1.5-fall.age)/.85)):0;
   const lean=R(Math.max(-4,Math.min(4,-w.sway*.18+dir*(pressing?3.5:1.6))));
   const lift=w.joint.jam?w.joint.lift:w.lifted?Math.max(0,1-(a.t-w.joint.freeAt)*2):0;
@@ -188,11 +189,12 @@ const workerView=(()=>{
   }
   box(-8,-15,16,6,navy);
   const bob=motion?R(-Math.abs(pulse)*(a.running?2:1)):Math.floor(t*1.6)%2;
-  const bodyY=-28+bob+bow+(pressing?2:0)+R(hurt*18);
+  const bodyY=-28+bob+bow+(pressing?2:0)+R(hurt*18+brace*2);
   const side=a.luggageSide??1;
   const tight=a.inDoor||a.focus||a.onEscalator||a.climbing;
   const parked=w.coffee?.parked===true;
-  const cupX=lean-side*(tight?16:19),cupY=bodyY+14+R(pulse*1.5);
+  // Plant the feet and lift the cup close to the chest as the gap narrows.
+  const cupX=lean-side*(tight?16-R(6*brace):19),cupY=bodyY+14+R(pulse*1.5-6*brace);
   const handX=side*(11+(a.inDoor?-2:1))+R(w.sway*.18),handY=-13+R(hurt*9-lift*6);
   for(const d of [-1,1]){
    const swing=R(d*pulse*(a.running?5:3)),drag=bag&&d===side;

@@ -872,7 +872,7 @@ const art=(()=>{
     }
     person.stride(c,x,hy,time,still?0:dash?2:1,dir,1.64,tilt,brake,a.running?1-load:0)
    }else if(view?.cabin&&squeezing){
-    person.squeeze(c,x,hy,t,dir,a.opening.strain,1.64*view.zoom)
+    person.squeeze(c,x,hy,a.shoulderLoad>.6?3/12:t,dir,a.opening.strain,1.64*view.zoom)
    }else if(view?.cabin){
     const lean=a.inDoor&&a.speed>0?a.opening.side*(1-smooth((a.z-118)/60))*.64:0;
     person.stride(c,x,hy,t*.86,still?0:1,dir,1.64*view.zoom,lean,0,0)
@@ -901,19 +901,29 @@ const art=(()=>{
     for(let i=0;i<6;i++)r(tail-6+i,v+13+i,13-i*2,1,white)
    }
    // Put the next direction in the gap itself, clear of the backpack.
-   const m=a.opening,d=a.doorDir;
+   const m=a.opening,turn=a.turnInGap,d=turn?-a.doorDir:a.doorDir;
    const motion=!reducedMotion?.matches;
    if(m.beat<3){
     const pulse=motion?Math.sin(t*12):0;
-    const row=m.rows[m.beat],gap=view.cabin(row.aim,row.z);
+    const row=m.rows[m.beat+Number(turn)],gap=view.cabin(row.aim,row.z);
+    const show=!m.committed||turn;
     const u=clamp(gap.x+d*(3*pulse-6),32,328),v=gap.y-26*gap.s;
-    if(!m.committed)for(const offset of [0,14])for(let i=-5;i<=5;i++){
+    if(show)for(const offset of [0,14])for(let i=-5;i<=5;i++){
      const px=u+d*(offset-2*Math.abs(i)),py=v+i*2;
      r(px-5,py-2,11,6,ink)
     }
-    if(!m.committed)for(const offset of [0,14])for(let i=-5;i<=5;i++){
+    if(show)for(const offset of [0,14])for(let i=-5;i<=5;i++){
      const px=u+d*(offset-2*Math.abs(i)),py=v+i*2;
-     r(px-3,py,7,2,offset?mint:white)
+     r(px-3,py,7,2,offset?(a.braced?gold:mint):white)
+    }
+    // Two small pressure marks sit on the side that actually closed in.
+    if(a.shoulderLoad>.35){
+     const side=m.rows[m.beat].reluctant.dir;
+     const cx=x+side*36,cy=hy-53;
+     for(const edge of [2,0])for(const dy of [-1,1])for(let j=0;j<4;j++){
+      const px=cx+j*side*3,py=cy+dy*(4+j*2);
+      r(px-edge,py-edge,4+2*edge,3+2*edge,edge?ink:gold)
+     }
     }
     if(motion&&a.forward&&m.strain>.5){
      const beat=t*1.9%1;

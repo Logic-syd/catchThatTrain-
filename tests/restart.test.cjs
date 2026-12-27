@@ -123,6 +123,9 @@ test('a real departure accepts either touch order for sprint after shouting', ()
   assert(!g.caught && !g.bump && !g.near);
   ui.elements.forward.send('pointermove', '', {pointerId:2,clientX:130 + 24*g.doorDir});
   ui.tick(300);
+  assert(g.braced && !g.running && !g.caught);
+  assert.equal(g.z,24,'sprint cannot pass a suitcase still in the way');
+  ui.tick(500);
   assert(g.running && g.z > 24);
   ui.touch('forward', 'up', 2);
   ui.tick(50);
@@ -163,7 +166,10 @@ test('mobile metro entry preserves the crowd and requires a fresh turn between e
   const z=g.z;
   nudge(18);ui.tick(600);
   assert.equal(g.z,z);
-  nudge(0);ui.tick(1000);
+  nudge(0);ui.tick(480);
+  assert(g.braced);
+  assert.match(ui.text('hint'),/肩膀挤住了/);
+  ui.tick(900);
   assert.equal(g.opening.beat,2);
   nudge(22);
   for(let i=0;i<80&&g.z<254;i++)ui.tick(50);
@@ -172,6 +178,33 @@ test('mobile metro entry preserves the crowd and requires a fresh turn between e
   assert.ok(!g.inDoor && !g.bump && g.forward && !g.holding);
   assert(!ui.elements.play.classList.contains('pushing'));
   assert.equal(g.tx,180);assert.equal(g.x,180);
+});
+
+test('turning at the suitcase saves time and the next nudge, without losing the held thumb',()=>{
+  function push(early) {
+    const ui=boot(500,undefined,()=>12,'?start=door');
+    const g=ui.inspect().game,side=g.opening.side;
+    const move=delta=>ui.elements.forward.send('pointermove','',{pointerId:1,clientX:130+delta*side});
+    ui.tap('act');ui.tick(320);ui.touch('forward','down',1);move(23);
+    for(let i=0;i<30&&!g.braced;i++)ui.tick(20);
+    assert(g.braced);
+    assert.match(ui.text('hint'),/箱子顶住了/);
+    assert.equal(ui.text('moveLabel'),side===1?'往左拨':'往右拨');
+    assert(ui.elements.play.classList.contains('twist'));
+    assert.equal(ui.elements.play.classList.contains('gapLeft'),side===1);
+    ui.tick(160);move(20);ui.tick(40);
+    assert(g.braced,'touch jitter cannot trigger the twist');
+    if(early)move(0);
+    for(let i=0;i<55&&g.opening.beat<1;i++)ui.tick(20);
+    assert.equal(g.opening.beat,1);
+    assert.equal(g.opening.rows[0].twist,early);
+    const passed=g.t;
+    ui.tick(980);
+    assert.equal(g.opening.beat,early?2:1);
+    assert(!g.holding && g.forward && !g.bump && !g.caught);
+    return passed
+  }
+  assert(push(true)+.16<push(false))
 });
 
 test('one thumb can start on either side, rest, resume, and guide the first step off the train',()=>{
