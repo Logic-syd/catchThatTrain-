@@ -298,39 +298,61 @@ function counter(city='shanghai',ticket=false,read=true){
  tick(g,.025);
  return g
 }
-test('coffee comes before ID, stays through Beijing tray loading, then returns once',()=>{
+test('the security officer asks for a sip only after ID, then Beijing still needs a tray',()=>{
  for(const city of Object.keys(HOME_TASTES)){
   const g=counter(city),b=g.work.coffee;
-  assert.equal(g.needs,'cup');assert(!g.interact('check')&&!g.interact('cup'));
+  assert.equal(g.needs,'check');assert(!b.scene&&!b.begin(g)&&!g.interact('cup'));
+  assert(g.interact('check'));assert(!g.interact('check'));
+  assert.equal(g.needs,'cup');assert.equal(b.scene,'cup');
   const z=g.z,x=g.x;g.setForward(true);g.setHold(true);g.step(1);
   tick(g,.25);assert.equal(g.z,z);assert.equal(g.x,x);
   assert(b.begin(g));assert(!b.begin(g));
-  b.move(g,.65);tick(g,.5);assert(!b.ready);assert(!b.release(g));
-  assert.equal(b.spills,0);assert.equal(b.x,0);
-  assert(b.begin(g));b.move(g,1);assert(!b.ready);
-  tick(g,.26);assert(b.ready);
-  b.move(g,.97); // slight thumb movement while lifting
-  assert(b.release(g));assert(!b.release(g));assert(b.parked);
-  assert.equal(g.needs,'check');assert(!g.gate.ready);
-  assert(g.interact('check'));
+  b.move(g,.32);tick(g,.10);assert(!b.ready);assert(!b.release(g));
+  assert.equal(b.spills,0);assert.equal(b.lift,0);
+  assert(b.begin(g));b.move(g,.77);b.move(g,.68);assert(b.ready);
+  assert(b.release(g));assert(!b.release(g));assert(b.drinking&&!b.sipped);
+  assert(!b.begin(g)&&!g.interact('check')&&!g.gate.ready);
+  tick(g,.5);assert(!b.sipped&&g.z===z&&!g.canUsePhone);
+  tick(g,.1);assert(b.sipped&&!b.scene&&g.canUsePhone);
   if(city==='beijing'){
    assert.equal(g.needs,'tray');g.holdTray(true);tick(g,.5);
-   assert(b.parked&&!g.gate.ready)
-  }
+   assert(b.sipped&&!g.gate.ready)
+  }else assert(g.gate.ready);
   tick(g,1.3);
-  assert(!b.parked);assert.equal(events(g,'coffee-take').length,1);
-  assert.equal(events(g,'coffee-set').length,1)
+  assert.equal(events(g,'coffee-id').length,1);assert.equal(events(g,'coffee-sip').length,1);
+  assert.equal(events(g,'check').length,1)
  }
 });
-test('a lurch over the coaster costs station time without bypassing security',()=>{
+test('a steady hold drinks by itself and a long slow gesture never spills',()=>{
+ for(const mode of ['hold','drag']){
+  const g=counter(),b=g.work.coffee;
+  assert(g.interact('check'));assert(b.begin(g));
+  tick(g,.34);
+  if(mode==='drag'){b.move(g,2);b.release(g)}
+  tick(g,.38);assert(b.drinking&&!b.held&&!b.spills);
+  tick(g,.6);assert(b.sipped&&g.gate.ready&&!b.spills);
+  assert(!b.release(g));
+  assert.equal(events(g,'coffee-sip').length,1);
+ }
+});
+test('only an excessive flick spills, a wiped sleeve still requires the sip',()=>{
  const g=counter(),b=g.work.coffee,t=g.time,z=g.z;
- b.begin(g);b.move(g,1);b.release(g);
+ assert(g.interact('check'));assert(b.begin(g));b.move(g,1.8);b.cancel();
+ assert(!b.spills&&!b.held);assert(b.begin(g));b.move(g,1.8);b.release(g);
  assert.equal(b.spills,1);assert(b.wipe>0);assert(!g.canUsePhone);
  assert(!b.begin(g));b.cancel();tick(g,1.25);
- assert(!b.parked);assert(!g.interact('check'));assert(!g.gate.ready);
- tick(g,.10);assert(b.parked);assert(g.canUsePhone);assert(!g.gate.ready);
+ assert(!b.sipped);assert(!g.interact('check'));assert(!g.gate.ready);
+ tick(g,.10);assert(b.drinking&&!g.canUsePhone&&!g.gate.ready);
  assert.equal(g.z,z);almost(t-g.time,1.35);
- assert.equal(g.needs,'check')
+ tick(g,.6);assert(b.sipped&&g.gate.ready&&g.canUsePhone);
+ assert.equal(events(g,'coffee-spill').length,1);assert.equal(events(g,'coffee-sip').length,1)
+});
+test('a security sip cannot finish past the ticket deadline',()=>{
+ const g=counter(),b=g.work.coffee;
+ g.interact('check');b.begin(g);b.move(g,1);b.release(g);
+ g.t=g.limit-g.work.prep-.21;tick(g,.6);
+ assert.equal(g.outcome,'lose');assert.equal(g.missedAction,'cup');
+ assert(!g.gate.ready&&!b.sipped&&g.checkedInAt==null)
 });
 test('ticket balance requires a lookup and the correct lane; repeated green windows accept release',()=>{
  for(const moment of [.55,1.65,2.4]){

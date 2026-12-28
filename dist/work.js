@@ -40,67 +40,68 @@ const WORK_LIMITS={
  shanghai:[66,59],beijing:[64,57],guangzhou:[70,63],
  hangzhou:[62,55],wuhan:[67,60],zhengzhou:[63,56]
 };
-// The same takeaway cup follows the worker from the desk to the seat.
-// Dragging loads the liquid toward the rim. Holding still lets it settle.
-// At the ticket reader the free arm has to reach across with the ID.
+// The worker keeps the same cup. The inspection is a sip after the ID
+// reader. Only the later ticket reader uses the old balance-and-release.
 class CommuteCoffee {
  constructor(){
-  this.parked=false;this.scanned=false;this.spills=0;
-  this.scene='';this.wipe=0;this.cancel()
+  this.sipped=false;this.scanned=false;this.spills=0;
+  this.scene='';this.wipe=0;this.drinking=false;this.cancel()
  }
  cancel(){
-  if(this.wipe)return;
-  this.x=0;this.tilt=0;this.held=false;this.elapsed=0;this.rest=0
+  if(this.wipe||this.drinking)return;
+  this.lift=0;this.tilt=0;this.held=false;this.elapsed=0;this.fling=false
  }
  get ready(){
   if(!this.held||this.wipe)return false;
-  return this.scene==='cup'?this.x>=.8&&this.rest>=.10&&Math.abs(this.tilt)<=.24:
-   this.scene==='balance'&&Math.abs(this.tilt)<=.30
+  return this.scene==='cup'?this.lift>=.7:this.scene==='balance'&&Math.abs(this.tilt)<=.30
  }
  get hint(){
-  if(this.wipe)return this.scene==='cup'?'洒了！正在擦台面…':'身份证湿了，正在擦干…';
-  if(this.ready)return this.scene==='cup'?'稳了，松手放下咖啡':'绿了！松手刷证';
   if(this.scene==='cup'){
-   if(!this.held)return '把咖啡拖到右边杯垫，变绿松手';
-   return this.x<.8?'往右拖到杯垫上':'先别松手，等咖啡稳住'
+   if(this.wipe)return '洒到袖子上了，擦一下…';
+   if(this.drinking)return '喝一口就能走了';
+   if(this.ready)return '可以松手了';
+   return this.held?'轻轻往上提，别甩杯子':'上滑举杯喝一口，也可按住'
   }
+  if(this.wipe)return '身份证湿了，正在擦干…';
+  if(this.ready)return '绿了！松手刷证';
   return this.held?'指针回到绿色，松手刷证':'按住身份证，指针进绿区再松手'
  }
  begin(a){
   const kind=a.needs;
-  if(this.held||this.wipe||!['cup','balance'].includes(kind))return false;
+  if(this.held||this.drinking||this.wipe||!['cup','balance'].includes(kind))return false;
   this.cancel();this.scene=kind;this.held=true;
   this.tilt=kind==='balance'?.96:0;
   return true
  }
  move(a,value){
   if(!this.held||this.scene!=='cup'||a.needs!=='cup'||!Number.isFinite(value))return;
-  const x=Math.min(1,Math.max(0,value)),dx=x-this.x;
-  // Ignore tiny changes in the touch centroid as the thumb lifts.
-  if(this.ready&&Math.abs(dx)<.045)return;
-  this.x=x;
-  this.tilt=Math.min(1,Math.max(-1,this.tilt+dx*2.7));
-  if(Math.abs(dx)>.018)this.rest=0
+  // A short upward pull is enough. An overshoot has to be both long and
+  // fast to spill. A wobble while lifting the finger cannot undo a sip.
+  this.lift=Math.max(this.lift,Math.min(1,value));
+  if(value>=1.65&&this.elapsed<=.2)this.fling=true
  }
  release(a){
   if(!this.held||this.wipe)return false;
-  if(a.needs!==this.scene||a.outcome||(this.scene==='cup'&&this.x<.8)){
+  if(a.needs!==this.scene||a.outcome||(this.scene==='cup'&&!this.ready)){
    this.cancel();return false
   }
   const steady=this.ready;
   this.held=false;
-  if(steady)return this.complete(a);
+  if(this.scene==='cup'&&!this.fling){
+   this.drinking=true;this.elapsed=0;this.from=this.lift;
+   return true
+  }
+  if(this.scene==='balance'&&steady)return this.complete(a);
   this.spills++;this.wipe=1.35;
   a.record('coffee-spill',{atGate:this.scene});a.emit('splash');
   return false
  }
  complete(a){
   if(a.time<=0||a.outcome||a.needs!==this.scene)return false;
-  const place=this.scene==='cup';
-  this.scene='';this.cancel();
-  if(place){
-   this.parked=true;
-   a.record('coffee-set');a.emit('ready')
+  const sip=this.scene==='cup';
+  this.scene='';this.drinking=false;this.cancel();
+  if(sip){
+   this.sipped=true;a.record('coffee-sip');a.finishSecurity();a.emit('ready')
   }else{
    this.scanned=true;
    a.interact('end');a.record('coffee-scan')
@@ -114,18 +115,25 @@ class CommuteCoffee {
   if(this.wipe){
    this.wipe=Math.max(0,this.wipe-dt);
    if(this.wipe<1e-8){
-    this.wipe=0;this.complete(a)
+    this.wipe=0;
+    if(action==='cup'){
+     this.drinking=true;this.from=0;this.elapsed=0;this.lift=0
+    }else this.complete(a)
    }
+  }else if(this.drinking){
+   this.elapsed+=dt;
+   if(this.elapsed>=.55)this.complete(a)
   }else if(this.held){
    const wasReady=this.ready;
    this.elapsed+=dt;
    if(action==='cup'){
-    this.rest+=dt;this.tilt*=Math.exp(-dt/.125)
-   }else{
-    // Matched to the green arc on the counter. After the first swing
-    // there's another window, then a patient hand settles completely.
-    this.tilt=.96*Math.cos(Math.PI*this.elapsed/1.1)*Math.exp(-this.elapsed*.55)
+    // A long press is an alternative for one-handed play, never a timer
+    // that the player must hit. No need to release at a precise moment.
+    this.lift=Math.max(this.lift,Math.min(1,this.elapsed/.65));
+    if(this.elapsed>=.65)this.release(a);
+    return
    }
+   this.tilt=.96*Math.cos(Math.PI*this.elapsed/1.1)*Math.exp(-this.elapsed*.55);
    if(this.ready&&!wasReady)a.emit('cupReady')
   }
  }
@@ -386,7 +394,6 @@ class Workday {
   if(this.call)return ['老板来电','接听说明情况，或挂断继续跑'];
   if(this.joint.jam)return ['卡轮了','按住箱子往上提，或长按'];
   if(this.coffee.scene)return [this.coffee.scene==='cup'?'安检':'检票',this.coffee.hint];
-  if(this.coffee.parked&&a.needs==='check')return ['安检','咖啡放稳了，点读卡器刷证'];
   if(a.needs==='laptop')return ['安检','先拿电脑包，再取行李箱'];
   if(this.parcel.loose&&a.needs==='bag')return ['袋子松了','长按扎紧，轻点直接拎走'];
   if(a.needs==='bag')return ['取箱','还差一件，点一下行李箱'];

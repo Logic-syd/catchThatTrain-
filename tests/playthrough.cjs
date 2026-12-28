@@ -14,6 +14,8 @@
 //   CITY=shanghai SIZES=320x568 MODES=normal DOOR_CLIP=/tmp/metro node tests/playthrough.cjs
 //   WORKER=1 SPILL=1 IMAGES=1 MODES=normal SIZES=320x568 CITY=shanghai node tests/playthrough.cjs
 //   WORKER=1 CUPINTERRUPT=1 MODES=normal CITY=beijing node tests/playthrough.cjs
+//   WORKER=1 SIP_HOLD=1 MODES=normal CITY=beijing node tests/playthrough.cjs
+//   WORKER=1 SIP_CLIP=1 CUP_CLIP=/tmp/sip CITY=shanghai SIZES=320x568 MODES=normal node tests/playthrough.cjs
 //   WORKER=1 PACK=110 JAM=1 REPLY=later SWIPE=1 MODES=normal node tests/playthrough.cjs
 // A copied script can locate dist via GAME_DIST=/absolute/path/to/dist.
 // DETAIL=1 traces every turn. DRAW=all draws every frame, DRAW=none disables
@@ -74,11 +76,14 @@ function run(city,mode,seed,width,height){
  const touch=(id,type,num,clientX=111,clientY=200)=>el[id].send('pointer'+type,{pointerId:num,clientX,clientY,button:0});
  function tap(id){
   const target=el[id];assert(target,'not in HTML '+id);assert(!target.hidden,'hidden tap '+id);assert(!target.disabled,'disabled tap '+id);
+  let point=[];
   if(['reader','forkLeft','forkRight'].includes(id)){
    const [x,y,w,h]=['left','top','width','height'].map(k=>parseFloat(target.style[k]));
    assert(x>=0&&y>=0&&w>0&&h>0&&x+w<=360&&y+h<=el.world.height,'invalid target '+[id,x,y,w,h]);
+   const rect=el.world.getBoundingClientRect();
+   point=[rect.left+(x+w/2)*ratio,rect.top+(y+h/2)*ratio]
   }
-  touch(id,'down',8);touch(id,'up',8);
+  touch(id,'down',8,...point);touch(id,'up',8,...point);
   const event={detail:1,button:0,preventDefault:nil,target,currentTarget:target};
   target.send('click',event);
   target.onclick?.(event);
@@ -151,7 +156,7 @@ function run(city,mode,seed,width,height){
    assert.equal(el.speaker.textContent,i<2?'同事':'老板 · 微信');
    if(i===0)assert(el.quote.textContent.includes('公司发的'+state().packing.gift+'，带回家过年'));
    if(i===1)assert.match(el.quote.textContent,/盒饭/);
-   if(clip&&env.SPILL!=='1'&&!greeted)clip.office(i);
+   if(clip&&!env.SIP_CLIP&&env.SPILL!=='1'&&!greeted)clip.office(i);
    if(i===2)assert.match(el.quote.textContent,/春节值班表/);
    if(i===1&&env.BACKGROUND){
     const snapshot=JSON.stringify(state().packing.steps);
@@ -238,32 +243,43 @@ function run(city,mode,seed,width,height){
   assert(!b.held&&!b.wipe&&!el.reader.hidden&&!el.reader.disabled);
   const [x,y,w,h]=['left','top','width','height'].map(k=>parseFloat(el.reader.style[k]));
   assert(x>=0&&y>=0&&w>0&&h>0&&x+w<=360&&y+h<=el.world.height,'invalid coffee target '+[x,y,w,h]);
+  const point=art.hotspot(g,el.world.height);
+  assert(point.x>=x&&point.x<=x+w&&point.y>=y&&point.y<=y+h);
   const rect=el.world.getBoundingClientRect(),s=rect.width/360;
-  const press=(type,progress=0)=>touch('reader',type,8,rect.left+(x+w/2+184*progress)*s,rect.top+(y+h/2)*s);
+  const press=(type,lift=0,offset=0)=>touch('reader',type,8,rect.left+(point.x+offset)*s,rect.top+(point.y-lift)*s);
   save('coffee-'+action);
-  if(clip)return clip.gesture({g,first,spill,press,x:x+w/2,y:y+h/2});
+  if(clip&&(first||!env.SIP_CLIP))return clip.gesture({g,first,spill,press,x:point.x,y:point.y});
   if(env.CUPINTERRUPT){
-   const intact=()=>assert(!b.held&&!b.wipe&&b.spills===spills&&g.needs===action&&g.z===z);
-   if(first){press('down');press('move',.4);press('up',.4);intact()}
+   const intact=()=>assert(!b.held&&!b.wipe&&!b.drinking&&b.spills===spills&&g.needs===action&&g.z===z);
+   if(first){
+    // Neither a partial lift nor moving sideways should count as a sip.
+    for(const [lift,side] of [[22,0],[0,110]]){
+     press('down');press('move',lift,side);press('up',lift,side);intact()
+    }
+   }
    press('down');tick(80);press('cancel');intact();
    press('down');tick(80);tap('pause');tick(700);tap('resume');press('up');intact();
    press('down');tick(80);tap('lookup');assert(state().phone.open);
    press('up');tap('pocket');intact()
   }
   press('down');assert(b.held&&!b.ready);
+  let lift=0;
   if(first){
-   if(spill)press('move',1);
-   else for(let j=1;j<=10;j++){
-    tick(50);press('move',j/10);
-    if(j===5)save('coffee-drag')
+   if(!spill&&env.SIP_HOLD==='1'){
+    for(let i=0;i<16&&b.held;i++)tick(50);
+    assert(!b.held&&b.drinking,'long press must start drinking before release')
+   }else{
+    const steps=spill?2:6;
+    for(let j=1;j<=steps;j++){
+     tick(40);lift=(spill?136:60)*j/steps;press('move',lift);
+     if(j===3)save('coffee-lift')
+    }
    }
-   assert(b.x>.98,'drag did not reach coaster')
-  }
-  if(!spill){
+  }else if(!spill){
    for(let j=0;j<90&&!b.ready;j++)tick(20);
-   assert(b.ready);save(first?'coffee-cup-ready':'coffee-ready')
+   assert(b.ready);save('coffee-ready')
   }else assert(!b.ready);
-  press('up',first?1:0);
+  press('up',lift);
   assert(!b.held);assert.equal(b.spills,spills+Number(spill));
   if(spill){
    assert(b.wipe>0&&!g.gate.ready&&g.checkedInAt==null);
@@ -271,12 +287,22 @@ function run(city,mode,seed,width,height){
    for(let j=0;j<80&&b.wipe>0;j++)tick(20);
    assert(!b.wipe)
   }
-  assert.equal(g.z,z);
   if(first){
-   assert(b.parked&&!g.gate.ready);assert.equal(g.needs,'check')
+   assert(b.drinking&&!b.sipped);
+   if(env.CUPINTERRUPT){
+    tap('pause');tick(800);tap('resume');assert(b.drinking&&!b.sipped)
+   }
+   for(let j=0;j<32&&!b.sipped;j++){
+    assert.equal(g.needs,'cup');assert(!g.gate.ready&&!b.held&&!g.canUsePhone&&el.reader.hidden);
+    tick(20);if(j===7)save('coffee-sip')
+   }
+   assert(b.sipped);
+   assert.equal(g.needs,city==='beijing'?'tray':'');
+   assert.equal(g.gate.ready,city!=='beijing')
   }else{
    assert(b.scanned&&g.gate.ready&&g.checkedInAt!=null);assert.equal(g.needs,'')
   }
+  assert.equal(g.z,z)
  }
  function excuse(){
   const a=state().game;
@@ -497,6 +523,12 @@ function run(city,mode,seed,width,height){
      }
      touch('reader','down',8);for(let hold=0;hold<28&&g.needs==='tray';hold++)tick(50);touch('reader','up',8);
      assert.notEqual(g.needs,'tray','held tray never completed');
+    }else if(worker&&action==='check'){
+     assert(!g.work.coffee.sipped&&!g.work.coffee.scene);
+     if(clip)clip.security(g);
+     tap('reader');
+     assert.equal(g.needs,'cup');
+     assert(!g.gate.ready&&!g.tray&&!g.work.coffee.held)
     }else{
      tap('reader');
      if(!worker&&state().phone.call){interruptions++;tick(110);tap('textMom');tick(90);assert.equal(g.needs,'metro');tap('reader')}
@@ -607,9 +639,9 @@ function run(city,mode,seed,width,height){
   if(worker){
    assert.equal(g.work.coffee.spills,env.SPILL==='1'?2:0);
    assert.deepEqual(Array.from(g.events.filter(e=>e.name==='coffee-spill'),e=>e.atGate),env.SPILL==='1'?['cup','balance']:[]);
-   for(const name of ['coffee-set','coffee-take','coffee-scan'])assert.equal(events.filter(n=>n===name).length,1);
-   assert(events.indexOf('coffee-set')<events.indexOf('check'));
-   assert(events.indexOf('check')<events.indexOf('coffee-take')&&events.indexOf('coffee-take')<events.indexOf('bag'));
+   for(const name of ['coffee-id','coffee-sip','coffee-scan'])assert.equal(events.filter(n=>n===name).length,1);
+   assert(events.indexOf('coffee-id')<events.indexOf('coffee-sip')&&events.indexOf('coffee-sip')<events.indexOf('check'));
+   if(city==='beijing')assert(events.indexOf('coffee-sip')<events.indexOf('tray')&&events.indexOf('tray')<events.indexOf('check'));
    assert(events.indexOf('coffee-scan')>events.indexOf('bag')&&events.indexOf('coffee-scan')<events.indexOf('end'));
    assert(el.quip.textContent.includes(g.work.gift?'我和'+g.work.gift+'都上车啦':'我上车啦'));
    assert.equal(interruptions,packing[2]==='0'&&!env.EARLY?1:0,'wrong number of boss calls at the metro gate');

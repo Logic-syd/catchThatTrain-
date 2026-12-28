@@ -240,7 +240,7 @@ function sprintLabel(a){
   const job=a.work.job;
   return [job.action==='now'?'处理中':'回复中',Math.floor(100*job.elapsed/job.total)+'%']
  }
- if(a.work?.coffee?.scene)return ['冲刺',a.work.coffee.wipe?'正在擦咖啡':a.work.coffee.scene==='cup'?'先放好咖啡':'先刷身份证'];
+ if(a.work?.coffee?.scene)return ['冲刺',a.work.coffee.wipe?'正在擦咖啡':a.work.coffee.scene==='cup'?'先试喝':'先刷身份证'];
  if(a.work?.joint.jam)return ['箱轮卡住','上提箱子'];
  if(a.tray||a.floorCheck||a.recheck||a.ride?.lift)return ['冲刺',a.tray?(a.profile?'先放行李':'先放背包'):a.floorCheck?'确认楼层':a.recheck?'先看手机':'直梯上行'];
  if(a.fork)return ['冲刺','选路后可用'];
@@ -271,6 +271,7 @@ function sprintLabel(a){
 // station cannot move the runner or select the wrong passage.
 const reader=el('reader');
 function syncReader(a){
+ if(cupTouch&&!a.work?.coffee.held)cupTouch=null;
  seenRevision=a.tour?.route.rev;
  for(const side of [-1,1]){
   const button=el(side<0?'forkLeft':'forkRight');
@@ -303,7 +304,10 @@ function tapReader(){
   phone.call='ringing';phone.nextRing=game.t;
   reader.blur();update();return
  }
- if(game.interact(shownReader.kind)){reader.blur();update()}
+ if(game.interact(shownReader.kind)){
+  if(game.coffeeStart)startClock();
+  reader.blur();update()
+ }
 }
 let trayPointer=null,wheelTouch=null,parcelPointer=null;
 let cupTouch=null;
@@ -312,7 +316,8 @@ function cancelCup(){
  cupTouch=null
 }
 function dragCup(e){
- if(Number.isFinite(e.clientX))game.work.coffee.move(game,(e.clientX-cupTouch.x)/cupTouch.span)
+ if(Number.isFinite(e.clientY)&&Number.isFinite(cupTouch.y))
+  game.work.coffee.move(game,(cupTouch.y-e.clientY)/cupTouch.span)
 }
 function startParcel(id){
  if(mode!=='run'||reader.hidden||game.needs!=='bag'||!game.work?.parcel.loose)return false;
@@ -338,7 +343,7 @@ reader.addEventListener('pointerdown',e=>{
   if(cupTouch||phone.open||phone.call||shownReader?.kind!==game.needs||!game.work.coffee.begin(game))return;
   const scale=(world.getBoundingClientRect().width||360)/360;
   startClock();
-  cupTouch={id:e.pointerId,x:e.clientX,span:cupView.distance*scale};
+  cupTouch={id:e.pointerId,y:e.clientY,span:cupView.distance*scale};
   reader.setPointerCapture?.(e.pointerId);update();return
  }
  if(startParcel(e.pointerId))return;
@@ -638,7 +643,7 @@ function phoneHint(a){
   return '趁排队，点手机回妈妈，免得她打来';
  return ''
 }
-function shownAction(kind){return ({cup:'放下咖啡',balance:'按住身份证',tray:game?.tour?'按住放行李':'按住放包',floor:'确认楼层',excuse:'喊借过',metro:'刷码出站',check:'刷身份证',bag:game?.tour?'取行李':game?.work?'取行李箱':'拿回黄包',laptop:'拿电脑包',wheel:'提箱',end:'刷证检票',steady:'扶一把'})[kind]}
+function shownAction(kind){return ({cup:'举杯试喝',balance:'按住身份证',tray:game?.tour?'按住放行李':'按住放包',floor:'确认楼层',excuse:'喊借过',metro:'刷码出站',check:'刷身份证',bag:game?.tour?'取行李':game?.work?'取行李箱':'拿回黄包',laptop:'拿电脑包',wheel:'提箱',end:'刷证检票',steady:'扶一把'})[kind]}
 function update(){
  const a=game,wait=!started&&!a.coffeeStart;
  syncPhone(a);
@@ -924,7 +929,7 @@ function start(hallOnly=game?.hallOnly,rushStart=game?.rushStart,packed=null,out
  game.perspective=!legacy;
  el('play').classList.toggle('worker',worker);
  el('world').setAttribute('aria-label',(tourist?'戴渔夫帽、拉薄荷绿小箱的游客':worker?'端着咖啡、挎电脑包、拉橙色行李箱的打工人':'戴鸭舌帽、背黄包的大学生')+'是你。用下方蓝色滑轨移动。');
- el('pauseNotes').innerHTML=tourist?'按住蓝轨前进，左右滑开障碍。出闸后看牌或问站务，点通道牌，再按住前进。<br>手机里有时间、车票和站内图。休息也会走表。':worker?'按住蓝轨前进，左右滑动转向。安检前拖咖啡到杯垫，变绿松手。先取电脑包，再取箱子。<br>卡轮时向上提箱。检票时按住身份证，指针进绿区再松手。':studentNotes;
+ el('pauseNotes').innerHTML=tourist?'按住蓝轨前进，左右滑开障碍。出闸后看牌或问站务，点通道牌，再按住前进。<br>手机里有时间、车票和站内图。休息也会走表。':worker?'按住蓝轨前进，左右滑动转向。安检先刷证，再轻轻上滑举杯喝一口。先取电脑包，再取箱子。<br>卡轮时向上提箱。检票时按住身份证，指针进绿区再松手。':studentNotes;
  if(typeof paintDepartures==='function'){
   setText(el('phoneOrigin'),game.city.name);setText(el('phoneDest'),game.city.dest)
  }
@@ -1047,8 +1052,8 @@ function result(){
   v?.trip.missed?'睡过站，折返多花了 1 分 20 秒。试试提前三站设闹钟。':
   m?.wrong?'连廊里走错了 '+m.wrong+' 次。下次先看牌，找绿色的「铁路出发」。':
   v?.carrying?'箱轮歪了，拖着跑好费劲。下次试试停下来扶正，或走扶梯。':
+  w?.coffee.scene==='cup'?(w.coffee.wipe?'甩太猛，咖啡洒了。轻轻上滑就能喝。':'安检刷证后，把杯子往上提一点，喝一口就能走。'):
   w?.coffee.wipe?'咖啡洒了，擦干净也要花时间。下次看到绿色再松手。':
-  w?.coffee.scene==='cup'?'安检前把咖啡拖到右边杯垫，等它变绿再松手。':
   w?.coffee.scene==='balance'?'按住身份证，等指针回到绿色再松手刷证。':
   w?.call?'老板来电了。接听需要时间，挂断会让你分心。排队时回工作群能减少催问。':
   w?.job?'工作还没处理完就停检了。下次试试趁排队回复「上车办」。':

@@ -810,6 +810,7 @@ const art=(()=>{
   const hall=a.stage===3,lesson=a.lesson!==undefined;
   const load=hall?a.strideLoad:a.running?1:0;
   const h=canvas.height,view=a.perspective?(a.stage<3?transferView:hallView).camera(a,h):null;
+  if(a.work?.coffee.scene==='cup'){sipView.draw(c,a,h);return}
   if(a.tour?.route.active){touristScene.route(c,a,h,t,view);return}
   const hy=view?view.feet:h-85+Math.round(2*load);
   const passengerX=view?null:overhead(a,h,hy,lesson);

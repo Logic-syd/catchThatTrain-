@@ -125,17 +125,17 @@ function simulate(city,seed,hour,limit){
    }
    if(g.needs==='cup'||g.needs==='balance'){
     const b=g.work.coffee,first=g.needs==='cup';
-    if(b.wipe)wait=0;
+    if(b.wipe||b.drinking)wait=0;
     else if(b.held){
-     const progress=Math.min(1,(frame-coffeeAt)/60);
-     if(first)b.move(g,progress);
-     if(b.ready&&(!first||progress===1)){
-      assert(b.release(g));assert(first?b.parked:b.scanned)
-     }
+     if(first){
+      const progress=Math.min(1,(frame-coffeeAt)/40);
+      b.move(g,progress*60/72);
+      if(progress===1){assert(b.release(g));assert(b.drinking)}
+     }else if(b.ready){assert(b.release(g));assert(b.scanned)}
     }else if((wait+=hold)>=120*reaction){
      assert(b.begin(g));assert(b.held&&!b.ready);coffeeAt=frame;wait=0;
      if(env.SPILL==='1'){
-      if(first)b.move(g,1);
+      if(first)b.move(g,136/72);
       assert(!b.release(g));assert(b.wipe>0)
      }
     }
@@ -189,8 +189,8 @@ function simulate(city,seed,hour,limit){
  assert(g.outcome,'non-terminating game');
  if(g.work&&g.outcome==='win'){
   assert.equal(g.work.coffee.spills,env.SPILL==='1'?2:0);
-  assert(g.work.coffee.scanned);
-  for(const name of ['coffee-set','coffee-scan'])assert.equal(g.events.filter(e=>e.name===name).length,1)
+  assert(g.work.coffee.sipped&&g.work.coffee.scanned);
+  for(const name of ['coffee-id','coffee-sip','coffee-scan'])assert.equal(g.events.filter(e=>e.name===name).length,1)
  }
  return {city,seed,hour,mode:limit===54?'normal':'tight',limit:g.limit,won:g.outcome==='win',period:g.period,bump:g.bump,t:+g.elapsed.toFixed(2),z:Math.round(g.z),at,stuck,longest:+(longest/120).toFixed(2),landmark:g.landmark,need:g.needs,choices,badChoices,lookups,events:g.events.map(e=>e.name)};
 }

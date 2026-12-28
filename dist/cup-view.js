@@ -1,7 +1,7 @@
 // Foreground props for the worker's two coffee gestures. Coordinates are
 // logical stage pixels, measured from the lower edge of the playfield.
 const cupView=(()=>{
- const start=78,target=262,distance=target-start;
+ const distance=72;
  const ink='#192239',navy='#273552',slate='#495277',blue='#5479a1',sky='#89bad0',
   white='#fff8e0',shirt='#c8e5e9',skin='#ffcb95',shade='#d98260',coral='#f56743',
   red='#ad3942',gold='#ffc545',lemon='#ffec8c',mint='#99e7ca',green='#126857';
@@ -9,14 +9,14 @@ const cupView=(()=>{
  function spot(a,h){
   const b=a.work?.coffee;
   if(!b||b.wipe>0)return null;
-  if(b.scene==='cup')return {kind:'cup',name:'拖动咖啡',x:start,y:h-82,left:start-51,top:h-138,w:102,h:115};
+  if(b.scene==='cup')return b.drinking?null:sipView.spot(h);
   if(b.scene==='balance')return {kind:'balance',name:'按住刷证',x:274,y:h-70,left:198,top:h-148,w:162,h:148};
   return null
  }
  function draw(c,a,h){
   const b=a.work?.coffee;
-  if(!b||!(b.scene==='cup'||b.scene==='balance'))return;
-  const scan=b.scene==='balance',t=a.t||0,held=b.held,ready=b.ready,wet=b.wipe>0;
+  if(!b||b.scene!=='balance')return;
+  const t=a.t||0,held=b.held,ready=b.ready,wet=b.wipe>0;
   const progress=wet?clamp(1-b.wipe/1.35):0;
   const tilt=(b.tilt||0)*(1-clamp(progress*3)),signal=ready?mint:held||wet?coral:gold;
   function r(x,y,w,d,k){c.fillStyle=k;c.fillRect(R(x),R(y),R(w),R(d))}
@@ -43,27 +43,6 @@ const cupView=(()=>{
    }
    r(0,-22,360,4,white);r(0,-18,360,2,sky);r(0,-11,360,11,navy);
    for(let x=14;x<360;x+=36){r(x,-9,21,5,ink);r(x,-9,21,1,blue)}
-  }
-  function coaster(){
-   const x=target;
-   oval(x,-46,70,25,ink);oval(x,-49,68,24,blue);oval(x,-50,65,21,navy);
-   oval(x,-50,60,19,signal);oval(x,-50,54,15,slate);
-   oval(x,-50,35,11,sky);oval(x,-50,32,9,navy);
-   if(!held&&!wet){
-    for(let i=0;i<3;i++){
-     const u=128+i*18,k=(Math.floor(t*5)%3===i)?white:gold;
-     for(let j=-3;j<=3;j++)r(u-3*Math.abs(j),-60+j*3,11,4,navy);
-     for(let j=-2;j<=2;j++)r(u+2-3*Math.abs(j),-59+j*3,6,3,k)
-    }
-   }
-   const y=-178;
-   for(const u of [x-46,x+38]){
-    r(u,y+30,9,58,ink);r(u+2,y+30,5,55,blue);r(u+2,y+30,2,55,sky)
-   }
-   box(x-61,y,122,39,navy);box(x-57,y+4,114,31,ready?green:held||wet?red:gold,signal,2);
-   label(wet?'洒了！':ready?'松手放下':held?(b.x<.8?'慢慢右移':'等杯稳住'):'拖到这里',x,y+20,held||wet?white:ink);
-   for(let j=0;j<4;j++)r(x-12+3*j,y+38+j*3,24-6*j,3,ink);
-   for(let j=0;j<3;j++)r(x-8+3*j,y+37+j*3,16-6*j,3,signal)
   }
   function meter(){
    const x=86,y=-169;
@@ -173,28 +152,19 @@ const cupView=(()=>{
    r(-47,0,14,11,skin);r(-39,7,11,3,shade);
    c.restore()
   }
-  function steam(x,y){
-   c.save();
-   for(let i=0;i<3;i++){
-    const p=(t*1.1+i*.36)%1;
-    c.globalAlpha=.9*(1-p*p);
-    for(let j=0;j<4;j++)r(x+12*i-14+R(2*Math.sin(j+6*p)),y-p*14-j*3,4,3,white)
-   }
-   c.restore()
-  }
   function wipe(){
    const p=progress;
    // A few drops arc off the rim before the napkin reaches the counter.
-   const lip=scan?111:start+distance*b.x-20;
+   const lip=111;
    for(let i=0;i<5;i++){
     const f=clamp(p*6-i*.12);
     if(f>0&&f<1){
-     const x=lip+((scan?250:182)-lip+9*i-18)*f;
-     const y=-111-(scan?20:8)*f-44*Math.sin(f*3.14)+f*f*79;
+     const x=lip+(250-lip+9*i-18)*f;
+     const y=-111-20*f-44*Math.sin(f*3.14)+f*f*79;
      oval(x,y,5,5,'#5e3836');oval(x-1,y-1,3,3,'#da8856')
     }
    }
-   c.save();c.translate(scan?94:25,scan?-28:0);
+   c.save();c.translate(94,-28);
    c.globalAlpha=clamp(2.5-p*3)*clamp((p-.11)*10);
    for(const [x,y,w,d] of [[152,-38,29,9],[184,-43,15,7],[135,-55,6,4],[177,-29,5,3],[115,-44,4,3]]){
     oval(x,y,w,d,'#593941');oval(x,y-2,w-2,d-1,'#995339')
@@ -209,12 +179,10 @@ const cupView=(()=>{
   }
   c.save();c.beginPath();c.rect(0,0,360,h);c.clip();c.translate(0,h);
   steel();
-  if(scan)reader();else coaster();
-  const x=scan?86:start+distance*clamp(b.x||0),y=scan?-78:-82-(held?5:0);
-  oval(x,-39,40,9,'#49647e');
-  cup(x,y);
-  if(!scan&&!held&&!wet)steam(x-6,y-54);
-  if(scan)meter();
+  reader();
+  oval(86,-39,40,9,'#49647e');
+  cup(86,-78);
+  meter();
   if(wet)wipe();
   c.restore()
  }

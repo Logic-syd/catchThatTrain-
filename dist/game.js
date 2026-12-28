@@ -904,7 +904,7 @@ class Rush{
   const p=this.cleaner;
   return !!p&&this.stage===1&&Math.abs(this.z-p.z)<=STREET.wetHalfLength&&Math.abs(this.x-p.wetX)<=p.width/2
  }
- get canUsePhone(){return !this.work?.coffee.wipe&&!this.tour?.route.reading&&!this.work?.locked&&!!this.gates[3]&&(!this.caught||!!this.caught.encounter.brief)&&!this.fall&&this.checkedInAt==null&&!this.outcome}
+ get canUsePhone(){return !this.work?.coffee.wipe&&!this.work?.coffee.drinking&&!this.tour?.route.reading&&!this.work?.locked&&!!this.gates[3]&&(!this.caught||!!this.caught.encounter.brief)&&!this.fall&&this.checkedInAt==null&&!this.outcome}
  get canCheckGate(){return this.canUsePhone&&!this.ticketGate}
  // Reading the ticket and using the physical scanner are separate actions.
  // Neither the lookup nor its feedback moves the runner or stops the clock.
@@ -940,12 +940,12 @@ class Rush{
   if(Math.abs(this.x-x)>tolerance||Math.abs(this.tx-x)>tolerance||Math.abs(g.z-this.z-READER_GAP)>.1)return '';
   if(this.work&&!this.work.practice){
    const b=this.work.coffee;
-   if(g.kind==='check'&&!b.parked)return 'cup';
+   if(g.kind==='check'&&g.idRead&&!b.sipped)return 'cup';
    if(g.kind==='end'&&!b.scanned)return 'balance'
   }
   return g.kind
  }
- get locked(){return !!(this.profile?.locked||this.work?.coffee.scene||this.work?.coffee.parked||this.tray||this.floorCheck||this.recheck||this.fork||this.turn||this.caught||this.fall||this.ride||this.belt||(this.focus&&this.gate.ready))}
+ get locked(){return !!(this.profile?.locked||this.work?.coffee.scene||this.tray||this.floorCheck||this.recheck||this.fork||this.turn||this.caught||this.fall||this.ride||this.belt||(this.focus&&this.gate.ready))}
  get onEscalator(){return !!this.ride&&!this.ride.lift&&!this.ride.stairs&&!this.ride.belt}
  // The suitcase wheels turn only when the runner walks relative to the tread.
  get footSpeed(){return this.onEscalator?Math.max(0,this.speed-ESC.speed):this.speed}
@@ -1024,6 +1024,10 @@ class Rush{
   this.tray.held=pressed;
   if(!pressed)this.tray.progress=0
  }
+ finishSecurity(){
+  if(this.city.id==='beijing')this.tray={held:false,progress:0};
+  else this.gate.ready=true
+ }
  interact(kind){
   if(!kind||kind!==this.needs)return false;
   if(kind==='tray'||kind==='wheel'||kind==='cup'||kind==='balance')return false;
@@ -1047,8 +1051,13 @@ class Rush{
   }else if(kind==='bag')this.takeBag();
   else{
    const g=this.gate;
-   if(kind==='check'&&this.city.id==='beijing')this.tray={held:false,progress:0};
-   else g.ready=true;
+   if(kind==='check'){
+    if(this.work&&!this.work.practice){
+     g.idRead=true;
+     this.work.coffee.scene='cup';
+     this.record('coffee-id')
+    }else this.finishSecurity()
+   }else g.ready=true;
    g.prepared=g.z-this.z;
    const exit=g.exits?.[this.lane];
    if(exit?.length)this.startDetour(exit.name,this.lane===0?1:this.lane===2?-1:g.direct===0?-1:1);
@@ -1129,8 +1138,6 @@ class Rush{
     pram.event=this.ride.pram
    }
   }else if(g.kind==='check'){
-   // After setting the bags down the free hand can pick the cup back up.
-   if(this.work?.coffee.parked){this.work.coffee.parked=false;this.record('coffee-take')}
    g.startBelt=g.age;this.ride={belt:true,exit:g.z+136,lane};
    this.note(this.tour?'出口取小箱子和背包':this.work?'先拿电脑包，再取行李箱':'身份证通过，等黄包出来',.84);
   }else{

@@ -192,13 +192,12 @@ const workerView=(()=>{
   const bodyY=-28+bob+bow+(pressing?2:0)+R(hurt*18+brace*2);
   const side=a.luggageSide??1;
   const tight=a.inDoor||a.focus||a.onEscalator||a.climbing;
-  const parked=w.coffee?.parked===true;
   // Plant the feet and lift the cup close to the chest as the gap narrows.
   const cupX=lean-side*(tight?16-R(6*brace):19),cupY=bodyY+14+R(pulse*1.5-6*brace);
   const handX=side*(11+(a.inDoor?-2:1))+R(w.sway*.18),handY=-13+R(hurt*9-lift*6);
   for(const d of [-1,1]){
    const swing=R(d*pulse*(a.running?5:3)),drag=bag&&d===side;
-   const holding=d===-side&&!parked;
+   const holding=d===-side;
    const ex=drag?handX:lean+d*(holding?12:11),ey=drag?handY:bodyY+(holding?11:13+swing);
    line(lean+d*7,bodyY+4,ex,ey,6,ink);line(lean+d*7,bodyY+4,ex,ey,4,skin);
    box(lean+d*9-3,bodyY+1,7,10,shirt);r(lean+d*9-2,bodyY+2,4,4,white);
@@ -214,16 +213,8 @@ const workerView=(()=>{
   c.save();c.translate(lean,bodyY);
   if(hurt)c.rotate(hurt*fall.dir*.86);
   torso(c,false,false,carrying);c.restore();
-  if(parked){
-   const tx=-side*24;
-   r(tx-10,0,20,2,'#17243c4d');
-   box(tx-7,-14,14,15,blue);r(tx-6,-10,12,2,slate);r(tx-5,-8,2,7,sky);
-   box(tx-10,-15,20,5,sky);r(tx-9,-14,18,1,white);
-   takeaway(c,tx,-14,1,t,0,0,w.coffee.spills)
-  }else{
-   const tilt=pulse*(a.running?.10:.055)-w.sway*.004+(hurt?hurt*fall.dir*.38:0);
-   takeaway(c,cupX,cupY,1,t,-side,tilt,w.coffee?.spills)
-  }
+  const tilt=pulse*(a.running?.10:.055)-w.sway*.004+(hurt?hurt*fall.dir*.38:0);
+  takeaway(c,cupX,cupY,1,t,-side,tilt,w.coffee?.spills)
   if(bag){
    const bx=w.caseOffset(a)+R(hurt*11);
    const by=R((tight?10:12)-(a.running?3:0)-lift*9+hurt*4);
