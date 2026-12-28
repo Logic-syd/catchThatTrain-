@@ -244,7 +244,6 @@ function sprintLabel(a){
  if(a.work?.joint.jam)return ['箱轮卡住','上提箱子'];
  if(a.tray||a.floorCheck||a.recheck||a.ride?.lift)return ['冲刺',a.tray?(a.profile?'先放行李':'先放背包'):a.floorCheck?'确认楼层':a.recheck?'先看手机':'直梯上行'];
  if(a.fork)return ['冲刺','选路后可用'];
- if(a.caught?.encounter.brief)return ['前方受阻','拉扯中'];
  if(a.needs==='steady')return ['扶梯急停','点车上方'];
  if(a.ride?.pinned)return ['冲刺','前面堵住了'];
  if(a.caught)return ['冲刺',a.caught.encounter.reply!=null?'等一下':a.caught.type==='child'?'被拦住了':'被拉住了'];
@@ -690,7 +689,7 @@ function update(){
  const slide=twist?'往'+direction+'拨':pushing?(a.forward?(a.opening.beat===3?'按住出门':'侧身挤过'):'按住接着挤'):(a.forward?'往':'按住往')+direction+'挤';
  const moveLabel=seam?'滑向绿线':a.stage===3&&a.speed>HALL.jog+8?'松开急停':'左右滑动';
  setText(el('moveLabel'),a.tour?.break?'稍等一下':a.tour?.route.reading?'正在认路':a.work?.locked?(a.work.job?'等发完再走':a.work.call?'先接或挂断':'先提箱子'):a.work?.coffee?.scene?(a.work.coffee.wipe?'正在擦拭':a.work.coffee.scene==='cup'?'安检台前':'检票口前'):a.tray?(a.profile?'放稳行李':'按住放包'):a.floorCheck?'确认楼层':a.ride?.lift?'直梯上行':a.stage>=3&&!a.ticketGate&&(a.fork||a.recheck)?'先查手机':a.fork?'点上方路牌':
-  a.caught?.encounter.brief?'被拽住了':a.caught?(a.caught.encounter.reply==null?'先道歉':'鞠躬中'):a.onEscalator?(a.ride.walking?'向上走':'随梯上行'):door?slide:!a.forward?'按住前进':a.locked?'保持按住':a.precision?'对准绿线':a.focus?'滑动选路':moveLabel);
+  a.caught?(a.caught.encounter.reply==null?'先道歉':'鞠躬中'):a.onEscalator?(a.ride.walking?'向上走':'随梯上行'):door?slide:!a.forward?'按住前进':a.locked?'保持按住':a.precision?'对准绿线':a.focus?'滑动选路':moveLabel);
  el('forward').classList.toggle('choosing',!!a.fork);
  const pos=movePointer&&!a.locked?movePointer.target:a.x;
  const offset=door&&movePointer?.cabin?clamp(movePointer.raw-movePointer.origin,-38,38):0;
@@ -1067,7 +1066,7 @@ function result(){
   game.fork?.prompt?'在路口停下时，'+game.fork.prompt+'，再点对应路牌。':
   game.fork?'出闸后点「铁路出发」的路牌，就能走进商业街。':
   game.missedAction==='steady'?'婴儿车歪了，点车上方的「扶一把」能更快通行。':
-  game.caught?.encounter.jostle?(game.caught.encounter.brief?'撞上人会被拉住。提前松开冲刺，留出转身的空间。':'撞到老人了！点「对不起！」，等松手后再绕开。'):
+  game.caught?.encounter.jostle?'撞到老人了！点「对不起！」，等松手后再绕开。':
   game.caught?.type==='child'?'看到球滚出来，先停一下，等孩子跑过去。撞到人要记得道歉。':
   game.caught?'看到一家三口牵手，松开冲刺，提前从旁边绕开。撞到了就点「对不起！」。':
   game.stage>=3&&!game.ticketGate?(game.hallOnly?'起跑前点「手机查票」，记住检票口再冲。':'下次趁排队点「手机查票」，提前记下检票口。'):
@@ -1087,7 +1086,8 @@ function result(){
  const st=el('stats');st.replaceChildren();
  const officeStats=worker?['受阻 '+game.bump+' 次','来电 '+w.calls+' 次',w.gift&&win?'特产 '+delivered.size+' / 6':w.finished?'办妥 '+w.finished+' 件':'回复 '+STATION.duration(w.spent)]:null;
  const touristStats=v?['走错 '+m.wrong+' 次','问路 '+m.asks+' 次',v.trip.photo&&win?'夜景 '+visitorUI.stamps.size+' / 6':v.trip.missed?'坐过 1 站':'疲劳 '+Math.round(v.fatigue)]:null;
- for(const val of touristStats||officeStats||['受阻 '+game.bump+' 次',game.hallOnly?'长廊试跑':'排队 '+STATION.duration(game.wait),game.bridge?'走了连桥':game.link?'绕路 '+Math.ceil((game.detourDistance+(game.detouring?game.link.travelled:0))/12)+' 米':(game.crowded?'擦肩 ':'险过 ')+game.near+' 次']){
+ for(const val of touristStats||officeStats||['受阻 '+game.bump+' 次',game.hallOnly?'长廊试跑':'排队 '+STATION.duration(game.wait),game.bridge?'走了连桥':game.link?'绕路 '+Math.ceil((game.detourDistance+(game.detouring?game.link.travelled:0))/12)+' 米':game.crowded?null:'险过 '+game.near+' 次']){
+  if(!val)continue;
   const e=document.createElement('span');e.textContent=val;st.appendChild(e)
  }
  art.scene(poster,0,game.outcome,game.ticketGate,game.city,game.work,game.tour)

@@ -66,7 +66,7 @@ test('the screenshot line clips the grandmother’s shoulder even at a walk', ()
     const p=g.caught;
     assert.equal(p?.type,'grandma');
     assert.equal(g.x-p.x,37);
-    assert.ok(p.z-g.z>=73-1e-6);
+    assert.ok(p.z-g.z>=32-1e-6 && p.z-g.z<34);
     const z=g.z;
     g.setForward(false);
     for(let i=0;i<60;i++)g.tick(dt);
@@ -79,8 +79,8 @@ test('the screenshot line clips the grandmother’s shoulder even at a walk', ()
   }
 });
 
-test('turning into either shoulder is blocked even after crossing the feet', () => {
-  for(const seed of [500,501])for(const offset of [-36,4]){
+test('turning into an elder ahead is blocked, steering back after passing is free', () => {
+  for(const seed of [500,501])for(const offset of [-36,4,42]){
     const g=start(seed);
     const p=g.waves.find(p=>p.part===1&&p.lead);
     const side=p.crowd.side;
@@ -88,41 +88,43 @@ test('turning into either shoulder is blocked even after crossing the feet', () 
     for(let i=0;i<260&&g.z-p.z<offset;i++)g.tick(dt);
     assert.ok(!g.caught && g.z-p.z>=offset);
     assert.equal(p.met,offset>0);
+    const z=g.z;
     g.place(p.x-side*40);
-    for(let i=0;i<60&&!g.caught;i++){
+    // Measure the turn before the escalator's lane selection takes over.
+    for(let i=0;i<24&&!g.caught;i++){
       g.tick(dt);
-      assert.ok((g.x-p.x)*side>=52-1e-6);
+      if(offset<0)assert.ok((g.x-p.x)*side>=p.clearance-1e-6);
     }
-    assert.equal(g.caught,p);
-    assert.equal(g.bump,1);
+    assert.equal(g.caught,offset<0?p:null);
+    if(offset>0)assert.ok(g.z>z && (g.x-p.x)*side<p.clearance);
+    assert.equal(g.bump,Number(offset<0));
     assert.equal(g.near,0);
   }
 });
 
-test('a close pass earns one complaint, with no combo or stop, a wide pass is quiet', () => {
-  for(const seed of [500,501])for(const distance of [52,59,64,78]){
+test('skirting either side of the crowd stays silent even right at the shoulder', () => {
+  for(const seed of [500,501])for(const extra of [0,1,16,21,30,40]){
     const g=start(seed),sounds=[];
     g.notify=effect=>sounds.push(effect);
     const p=g.waves.find(p=>p.part===1&&p.lead);
-    const side=p.crowd.side,brush=distance<64;
-    g.place(p.end+side*distance);
+    const side=p.crowd.side;
+    g.place(p.end+side*(p.clearance+extra));
     for(let i=0;i<250&&g.z<p.z+10;i++)g.tick(dt);
     assert.ok(g.z>p.z);
-    assert.equal(g.rebuke?.p,brush?p:undefined);
-    assert.equal(g.near,Number(brush));
+    assert.ok(!g.events.some(e=>e.name==='graze'||e.name==='contact'));
+    assert.equal(g.near,0);
     assert.equal(g.bestChain,0);
     assert.equal(g.stuck,0);
     assert.equal(g.bump,0);
     assert.ok(g.running);
-    assert.equal(sounds.filter(s=>s==='scold').length,Number(brush));
-    assert.ok(!sounds.includes('dodge'));
-    for(let i=0;i<40;i++)g.tick(dt);
+    assert.ok(!sounds.some(s=>['scold','bump','dodge'].includes(s)));
+    for(let i=0;i<20;i++)g.tick(dt);
     g.place(p.x);
-    for(let i=0;i<14;i++)g.tick(dt);
-    assert.ok((g.x-p.x)*side<52); // Once clear the player can turn back.
+    for(let i=0;i<22;i++)g.tick(dt);
+    assert.ok((g.x-p.x)*side<p.clearance); // Once clear the player can turn back.
     g.setForward(false);
     for(let i=0;i<140;i++)g.tick(dt);
-    assert.ok(!g.rebuke && !g.caught);
+    assert.ok(!g.caught);
     assert.equal(g.bump,0);
   }
 });
@@ -140,11 +142,80 @@ test('a stopped runner is neither pushed aside nor blamed when the crowd starts 
       g.tick(dt);
       assert.equal(g.x,x);
       assert.equal(g.z,z);
-      assert.ok(Math.abs(g.x-p.x)>=52-1e-6);
+      assert.ok(Math.abs(g.x-p.x)>=p.clearance-1e-6);
     }
     assert.equal(p.state,'leave');
     assert.equal(g.near,0);
     assert.equal(g.bump,0);
+  }
+});
+
+function arcade(x) {
+  const sounds=[];
+  const g=new Rush(505,s=>sounds.push(s),54,20);
+  g.crowdedRoute('full');
+  g.next=g.stage=1;
+  g.x=g.tx=166;
+  g.z=1190;
+  const p=g.waves.find(p=>p.commuter && p.type==='office');
+  g.waves=[p];
+  Object.assign(p,{x,x0:x,z:1243,z0:1243,phase:0,turnAt:1360,pace:25});
+  g.setForward(true);
+  return {g,p,sounds};
+}
+
+test('Hongqiao at 337 m: a slight right turn with daylight to the commuter stays clear', () => {
+  for(const sprint of [false,true]){
+    const {g,p,sounds}=arcade(211);
+    assert.equal(g.left,337);
+    g.setHold(sprint);
+    g.place(170);
+    for(let i=0;i<180&&!p.met;i++){
+      g.tick(dt);
+      assert.ok(!g.block && !g.caught);
+    }
+    assert.ok(p.met && g.z>=p.z);
+    assert.equal(g.bump,0);
+    assert.equal(g.stuck,0);
+    assert.ok(!sounds.some(s=>['scold','bump','dodge'].includes(s)));
+  }
+});
+
+test('an actual commuter collision blocks once and allows immediate steering without a grab', () => {
+  const {g,p,sounds}=arcade(166);
+  for(let i=0;i<80&&!g.block;i++)g.tick(dt);
+  assert.equal(g.block,p);
+  assert.ok(p.z-g.z<=32.001);
+  assert.ok(!g.caught && !g.locked);
+  const x=g.x;
+  g.place(93);
+  g.tick(dt);
+  assert.ok(g.x<x);
+  for(let i=0;i<170&&!p.met;i++)g.tick(dt);
+  assert.ok(p.met && !g.caught);
+  assert.equal(g.bump,1);
+  assert.deepEqual(sounds.filter(s=>s==='scold'||s==='bump'),['bump']);
+});
+
+test('a family, a child and a crossing traveller only react on contact in the chase view', () => {
+  for(const [type,seed,miss,hit] of [['family',1,115,180],['child',1,180,245],['cross',0,180,130]]){
+    for(const x of [miss,hit]){
+      const sounds=[],g=new Rush(seed,s=>sounds.push(s),54,20);
+      g.crowdedRoute('full');
+      const p=g.waves.find(w=>w.part===3&&w.type===type);
+      g.waves=[p];g.stage=g.next=3;g.z=p.z-295;g.x=g.tx=x;
+      g.setForward(true);g.setHold(true);
+      for(let i=0;i<600&&!g.bump&&!p.met;i++)g.tick(dt);
+      if(x===miss){
+        assert.ok(p.met && !g.caught && !g.fall && !g.bump,type);
+        assert.ok(!sounds.some(s=>s==='scold'||s==='bump'),type);
+      }else{
+        assert.ok(p.z-g.z>0 && p.z-g.z<34,type);
+        assert.equal(g.bump,1,type);
+        if(type==='cross')assert.ok(g.fall);
+        else assert.equal(g.caught,p);
+      }
+    }
   }
 });
 

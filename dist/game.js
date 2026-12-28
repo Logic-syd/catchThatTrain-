@@ -116,10 +116,10 @@ const PLATFORM={front:14,back:10,sill:178,start:394,top:532,rise:78};
 const HALL={jog:116,top:202,accelerate:224,coast:270,turn:266,fastTurn:163,plant:.27};
 const FALL={land:.25,rise:.62,stand:1.55};
 const FAMILY={gap:66,back:48,reach:.36,release:.78};
-// Half the runner's swing plus coat, hand luggage and a small separation.
-// The back edge covers the enlarged foreground sprite in the chase view.
-const BODY={front:73,back:60,brush:12,
- width:{grandma:52,grandpa:52,bag:43,office:42,friend:42,case:50,phone:43,mom:43,dad:43}};
+// Combined solid widths in the chase view. Don't include swinging arms
+// or the empty corners of a sprite. Behind the runner only walkers yield.
+const BODY={front:32,back:18,commuter:29,
+ width:{grandma:38,grandpa:34,bag:32,office:32,friend:32,case:37,phone:32,mom:32,dad:32}};
 const passengerCentre=(p,x=p.x)=>x+(p.type==='case'?7:0);
 const elder=p=>p.type==='grandma'||p.type==='grandpa';
 // Both escalators have the same motor. Travellers occupy actual treads.
@@ -566,8 +566,9 @@ function squeeze(waves,rng,part,z,side,kind){
  if(kind==='friends'){types[2]='dad';types[3]='mom'}
  for(let i=0;i<4;i++){
   const end=180+side*positions[i]+offset,x=180+side*start[i];
-  const depth=[6,22,0,-6][i],type=types[i],dir=Math.sign(end-x)||side;
-  waves.push({type,part,x0:x,x,end,z0:z+depth,z:z+depth,rowOffset:depth+6,half:22,age:0,
+  // Stand on the same line so sliding along the row never hits an invisible ledge.
+  const type=types[i],dir=Math.sign(end-x)||side;
+  waves.push({type,part,x0:x,x,end,z0:z,z,half:22,age:0,
    dir,phase:rng()*5,pace:28,met:false,stopped:false,reaction:0,state:'walk',
    crowd:group,lag:[.08,.04,.12,0][i],lead:i===3})
  }
@@ -807,7 +808,7 @@ class Rush{
   }
   setupChapter(this);
   // Riders in the doorway already have room reserved for shoulders and luggage.
-  for(const p of this.waves)if(!p.cabin)p.clearance=BODY.width[p.type]||0;
+  for(const p of this.waves)if(!p.cabin)p.clearance=p.commuter?BODY.commuter:BODY.width[p.type]||0;
   this.waves.sort((a,b)=>a.z-b.z);
  }
  // The two direct demo links start at the actual scanner. Onward play uses
@@ -904,7 +905,7 @@ class Rush{
   const p=this.cleaner;
   return !!p&&this.stage===1&&Math.abs(this.z-p.z)<=STREET.wetHalfLength&&Math.abs(this.x-p.wetX)<=p.width/2
  }
- get canUsePhone(){return !this.work?.coffee.wipe&&!this.work?.coffee.drinking&&!this.tour?.route.reading&&!this.work?.locked&&!!this.gates[3]&&(!this.caught||!!this.caught.encounter.brief)&&!this.fall&&this.checkedInAt==null&&!this.outcome}
+ get canUsePhone(){return !this.work?.coffee.wipe&&!this.work?.coffee.drinking&&!this.tour?.route.reading&&!this.work?.locked&&!!this.gates[3]&&!this.caught&&!this.fall&&this.checkedInAt==null&&!this.outcome}
  get canCheckGate(){return this.canUsePhone&&!this.ticketGate}
  // Reading the ticket and using the physical scanner are separate actions.
  // Neither the lookup nor its feedback moves the runner or stops the clock.
@@ -937,7 +938,7 @@ class Rush{
   if(pram?.stop>=.12&&pram.release==null)return 'steady';
   if(this.caught){
    const e=this.caught.encounter;
-   return !e.brief&&e.age>=e.readyAt&&e.reply==null?'apology':''
+   return e.age>=e.readyAt&&e.reply==null?'apology':''
   }
   if(this.belt)return this.work&&!this.work.laptop?'laptop':'bag';
   if(this.inDoor&&this.opening.called==null)return 'excuse';
@@ -1308,7 +1309,6 @@ class Rush{
   this.stopForApology(p,{side,arrival,readyAt:arrival+.16})
  }
  stopForApology(p,scene){
-  this.rebuke=null;
   p.encounter={age:0,reply:null,x:this.x,z:this.z,prior:p.state,still:p.stopped,...scene};
   p.state='stop';p.hit=p.stopped=true;
   this.caught=this.block=p;this.bump++;this.chain=0;
@@ -1317,24 +1317,24 @@ class Rush{
   this.stride.vx=0;
   this.emit('bump')
  }
- // Passing the scoring line never disables contact. Resolve an inward
- // step against the person's previous position, then give their movement
- // the space that remains. A stopped player cannot shove a walker aside.
+ // Resolve the player's step against the walker's previous position.
+ // A passer-by drifting sideways or catching up cannot cause an impact.
  shoulderContact(p,prevX,oldX,oldZ,dz,dt){
-  const width=p.clearance,offset=p.rowOffset||0;
+  const width=p.clearance;
   const oldGap=oldZ-this.z,oldCentre=passengerCentre(p,oldX);
   const side=prevX<oldCentre?-1:1;
   const gap=p.z-this.z;
-  if(p.state==='gone'||gap-offset>BODY.front+dz||gap<=-BODY.back)return dz;
+  if(p.state==='gone'||gap>BODY.front+dz||gap<=-BODY.back)return dz;
   const advancing=dz>0&&this.forward;
   let impact=false;
-  if(oldGap<=-BODY.back){
-   // A traveller catching up from behind must not walk through a
-   // stationary player or make them responsible for the collision.
+  if(gap<=0||oldGap<=0){
+   // The runner is already past. Only the walker waits for space.
    if(Math.abs(this.x-passengerCentre(p))<width){
-    p.z=this.z-BODY.back;return dz
+    p.x=oldX;p.z=oldZ
    }
-  }else if(oldGap-offset<BODY.front-1e-6){
+   return dz
+  }
+  if(oldGap<BODY.front-1e-6){
    const edge=oldCentre+side*width;
    if((this.x-edge)*side< -1e-6){
     impact=advancing&&(this.x-prevX)*side< -1e-6;
@@ -1343,10 +1343,9 @@ class Rush{
    }
    if((this.x-passengerCentre(p))*side<width){
     p.x+=this.x-side*width-passengerCentre(p);
-    if(advancing&&gap> -15)impact=true
    }
   }else if(advancing&&Math.abs(this.x-passengerCentre(p))<width){
-   const room=Math.max(0,gap-offset-BODY.front);
+   const room=Math.max(0,gap-BODY.front);
    if(dz>room+1e-7){
     impact=true;
     dz=room
@@ -1355,13 +1354,15 @@ class Rush{
   if(impact){
    this.block=p;this.chain=0;
    if(!p.hit&&!p.crowd?.tugged){
-    const dx=p.x-this.x;
-    const arm=Math.abs(dx)>12?Math.sign(dx):p.crowd?.side||(this.x>180?-1:1);
-    if(p.crowd)p.crowd.tugged=true;
-    if(p.grazed){this.near--;p.grazed=false}
-    this.stopForApology(p,{jostle:true,brief:!elder(p),side:arm,readyAt:.32});
     this.record('contact',{type:p.type});
-    return 0
+    if(elder(p)){
+     const dx=p.x-this.x;
+     const arm=Math.abs(dx)>12?Math.sign(dx):p.crowd?.side||(this.x>180?-1:1);
+     if(p.crowd)p.crowd.tugged=true;
+     this.stopForApology(p,{jostle:true,side:arm,readyAt:.32});
+     return 0
+    }
+    p.hit=true;p.reaction=.3;this.bump++;this.emit('bump')
    }
    if(!dz)this.stuck+=dt
   }
@@ -1369,19 +1370,8 @@ class Rush{
  }
  finishStep(p){
   const gap=p.z-this.z;
-  p.alongside=gap-(p.rowOffset||0)<BODY.front-1e-6&&gap> -BODY.back;
+  p.alongside=gap<BODY.front-1e-6&&gap> -BODY.back;
   if(!p.met&&gap<=0){p.met=true;this.passes++}
-  if(p.cabin||gap>12||gap< -15||p.grazed||p.hit||p.crowd?.tugged||p.crowd?.warned)return;
-  const space=Math.abs(this.x-passengerCentre(p))-p.clearance;
-  if(space< -1e-6||space>=BODY.brush)return;
-  this.complain(p)
- }
- complain(p){
-  p.grazed=true;
-  if(p.crowd)p.crowd.warned=true;
-  this.near++;this.chain=0;
-  this.rebuke={p,age:0,side:this.x<p.x?-1:1};
-  this.record('graze',{type:p.type});this.emit('scold')
  }
  moveAroundRunner(dt){
   for(const other of this.waves)if(other!==this.caught){
@@ -1399,7 +1389,7 @@ class Rush{
   if(p.type==='child'&&before<e.arrival&&e.age>=e.arrival)this.emit('scold');
   if(e.jostle){
    if(e.reply!=null)e.reply+=dt;
-   if(e.brief?e.age>=.68:e.reply>=.60){
+   if(e.reply>=.60){
     // Let go of the pack, not the traveller's footprint. A held key
     // cannot carry the runner through the same person after apologising.
     p.encounter=null;p.state=e.prior;p.stopped=e.still;
@@ -1590,11 +1580,12 @@ class Rush{
     continue
    }
    if(a.type==='family'&&!a.encounter&&a.state!=='gone'){
-    const gap=a.z-this.z,width=a.half+17;
-    if(gap> -FAMILY.back&&gap<=FAMILY.gap+dz&&Math.abs(this.x-a.x)<width){
+    const gap=a.z-this.z,width=a.half+(this.perspective?12:17);
+    const front=this.perspective?BODY.front:FAMILY.gap;
+    if(gap> -FAMILY.back&&gap<=front+dz&&Math.abs(this.x-a.x)<width){
      // Keep checking on the way alongside the whole row. A player
      // who has passed their feet or is waiting should never be grabbed.
-     if(dz>0&&gap>=0){this.catchFamily(a);return}
+     if(dz>0&&gap>0&&!a.met){this.catchFamily(a);return}
      const side=prevX<prevActorX?-1:1;
      const edge=a.x+side*width;
      this.x=clamp(edge,Math.min(this.x,prevX),Math.max(this.x,prevX));
@@ -1620,13 +1611,14 @@ class Rush{
    const dx=Math.abs(this.x-centre);
    // The child can run into our path after we pass the row's front.
    // The ball alone and a child going past a stationary player are safe.
-   if(a.type==='child'&&a.state==='dash'&&dz>0&&near>=0&&near<=66+dz&&dx<a.half+14){
+   if(a.type==='child'&&a.state==='dash'&&dz>0&&near>0&&
+      near<=(this.perspective?BODY.front:66)+dz&&dx<a.half+(this.perspective?10:14)){
     this.catchChild(a);return
    }
    // Leave the traveller visible in front of the cap. Once we have run
    // alongside them, a late sidestep must not pull the runner backwards.
    const crossing=a.type==='cross';
-   const gap=crossing?58:73;
+   const gap=crossing?(this.perspective?BODY.front:58):73;
    // A sideways dash can enter our path *after* passing the front edge.
    // Include the case trailing 26px behind, but let a stationary runner wait.
    const across=(this.x-a.x)*a.dir;
@@ -1650,15 +1642,9 @@ class Rush{
    if(!crossing&&a.type!=='family'&&a.type!=='child'&&dz>0&&near-dz<gap-3)a.alongside=true;
    if(near<=dz){
     a.met=true;this.passes++;
-    if(!a.hit&&!a.slipped&&dx<a.half+31){
-     if(this.crowded){
-      // These encounters keep their own impact responses (a fall,
-      // a parent intervening, etc.) but no longer reward a close shave.
-      if(dz>0&&a.state!=='gone'&&(crossing||a.type==='family'||a.type==='child'||a.type==='cleaner'))this.complain(a)
-     }else{
-      this.near++;this.chain++;this.bestChain=Math.max(this.bestChain,this.chain);
-      this.emit('dodge');this.note('擦肩而过'+(this.chain>1?' ×'+this.chain:''),.56)
-     }
+    if(!this.crowded&&!a.hit&&!a.slipped&&dx<a.half+31){
+     this.near++;this.chain++;this.bestChain=Math.max(this.bestChain,this.chain);
+     this.emit('dodge');this.note('擦肩而过'+(this.chain>1?' ×'+this.chain:''),.56)
     }
    }
   }
@@ -1702,7 +1688,6 @@ class Rush{
   const cutoff=this.limit-(this.profile?.prep||0);
   if(cutoff-this.t<1e-9)this.t=cutoff;
   this.toastTime=Math.max(0,this.toastTime-dt);
-  if(this.rebuke&&(this.rebuke.age+=dt)>1.05)this.rebuke=null;
   this.slip=Math.max(0,this.slip-dt);
   // Stop the runner, not the station. A working passenger can still
   // ride an escalator, see a queue move, and run out of time.
@@ -1813,7 +1798,6 @@ class Rush{
   if(this.turn)return this.forward?'转过路口，继续赶车！':'选好了！按住蓝轨继续跑';
   if(this.caught?.encounter.jostle){
    const p=this.caught,e=p.encounter;
-   if(e.brief)return '撞上了！等对方松手，绕开再跑';
    if(e.reply!=null)return '等对方松手，往旁边绕！';
    if(!this.needs)return (p.type==='grandma'?'奶奶':'大爷')+'拽住了你的书包！';
    return '快点「对不起！」道歉'
