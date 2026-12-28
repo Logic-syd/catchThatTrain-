@@ -1,5 +1,5 @@
 node_modules/
-dist/
+# dist/ contains the pixel game's tracked HTML, JavaScript and art.
 *.tsbuildinfo
 .DS_Store
 artifacts/

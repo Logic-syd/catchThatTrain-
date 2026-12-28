@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#162239">
+<title>我一定会赶上这趟车 · 大学生篇、打工人篇和游客篇</title>
+<meta name="description" content="春运回家过年，大学生赶车，打工人从公司出发，带年货回家，游客赶末班车。三段旅程，六座忙碌的车站。从地铁车厢跑出来，穿过商业街，过安检、查检票口，赶在停检前刷证上车。">
+<link rel="preload" href="boarding.png?v=50" as="image">
+<link rel="preload" href="arrival.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="main.css?v=50">
+</head>
+<body>
+<main id="box">
+<section id="home" aria-label="我一定会赶上这趟车">
+ <canvas id="frontArt" width="360" height="670" aria-hidden="true"></canvas>
+ <div id="boarding" role="status"><img src="boarding.png?v=50" width="360" height="670" alt="我一定会赶上这趟车"><span>正在进站…</span><a href="">重新加载</a></div>
+ <div id="homeTools">
+  <button id="homeSound" aria-label="关闭声音"></button>
+  <button id="homeHelp" aria-label="怎么玩" aria-controls="welcome"></button>
+ </div>
+ <button id="homeGo">赶车去</button>
+ <div id="homeOptions">
+  <button id="homeRole"><span id="homeRoleText">大学生</span></button>
+  <button id="chooseTrip" aria-controls="cover">
+   <span id="homeFrom">上海虹桥</span><span id="homeCode">G7395</span><span id="homeTo">杭州东</span>换站
+  </button>
+  <button id="homeLevel"><span id="homeLevelText">普通模式</span></button>
+ </div>
+</section>
+<div id="play" hidden>
+<header>
+<div class="clock"><small id="clockLabel">正在检票</small><span id="time">G7395</span></div>
+<div class="stage"><strong id="stage">地铁出站</strong><small id="meter">杭州东</small></div>
+<button id="banner" hidden aria-controls="phone">
+ <i class="avatar" id="senderIcon" aria-hidden="true"></i>
+ <span role="status"><small id="sender"></small><span id="preview"></span></span>
+</button>
+<button class="mini" id="sound" aria-label="关闭声音"></button>
+<button class="mini" id="pause" aria-label="暂停游戏"><i class="bars"></i></button>
+</header>
+<div id="track"><div id="covered"><b></b></div><i style="left:14%"></i><i style="left:33%"></i><i style="left:51%"></i><i style="left:99%"></i></div>
+<div id="field">
+<canvas id="world" width="360" height="468" aria-label="戴鸭舌帽、背黄包的大学生是你。用下方蓝色滑轨移动。"></canvas>
+<button id="reader" hidden aria-label="刷码"></button>
+<button id="forkLeft" class="way" hidden></button>
+<button id="forkRight" class="way" hidden></button>
+<div id="wayHelp" hidden role="group" aria-label="确认铁路出发方向">
+ <button class="key" id="routeSign">看指示牌<small>用时 8 秒</small></button>
+ <button class="key" id="routeAsk">问站务<small>用时 12 秒</small></button>
+</div>
+<button id="stopHere" hidden>
+ <canvas id="stopIcon" width="38" height="44" aria-hidden="true"></canvas>
+ <span><strong id="stopName"></strong><small id="stopPrice"></small></span><i id="stopFill"></i>
+</button>
+<section id="phone" hidden aria-label="我的手机">
+ <section id="callScreen" hidden aria-label="妈妈的微信语音通话">
+  <div class="callStatus" id="callStatus" role="status">微信语音来电</div>
+  <div id="caller"><i class="avatar mom" id="callerIcon" aria-hidden="true"></i></div>
+  <strong id="callerName">妈妈</strong>
+  <div id="callText" aria-live="polite"></div>
+  <div id="callOptions">
+   <button id="textMom" aria-label="挂断并回微信，妈，我在过闸，等会儿回你！">
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path class="hangIcon" d="M8 6h8v1h3v1h2v2h2v7h-5v-1h-2v-5H8v5H6v1H1v-7h2V8h2V7h3z"/><g class="textIcon"><path d="M5 3h14v2h2v12h-2v2H9l-5 4v-6H2V5h3z"/><path fill="#9d3438" d="M6 9h2v3H6zm5 0h2v3h-2zm5 0h2v3h-2z"/></g></svg><span id="callDecline">挂断并回微信</span>
+   </button>
+   <button id="answerMom">
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 2h5v2h1v3h1v2H8v2h1v2h2v1h2v1h2v-2h3v1h3v1h1v5h-2v2h-5v-1h-3v-2H9v-2H7v-2H5v-3H3V9H2V4h1z"/></svg><span id="callAnswer">接听</span>
+   </button>
+  </div>
+  <button id="finishCall" hidden>妈，我在过闸，先挂啦！</button>
+ </section>
+ <div class="glass" id="phoneHome">
+  <div class="signals"><span>行程 · 微信</span><i></i><svg width="37" height="12" viewBox="0 0 37 12" fill="currentColor" aria-hidden="true"><path d="M0 7h3v4H0zM5 4h3v7H5zM10 1h3v10h-3zM18 1h16v10H18zM35 4h2v4h-2z"/><path fill="#215772" d="M20 3h12v6H20z"/><path fill="#b4e8bd" d="M20 3h9v6h-9z"/></svg></div>
+  <div class="journey" id="journey"><span id="phoneTime" role="timer" aria-label="现在的时间"></span><button id="pocket" aria-label="收起手机">收起 ↓</button></div>
+  <div id="offer" hidden role="group" aria-label="游戏内广告">
+   <svg width="66" height="66" viewBox="0 0 32 32" shape-rendering="crispEdges" aria-hidden="true">
+    <path fill="#fff5bf" d="M3 4h1v2h2v1H4v2H3V7H1V6h2zM27 21h1v2h2v1h-2v2h-1v-2h-2v-1h2z"/>
+    <path fill="#351e37" opacity=".22" d="M6 28h20v2H6z"/>
+    <g class="teaArt">
+     <path fill="#492943" d="M15 10V1h9v3h-5v6h7v5h-2v6h-1v8H9v-8H8v-6H6v-5h2V8h2V6h3v4z"/>
+     <path fill="#ff776a" d="M16 11V2h7v1h-5v8z"/>
+     <path fill="#fffae4" d="M9 10h2V8h2V7h2v4h4V8h2v2h2v1H9zM8 12h16v2H8zM10 15h12v5h-1v7H11v-7h-1z"/>
+     <path fill="#d97839" d="M11 17h10v10H11z"/>
+     <path fill="#ffbf63" d="M11 17h9v7h-9z"/>
+     <path fill="#4a2336" d="M11 24h2v2h-2zM14 25h2v2h-2zM16 22h2v2h-2zM19 24h2v2h-2zM13 21h2v2h-2z"/>
+     <path fill="#fff4dd" d="M12 17h2v3h-2z"/>
+    </g>
+    <g class="burgerArt">
+     <path fill="#48243b" d="M3 12h2V9h3V7h4V6h8v1h4v2h3v3h2v13h-2v2H5v-2H3z"/>
+     <path fill="#ffa53b" d="M5 12h2v-2h2V9h4V8h6v1h4v1h2v2h2v3H5zM5 23h22v2H5z"/>
+     <path fill="#fff0b0" d="M9 11h2v1H9zM15 10h2v1h-2zM20 12h2v1h-2z"/>
+     <path fill="#8ad958" d="M4 16h24v2H4zM7 18h4v1H7zM20 18h4v1h-4z"/>
+     <path fill="#b64532" d="M5 20h22v2H5z"/>
+     <path fill="#ffe057" d="M11 19h9v1h-2v1h-2v1h-2v-1h-1v-1h-2z"/>
+    </g>
+   </svg>
+   <div role="status"><small id="offerShop"></small><strong id="offerTitle"></strong><span id="offerNote"></span></div>
+   <button id="dismiss" aria-label="关闭广告，查看时间">×</button>
+  </div>
+  <div class="pass">
+   <div class="trip"><span id="phoneOrigin">上海虹桥</span><span id="trainNumber"></span><span id="phoneDest">杭州东</span></div>
+   <div class="passDetails">
+    <div><small>检票口</small><strong id="phoneGate"></strong></div>
+    <div><small>停止检票</small><b id="cutoff"></b></div>
+    <div><small>开车</small><b id="departure"></b></div>
+   </div>
+   <div id="railNotice" role="status"></div>
+  </div>
+  <div class="chat" role="group" aria-label="微信消息">
+   <div class="contacts">
+    <button id="mom"><i aria-hidden="true" class="avatar mom"></i>妈妈<b id="momCount" hidden></b></button>
+    <button id="friend"><i aria-hidden="true" class="avatar friend"></i><span id="friendName">朋友</span><b id="friendCount" hidden></b></button>
+    <button id="advisor"><i aria-hidden="true" class="avatar advisor"></i><span id="advisorName">辅导员</span><b id="advisorCount" hidden></b></button>
+   </div>
+   <canvas id="pocketMap" width="292" height="124" hidden role="img"></canvas>
+   <div id="messages" role="log" tabindex="0"></div>
+   <button id="reply"></button>
+   <div id="workActions" hidden>
+    <button id="workReply"></button>
+    <button id="workNow"></button>
+    <button id="workLater">先不回</button>
+   </div>
+  </div>
+ </div>
+</section>
+</div>
+<footer>
+<div id="hint" role="status">按住前进，左右滑动绕人</div>
+<div id="statusRow">
+<div id="energy">
+<span id="energyState">冲刺蓄力</span>
+<div id="cells" role="meter" aria-label="冲刺能量" aria-valuemin="0" aria-valuemax="100">
+ <div id="bar"></div><i id="threshold"></i>
+</div>
+<span id="charge">100%</span>
+</div>
+<button id="lookup" hidden aria-controls="phone" aria-expanded="false"><i aria-hidden="true"></i><span id="phoneLabel">手机查票</span><strong id="gateNumber" hidden></strong><b id="unread" hidden aria-hidden="true"></b></button>
+</div>
+<div class="controls">
+<button class="key" id="forward" aria-pressed="false">
+ <span id="moveLabel">按住前进</span><span id="rail"><i id="opening" hidden></i><i id="thumb"></i>
+  <i id="firstTip" aria-hidden="true" hidden><svg viewBox="0 0 16 17">
+   <path fill="#14233c" d="M5 0h3v1h1v4h3v1h2v1h2v7h-1v3H6v-2H4v-2H2v-2H0V8h1V7h3V1h1z"/>
+   <path fill="#fffae5" d="M5 2h2v7h1V6h2v4h1V7h1v3h1V8h1v5h-1v2H7v-1H5v-2H4v-1H3v-1H2V9h2v1h1z"/>
+  </svg></i></span>
+</button>
+<button class="key primary" id="act" aria-pressed="false"><span id="actLabel">按住冲刺</span><small id="actSub">松开蓄力</small></button>
+</div>
+</footer></div>
+<div id="cover" hidden>
+<div class="rail" aria-live="polite">
+<span><i class="train" aria-hidden="true"></i><span id="ticketOrigin">上海虹桥</span><b>至</b><span id="ticketDest">杭州东</span></span>
+<span class="amber" id="ticketTrain">G7395</span>
+<button id="toHome" aria-label="返回首页">首页</button>
+</div>
+<div id="land"><canvas width="360" height="236" id="poster" aria-hidden="true"></canvas>
+<div id="name"><h1>我一定会<span>赶上这趟车</span></h1><div id="roles" role="group" aria-label="选择角色">
+ <button id="studentRole" aria-pressed="true">大学生篇</button>
+ <button id="workerRole" aria-pressed="false">打工人篇</button>
+ <button id="touristRole" aria-pressed="false">游客篇</button>
+</div></div></div>
+<div id="intro">
+<div class="boardHead">
+<h2 id="boardTitle">选出发站</h2>
+<span id="stationCount">已赶上 0 / 6</span>
+<button id="level" aria-label="切换到压线模式">普通模式</button>
+</div>
+<div id="stationBoard" role="group" aria-labelledby="boardTitle">
+<button id="station-shanghai" aria-pressed="true"><canvas id="icon-shanghai" width="44" height="48" aria-hidden="true"></canvas><span>上海虹桥<small id="trait-shanghai">长廊冲刺</small></span></button>
+<button id="station-beijing" aria-pressed="false"><canvas id="icon-beijing" width="44" height="48" aria-hidden="true"></canvas><span>北京南<small id="trait-beijing">安检选队</small></span></button>
+<button id="station-guangzhou" aria-pressed="false"><canvas id="icon-guangzhou" width="44" height="48" aria-hidden="true"></canvas><span>广州南<small id="trait-guangzhou">连桥抄近道</small></span></button>
+<button id="station-hangzhou" aria-pressed="false"><canvas id="icon-hangzhou" width="44" height="48" aria-hidden="true"></canvas><span>杭州东<small id="trait-hangzhou">连廊辨向</small></span></button>
+<button id="station-wuhan" aria-pressed="false"><canvas id="icon-wuhan" width="44" height="48" aria-hidden="true"></canvas><span>武汉<small id="trait-wuhan">换层赶车</small></span></button>
+<button id="station-zhengzhou" aria-pressed="false"><canvas id="icon-zhengzhou" width="44" height="48" aria-hidden="true"></canvas><span>郑州东<small id="trait-zhengzhou">分区找号</small></span></button>
+</div>
+<p id="boardingTip"><span id="introText">先喊借过，挤下车再上楼刷码！</span><span id="street"></span><button id="albumOpen" hidden aria-controls="album">夜景册</button></p>
+<div id="choices">
+<button id="go" class="key primary">直接赶车</button>
+</div>
+</div>
+<div id="endcard" class="paper" hidden>
+<div class="row"><strong id="finishTitle"></strong><span id="best"></span></div>
+<h2 id="score"></h2>
+<p id="quip"></p>
+<div id="stats"></div>
+<button id="again" class="key primary">重来</button>
+<div class="links">
+ <button id="backHome" class="minor">回到选站</button>
+ <button id="resultPhoto" class="minor" aria-controls="album" hidden>看刚拍的夜景</button>
+</div>
+</div></div>
+<section id="outing" aria-label="游客的末班车" hidden>
+ <div class="rail">
+  <button id="nightBack">‹ 选站</button>
+  <span id="nightTitle"></span>
+  <button class="mini" id="nightSound" aria-label="关闭声音"></button>
+  <button id="nightPause" hidden>暂停</button>
+  <span id="nightTime" class="amber">末班车</span>
+ </div>
+ <canvas id="nightScene" width="360" height="306" role="img"></canvas>
+ <div id="nightStrip"></div>
+ <div id="nightCard">
+  <div id="nightText" role="status"><strong id="nightLead"></strong><p id="nightQuote"></p></div>
+  <div id="nightChoice">
+   <button id="stayAwake" class="key primary">撑着不睡<small>拍夜景，记住第一段路</small></button>
+   <button id="takeNap" class="key">地铁上补觉<small>设闹钟，恢复体力</small></button>
+  </div>
+  <div id="alarms" hidden>
+   <button class="key" id="alarm3">提前 3 站<small>体力 +8</small><small>最稳妥</small></button>
+   <button class="key primary" id="alarm2">提前 2 站<small>体力 +14</small><small>睡一会</small></button>
+   <button class="key" id="alarm1">提前 1 站<small>体力 +20</small><small>容易坐过</small></button>
+  </div>
+  <button class="key primary" id="shutter" hidden>按快门</button>
+  <button class="key primary" id="wakeUp" hidden>快醒醒！</button>
+  <button class="key primary" id="turnBack" hidden>换到对面，坐回去</button>
+  <button class="key primary" id="alight" hidden>到站了，挤下车！</button>
+  <button class="key" id="nightResume" hidden>继续</button>
+ </div>
+</section>
+<section id="album" aria-label="旅行夜景册" hidden>
+ <div class="rail"><button id="albumBack">‹ 选站</button><span>我的夜景册</span><span id="albumCount" class="amber"></span></div>
+ <div id="postcard">
+  <canvas id="souvenir" width="360" height="208" role="img"></canvas>
+  <div id="souvenirText"><h2 id="albumPlace"></h2><p id="albumStory"></p></div>
+ </div>
+ <div id="film" role="group" aria-label="六站底片"></div>
+ <div id="albumKeys">
+  <button id="albumPrev" class="key">上一张</button>
+  <button id="albumNext" class="key primary">下一张</button>
+ </div>
+</section>
+<section id="packing" aria-label="放假前，在公司收拾行李" hidden>
+ <div class="rail">
+  <button id="packBack" aria-label="返回选站">‹ 选站</button>
+  <span id="packTitle">从公司出发</span>
+  <span id="packStep" class="amber"></span>
+ </div>
+ <canvas id="officeScene" width="360" height="306" aria-label="同事在工位旁递来公司发的年货。收好电脑，拉上箱子赶车回家。"></canvas>
+ <div id="packLoad"></div>
+ <div id="packCard">
+  <div id="packLine" aria-live="polite">
+   <strong id="speaker"></strong>
+   <p id="quote"></p>
+  </div>
+  <button id="packYes" class="key primary"><span id="yesText"></span><small id="benefit"></small></button>
+  <button id="packNo" class="key"><span id="noText"></span><small id="cost"></small></button>
+ </div>
+</section>
+<section id="welcome" role="dialog" aria-modal="true" aria-labelledby="welcomeTitle" aria-describedby="steps" hidden>
+ <div class="ticketGuide">
+  <h2 id="welcomeTitle"><i class="train" aria-hidden="true"></i>赶在停检前上车</h2>
+  <div id="steps">
+   <div><i class="demo tap" aria-hidden="true">借过</i><p><strong id="tipStart">点右下角喊「借过！」</strong><span id="tipAction">按住蓝键，顺着人缝左右拨。</span></p></div>
+   <div><i class="demo slide" aria-hidden="true"></i><p><strong id="tipMove">按住蓝轨前进</strong><span id="tipTurn">滑动绕人，到闸机点亮起处。</span></p></div>
+   <div><i class="demo dash" aria-hidden="true"></i><p><strong id="tipSprint">前进时，再按住黄键冲刺</strong><span id="tipRecover">松开黄键，恢复体力。</span></p></div>
+   <div><i class="demo mobile" aria-hidden="true"></i><p><strong id="tipPhone">点手机看时间、查检票口</strong><span>记住号码，去对应的闸机刷证。</span></p></div>
+  </div>
+  <button id="understood" class="key primary">知道了</button>
+ </div>
+</section>
+<div id="sleep" hidden><div class="paper">
+<h2>暂停一下</h2>
+<p id="pauseNotes">按住蓝轨前进，左右滑动转向。长廊里松黄键减速，松蓝轨急停。<br>点手机看时间、查票或回微信。收起手机后，点读卡器刷证、点黄包取包。</p>
+<button id="resume" class="key primary">继续赶车</button>
+<button id="retry" class="minor">重来</button>
+<button id="menu" class="minor">回到选站</button>
+</div></div>
+</main>
+<script src="game.js?v=50"></script><script src="people.js?v=50"></script><script src="floor.js?v=50"></script>
+<script src="exit-link.js?v=50"></script><script src="cleaning.js?v=50"></script><script src="delivery.js?v=50"></script>
+<script src="carriage.js?v=50"></script><script src="shops.js?v=50"></script>
+<script src="concourse.js?v=50"></script><script src="route.js?v=50"></script>
+<script src="cross.js?v=50"></script><script src="elders.js?v=50"></script><script src="pram.js?v=50"></script>
+<script src="child.js?v=50"></script><script src="suitcase.js?v=50"></script><script src="coffee.js?v=50"></script>
+<script src="skyline.js?v=50"></script><script src="kid.js"></script><script src="train.js?v=50"></script>
+<script src="spring.js?v=50"></script><script src="hall-seats.js?v=50"></script><script src="city-art.js?v=50"></script>
+<script src="hall-view.js?v=50"></script>
+<script src="platform.js?v=50"></script><script src="junction.js?v=50"></script>
+<script src="metro-car.js?v=50"></script><script src="car-riders.js?v=50"></script>
+<script src="arcade.js?v=50"></script><script src="transfer-view.js?v=50"></script>
+<script src="chapter-view.js?v=50"></script>
+<script src="work.js?v=50"></script><script src="sip-actor.js?v=50"></script><script src="sip-officer.js?v=50"></script><script src="sip-view.js?v=50"></script><script src="cup-view.js?v=50"></script><script src="worker-view.js?v=50"></script><script src="colleague.js?v=50"></script><script src="office.js?v=50"></script>
+<script src="tourist.js?v=50"></script><script src="tourist-view.js?v=50"></script>
+<script src="night.js?v=50"></script><script src="passage-view.js?v=50"></script>
+<script src="tourist-ui.js?v=50"></script><script src="render.js?v=50"></script><script src="wechat.js?v=50"></script><script src="departures.js?v=50"></script>
+<script src="lounge.js?v=50"></script><script src="commuters.js?v=50"></script><script src="travellers.js?v=50"></script>
+<script src="front.js?v=50"></script><script src="input.js?v=50"></script>
+</body></html>
