@@ -22,8 +22,9 @@ test('the apology button sits below the runner, even at either edge on a small p
   }
 });
 
-function approach(kind, lane) {
+function approach(kind, lane, full = false) {
   const g = new Rush(501);
+  if (full) g.crowdedRoute('full');
   g.next = kind === 'metro' ? 0 : kind === 'end' ? 3 : 2;
   const gate = g.gate;
   g.stage = g.next;
@@ -46,6 +47,48 @@ function reach(kind, lane) {
   assert.equal(g.needs, kind);
   return g;
 }
+
+for (const kind of ['metro', 'check']) {
+  test(kind + ': turning just before a longer queue lands behind its last passenger', () => {
+    const g = approach(kind, 0), gate = g.gate;
+    const line = gate.qs[1];
+    line.remaining = line.people.slice(0, 2);
+    const tail = gate.z - 74 - 2 * 32;
+    g.z = tail - 2;
+    g.tick(1 / 120);
+    g.place(gate.xs[1]);
+    for (let frame = 0; frame < 70; frame++) {
+      const before = g.z;
+      g.tick(1 / 120);
+      assert.ok(g.z >= before && g.z <= gate.z - 74 - line.tail);
+      assert.equal(g.needs, '');
+    }
+    assert.equal(g.x, gate.xs[1]);
+    assert.equal(g.interact(kind), false);
+    g.place(gate.xs[0]);
+    for (let i = 0; i < 160 && !g.needs; i++) g.tick(1 / 120);
+    assert.equal(g.needs, kind);
+    assert.equal(g.lane, 0);
+  });
+}
+
+test('a swipe across a busy middle gate keeps the original lane scannable', () => {
+  for (const lane of [0, 2]) {
+    const g = approach('metro', lane, true), gate = g.gate;
+    gate.qs[1].remaining = gate.qs[1].people.slice();
+    for (let i = 0; i < 80; i++) g.tick(1 / 120);
+    assert.equal(g.needs, 'metro');
+    const { z, wait } = g;
+    g.place(gate.xs[2 - lane]);
+    for (let i = 0; i < 55; i++) g.tick(1 / 120);
+    assert.ok(gate.qs[1].remaining.length);
+    assert.deepEqual([g.x, g.z, g.wait], [gate.xs[lane], z, wait]);
+    assert.equal(g.interact('metro'), true);
+    assert.equal(g.interact('metro'), false);
+    for (let i = 0; i < 90; i++) g.tick(1 / 120);
+    assert.equal(gate.chosen, lane);
+  }
+});
 
 test('guessing the correct lane cannot bypass the lookup, which still works at the reader', () => {
   for (const lane of [0, 1]) {

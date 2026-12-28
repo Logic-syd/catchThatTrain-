@@ -916,6 +916,16 @@ class Rush{
   this.emit('ticket');
   return true
  }
+ // When a finger crosses several lanes, encounter their tails in order.
+ // The single morning exit already stops all approaches at its one queue.
+ get adjacentQueueStop(){
+  const g=this.gate;
+  if(!this.focus||!g.qs||g.ready||g.single)return Infinity;
+  const direction=Math.sign(closest(g.xs,this.tx)-this.lane);
+  if(!direction)return Infinity;
+  return g.z-READER_GAP-g.qs[this.lane+direction].tail
+ }
+ get laneBlocked(){return this.z>this.adjacentQueueStop}
  // The lit reader belongs to the lane the traveller actually reached.
  get needs(){
   if(this.outcome)return '';
@@ -937,7 +947,10 @@ class Rush{
   if(g.kind==='end'&&this.ticketGate!==g.labels[this.lane])return '';
   if(g.exits?.[this.lane].closed)return '';
   const tolerance=this.precision?EXIT_TOLERANCE:1;
-  if(Math.abs(this.x-x)>tolerance||Math.abs(this.tx-x)>tolerance||Math.abs(g.z-this.z-READER_GAP)>.1)return '';
+  if(Math.abs(this.x-x)>tolerance||Math.abs(g.z-this.z-READER_GAP)>.1)return '';
+  // The original route has separate airport, bus and rail exits. Don't
+  // offer the wrong destination while a change of exit is pending.
+  if(Math.abs(this.tx-x)>tolerance&&(!this.laneBlocked||(g.exits&&!g.concourse)))return '';
   if(this.work&&!this.work.practice){
    const b=this.work.coffee;
    if(g.kind==='check'&&g.idRead&&!b.sipped)return 'cup';
@@ -1436,7 +1449,6 @@ class Rush{
   if(this.caught){this.waitForApology(dt);return}
   if(this.fall){this.recoverFall(dt);return}
   const g=this.gate;
-  const steerTo=this.inDoor?leanInCar(this,dt):this.tx;
   if(!g.active&&this.z>=g.z-(g.kind==='end'?160:328))this.activate(g);
   // The metro exit stays in view for a little while after crossing.
   for(const gate of this.gates){
@@ -1458,6 +1470,10 @@ class Rush{
   }
   const hall=this.stage===3;
   this.stride.brake=Math.max(0,this.stride.brake-dt);
+  // Keep the requested lane in tx. If its tail is already behind us,
+  // stay in this lane until the line moves or the thumb changes course.
+  const sideStop=this.adjacentQueueStop,blocked=sideStop<this.z;
+  const steerTo=this.inDoor?leanInCar(this,dt):blocked?g.xs[this.lane]:this.tx;
   const prevX=this.x;
   let nextX=hall?this.steerHall(dt):toward(this.x,steerTo,(this.focus?279:250)*dt*(this.profile?.steer(this)??1));
   this.face=toward(this.face,Math.sign(nextX-this.x),dt*8);
@@ -1544,7 +1560,10 @@ class Rush{
    const scan=g.kind!=='up'&&!g.ready;
    let stop=!!wait||wrong||scan||this.tx!==c||Math.abs(this.x-c)>1;
    const dest=g.z-(stop?(scan?READER_GAP:28):0)-(q?.tail||0);
-   dz=clamp(dest-this.z,g.kind==='up'?0:-180*dt,dz);
+   // During a reachable change, stop at the new tail before crossing
+   // the lane divider. A longer queue can never pull the runner back.
+   const stopAt=blocked?dest:Math.min(dest,sideStop);
+   dz=clamp(stopAt-this.z,0,dz);
    if(wrong&&this.ticketGate&&this.city.id==='zhengzhou'&&this.tx===c&&Math.abs(this.x-c)<=1&&
       dest-this.z<=dz+.01&&g.rejected!==this.lane){
     g.rejected=this.lane;this.requireRecheck()

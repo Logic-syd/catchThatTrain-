@@ -286,7 +286,8 @@ function syncReader(a){
  const spot=phone.open?null:art.hotspot(a,world.height);
  if(!spot){reader.hidden=true;shownReader=null;if(movePointer)movePointer.atReader=null;return}
  // A few pixels of thumb wobble shouldn't make a lit reader disappear.
- if(spot.kind!=='apology'&&movePointer&&!movePointer.atReader)movePointer.atReader={target:movePointer.target,lane:a.x};
+ // A deliberate swipe waiting on a neighbouring queue must stay live.
+ if(spot.kind!=='apology'&&movePointer&&!movePointer.atReader&&!a.laneBlocked)movePointer.atReader={target:movePointer.target,lane:a.x};
  if(!shownReader||shownReader.x!==spot.x||shownReader.y!==spot.y||shownReader.kind!==spot.kind||shownReader.name!==spot.name){
   reader.style.left=spot.left+'px';reader.style.top=spot.top+'px';
   reader.style.width=spot.w+'px';reader.style.height=spot.h+'px';

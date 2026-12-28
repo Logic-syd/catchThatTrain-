@@ -298,6 +298,44 @@ test('a sprint attempt at the fork requests guidance and keeps the held rail for
   assert.ok(!ui.elements.forward.classList.contains('choosing'));
 });
 
+test('Hongqiao: sliding toward a busy reader keeps the 380 m mark and the current scanner', () => {
+  const ui = boot(519, undefined, () => 19, '?start=metro&station=shanghai');
+  const g = ui.inspect().game, gate = g.gate;
+  g.z = gate.z - 328;
+  g.waves = [];
+  g.x = g.tx = gate.xs[0];
+  const slide = (event, i) => ui.elements.forward.send('pointer' + event, '',
+    {pointerId: 7, clientX: gate.xs[i] - 50});
+  slide('down', 0);
+  for (let i = 0; i < 100 && !g.needs; i++) ui.tick(40);
+  assert.equal(g.needs, 'metro');
+  assert.deepEqual(Array.from(gate.qs, q => q.remaining.length), [0, 1, 1]);
+  const { z, wait } = g;
+  for (const target of [1, 0, 2, 0, 1]) {
+    slide('move', target);
+    for (let i = 0; i < 12; i++) {
+      ui.tick(16);
+      assert.equal(g.z, z, 'no backward step, even for one frame');
+      assert.equal(g.left, 380);
+      assert.equal(g.lane, 0);
+      assert.equal(g.needs, 'metro');
+      assert(!ui.hidden('reader'));
+    }
+  }
+  assert.equal(g.wait, wait);
+  // Keep the thumb still. As soon as passenger 2 finishes, the same
+  // gesture should carry the player over without a second touch.
+  for (let i = 0; i < 150 && g.x !== gate.xs[1]; i++) {
+    ui.tick(16);
+    assert.equal(g.z, z);
+    if (gate.qs[1].remaining.length) assert.equal(g.lane, 0);
+    if (g.x !== gate.xs[0] && g.x !== gate.xs[1]) assert(ui.hidden('reader'));
+  }
+  assert.equal(g.x, gate.xs[1]);
+  assert.equal(g.needs, 'metro');
+  assert(!ui.hidden('reader'));
+});
+
 test('sprint stays available during metro lane selection and returns after scanning and crossing', () => {
   const ui = boot(501);
   ui.click('go');
