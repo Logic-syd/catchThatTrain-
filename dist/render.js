@@ -369,9 +369,8 @@ const art=(()=>{
   if(p.state==='gone')return;
   const x=p.x;
   if(p.type==='grandma'||p.type==='grandpa'){
-   const scold=a.rebuke?.p===p;
-   const state=scold?'stop':p.type==='grandpa'&&p.stopped&&p.z-a.z<62?'pause':p.state;
-   drawElders(c,x,y,p.age,scold?a.rebuke.side:p.dir,state,p.type);return
+   const state=p.type==='grandpa'&&p.stopped&&p.z-a.z<62?'pause':p.state;
+   drawElders(c,x,y,p.age,p.dir,state,p.type);return
   }
   if(p.type==='delivery'){drawDelivery(c,x,y,p.dir,t,!p.stopped);return}
   if(p.type==='cleaner'){drawCleaner(c,x+p.dir*5,y,p.dir,t);return}
@@ -423,14 +422,13 @@ const art=(()=>{
   const zoom=cabin?view.zoom:1;
   const bx=view?(pos?.x??view.X(p.x,s)):p.x+passengerX(p.z);
   const by=view?(pos?.y??view.Y(s)):hy+e.z-p.z;
-  const out=e.brief?smooth((e.age-.43)/.25):smooth(((e.reply??0)-.16)/.44);
+  const out=smooth(((e.reply??0)-.16)/.44);
   const step=smooth(e.age/.22)*(1-out),grip=smooth((e.age-.06)/.19)*(1-out);
   const pull=Math.sin(Math.min(1,Math.max(0,e.age-.21)/.25)*Math.PI)*grip;
   const px=roundMix(bx,x+dir*48*zoom,step),py=roundMix(by,hy-19*zoom,step);
   const size=s+(zoom-s)*step;
   c.save();c.translate(px,py);c.scale(size,size);
-  if(elder(p))drawElders(c,0,0,t,-dir,'stop',p.type);
-  else person(c,0,0,p.type,t,0,-dir,cabin?1.8:1.48);
+  drawElders(c,0,0,t,-dir,'stop',p.type);
   c.restore();
   return {px,py,grip,dir,pull}
  }
@@ -440,7 +438,7 @@ const art=(()=>{
   if(grip>.02){
    const sx=px-dir*10,sy=py-27;
    const gx=roundMix(sx,x+dir*12,grip),gy=roundMix(sy+12,hy-33,grip);
-   const coat=p.type==='grandma'?'#d95170':p.type==='grandpa'?'#467bb1':'#5c7197';
+   const coat=p.type==='grandma'?'#d95170':'#467bb1';
    for(const [w,k] of [[5,ink],[3,coat]])for(let i=0;i<15;i++){
     const q=i/14;
     r(sx+(gx-sx)*q-w,sy+(gy-sy)*q+Math.sin(q*Math.PI)*6-w,2*w,2*w,k)
@@ -450,20 +448,8 @@ const art=(()=>{
    if(e.age<.52)for(let i=0;i<3;i++)r(gx-5+i*6,gy-14-Math.abs(1-i)*3,3,5,gold)
   }
   const calm=e.reply!=null&&e.reply>.2;
-  const line=calm?'下次看着点！':p.type==='grandma'?'哎哟！撞着我了！':
-   p.type==='grandpa'?'撞了人还想跑？':'挤什么挤！';
+  const line=calm?'下次看着点！':p.type==='grandma'?'哎哟！撞着我了！':'撞了人还想跑？';
   if(e.age>.09)complaint(line,px,Math.min(hy-109,py-88),calm)
- }
- function brush(a,x,hy){
-  const {p,age,side}=a.rebuke;
-  const line=p.type==='grandma'?'挤什么挤呀！':p.type==='grandpa'?'没长眼啊！':
-   p.type==='case'?'别蹭我箱子！':'走路看着点！';
-  const u=clamp(x-side*58,33,327);
-  complaint(line,u,hy-105-8*smooth(age/.15)-10*smooth((age-.75)/.3));
-  if(age<.4)for(let i=0;i<3;i++){
-   r(x-side*(23+i*4),hy-38-i*7,4,5,ink);
-   r(x-side*(23+i*4),hy-39-i*7,3,4,gold)
-  }
  }
  function dialogue(p,y,game,view){
   if(game.lesson!==undefined||p.met||p.z-game.z>205||y<78)return;
@@ -768,7 +754,8 @@ const art=(()=>{
     const s=view.scale(p.z-near),pt=view.project?.(0,p.z);
     // At shoulder height the two sprites must agree with the physical
     // clearance, even when the camera is following a turn at the edge.
-    const align=p.clearance?1-smooth((Math.abs(p.z-near)-28)/60):0;
+    const walker=p.clearance||p.type==='family'||p.type==='child'||p.type==='cross';
+    const align=walker?1-smooth((Math.abs(p.z-near)-28)/60):0;
     const scale=s+(1-s)*align;
     const origin=pt?pt.x:view.X(0,s);
     c.translate(origin+(view.X(0,1)-origin)*align,Math.round(pt?pt.y:view.Y(s)));
@@ -884,7 +871,7 @@ const art=(()=>{
    if(grab)tug(a.caught,grab,x,hy);
    else if(a.caught.type==='child')scolding(a,x,hy);
    else{grabPack(x,hy,a.caught);familyTalk(a,x,hy)}
-   if(!a.caught.encounter.brief)apologyBubble(a,x,hy)
+   apologyBubble(a,x,hy)
   }
   if(a.slip>0)c.restore();
   if(a.gate?.ready&&a.focus){
@@ -983,8 +970,7 @@ const art=(()=>{
     for(let i=0;i<6;i++)r(x+d*(41-i+Math.sin(t*12)*3),hy-25-i,4,2*i+2,i===5?white:'#d4472d')
    }
   }
-  if(a.rebuke&&!a.caught&&!a.fall&&!a.needs&&!a.ride)brush(a,x,hy);
-  else if(!a.focus&&!a.inDoor&&(!a.locked||a.fall)&&!a.detouring)for(const p of a.waves){
+  if(!a.focus&&!a.inDoor&&(!a.locked||a.fall)&&!a.detouring)for(const p of a.waves){
    if(a.fall&&!(a.fall.water?p.type==='cleaner':p.hit&&p.type==='cross'))continue;
    if(p.part>a.stage||p.met||p.z-a.z>205)continue;
    c.save();if(!view)c.translate(passengerX(p.z),0);
