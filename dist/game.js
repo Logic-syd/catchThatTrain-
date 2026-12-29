@@ -35,10 +35,34 @@ const CITIES={
  shanghai:{id:'shanghai',name:'上海虹桥',dest:'杭州东',train:'G7395',line:'2',accent:'#db9b45',title:'长廊耐力赛',hint:'挤出车门，给最后的长廊留点体力',hall:'虹桥长廊',street:'商业街'},
  beijing:{id:'beijing',name:'北京南',dest:'上海虹桥',train:'G103',line:'4',accent:'#bd5551',title:'安检观察员',hint:'数箱子、看队速，刷证后按住放稳黄包',hall:'椭圆候车厅',street:'进站通廊',end:4740,gates:['8A','8B','9A']},
  guangzhou:{id:'guangzhou',name:'广州南',dest:'深圳北',train:'G6251',line:'2',accent:'#548d83',title:'连桥与近路',hint:'近路要上楼，外围连桥更远但人少',hall:'南北长廊',street:'中央通道',end:5340,gates:['16A','16B','18A']},
- hangzhou:{id:'hangzhou',name:'杭州东',dest:'南京南',train:'G7564',line:'1',accent:'#509788',title:'岔路读牌',hint:'出站找出发层，取包后看票选 A 或 B',hall:'东西连廊',street:'东广场',end:4380,gates:['6B','8B','5B']},
+ hangzhou:{id:'hangzhou',name:'杭州东',dest:'南京南',train:'G7564',line:'1',accent:'#509788',title:'东广场长通道',hint:'东广场长通道，进厅时找人缝',hall:'东西连廊',street:'东广场',end:4380,gates:['6B','8B','5B']},
  wuhan:{id:'wuhan',name:'武汉',dest:'长沙南',train:'G1103',line:'4',accent:'#8868ba',title:'三层换乘',hint:'从地铁上楼，找对出发层再进安检',hall:'高架候车厅',street:'换乘大厅',end:4900,gates:['9A','9B','6A']},
  zhengzhou:{id:'zhengzhou',name:'郑州东',dest:'西安北',train:'G2005',line:'1',accent:'#bc963e',title:'双翼找号',hint:'按票上数字选区，再核对完整检票口',hall:'双翼候车厅',street:'中央大厅',end:4620,gates:['21A','12A','21B']}
 };
+// Place-based encounters use their own random stream. A route owns its
+// bottlenecks, ordinary walkers can recur, and surprises are drawn once.
+const STATION_EVENTS={
+ door:['shanghai','beijing','guangzhou'],
+ entrance:{hangzhou:{extra:600,beforeCheck:414}},
+ // Use distinct sites for a pair of surprises. A clear platform needs
+ // room to start, and Hangzhou reserves the whole security approach.
+ sites:{
+  platform:{part:0,z:362,replace:[348]},
+  plaza:{part:1,z:1580,replace:[]},
+  upstairs:{part:2,z:1995,replace:[1950,2083]},
+  hall:{part:3,z:3340,replace:[3290,3490]},
+  crossing:{part:3,z:3970,replace:[3980]}
+ },
+ surprises:['child','suitcase','coffee'],
+ // These walkers can turn up more than once, in different stretches.
+ walkers:{bag:31,office:42,case:22,phone:35},
+ parties:{
+  student:{id:'classmates',members:['bag','friend','friend','bag'],line:'同学，等我！'},
+  worker:{id:'commuters',members:['office','phone','office','case'],line:'先回个消息'},
+  tourist:{id:'tourGroup',members:['case','friend','bag','case'],line:'跟上导游！'}
+ }
+};
+const crowdedDoor=city=>STATION_EVENTS.door.includes(city.id);
 const FORKS={
  beijing:{prompt:'看清进站标志',signs:[['西侧入口','进站安检'],['东侧出口','只出不进']]},
  guangzhou:{prompt:'近路上楼，连桥绕行',signs:[['中央近路','人多 · 要上楼'],['外围连桥','路远 · 免换层']]},
@@ -105,6 +129,17 @@ function setupChapter(a){
   }else if(p.part===3&&p.z0>3900&&p.z0<4000&&end.z<4700){
    const shift=4700-end.z;
    p.z0-=shift;p.z-=shift
+  }
+ }
+ // Insert the actual walk before the stairs. Keep the same distances
+ // between the upper landing, security, baggage and boarding gate.
+ const extra=a.plazaLength;
+ if(extra){
+  check.z+=extra;end.z+=extra;
+  for(const p of a.waves)if(p.part>=2){
+   p.z0+=extra;p.z+=extra;
+   if(p.turnAt!=null)p.turnAt+=extra;
+   if(p.lead)p.crowd.z+=extra
   }
  }
 }
@@ -292,12 +327,23 @@ function setupPlatform(game){
  const flip=()=>rng()<.5?-1:1;
  const side=flip(),stairSide=flip(),direct=flip();
  const other=rng()<.5?'虹桥机场':'公交枢纽';
- const door=game.opening={side,stairSide,direct,other,called:null,rows:[],riders:[],committed:false,beat:0,changedAt:-1,strain:0,follow:0};
+ const door=game.opening={crowded:crowdedDoor(game.city),side,stairSide,direct,other,called:null,rows:[],riders:[],committed:false,beat:0,changedAt:-1,strain:0,follow:0};
  const g=game.gates[0];
  g.concourse=true;
  // All open turnstiles now lead to the same exit hall. The actual
  // route choice is beyond them, independent of which queue was faster.
  for(const exit of g.exits){exit.name='地铁出站';exit.length=0}
+ const walker={part:0,age:0,pace:27,dir:stairSide,met:false,reaction:0,half:17,
+  role:'climb',type:'bag',x:180+86*stairSide,z:451,stopped:true,state:'look'};
+ walker.x0=walker.x;walker.z0=walker.z;game.waves.push(walker);
+ if(!door.crowded){
+  // The train is already behind us. Retain the platform, stairs and
+  // exit metadata, but never create invisible carriage passengers.
+  game.z=game.startZ=PLATFORM.sill+80;
+  game.waves=game.waves.filter(p=>p.part!==0||p===walker);
+  walker.phase=5*rng();
+  return
+ }
  const queue=game.waves.filter(p=>p.part===0&&!p.incident&&p.type!=='cross');
  // Three staggered rows share one physical gap model with the camera.
  // The first three commuters already belong to this seed's platform queue.
@@ -341,9 +387,7 @@ function setupPlatform(game){
  for(const [x,z,kind] of [[-63,-3,'strap'],[64,-1,'reader'],[-116,4,'mom'],[116,8,'dad'],
    [-29,-45,'office'],[36,-44,'bag'],[-89,-39,'friend'],[87,-36,'mom']])
   board(kind,180+side*x,z,side*Math.sign(x));
- const walker={part:0,age:0,pace:27,phase:5*rng(),dir:stairSide,met:false,reaction:0,half:17,
-  role:'climb',type:'bag',x:180+86*stairSide,z:451,stopped:true,state:'look'};
- walker.x0=walker.x;walker.z0=walker.z;game.waves.push(walker)
+ walker.phase=5*rng()
 }
 function leanInCar(game,dt){
  const m=game.opening,row=m.rows[m.beat],held=game.forward&&m.called!=null;
@@ -536,20 +580,52 @@ function addIncidents(waves,seed){
  const rand=seeded(Math.imul(seed^(seed>>>16),0x9e3779b1));
  const draw=pool=>pool.splice(Math.floor(rand()*pool.length),1)[0];
  const roll=rand(),count=roll<.12?0:roll<.62?1:2;
- const types=['child','suitcase','coffee'],parts=[0,2,3];
+ const types=STATION_EVENTS.surprises.slice(),parts=['platform','upstairs','hall'];
  for(let i=0;i<count;i++){
-  const type=draw(types),part=draw(parts),dir=rand()<.5?1:-1;
+  const type=draw(types),section=draw(parts),dir=rand()<.5?1:-1;
   const early=rand()<.5;
-  const slot=part===0?348:part===2?1950:early?3290:3980;
-  const z=(part===0?362:part===2?1995:early?3340:3970)+Math.floor(rand()*26)-13;
+  const site=section==='hall'&&!early?'crossing':section;
+  const jitter=Math.floor(rand()*26)-13;
   const anchor=180+dir*(18+Math.floor(rand()*40)-20);
   const x=type==='child'?180-192*dir:type==='coffee'?anchor-64*dir:anchor-42*dir;
-  const p={incident:true,type,part,dir,x0:x,x,z0:z,z,anchor,origin:anchor,
+  const p={incident:true,type,jitter,dir,x0:x,x,anchor,origin:anchor,
            age:-1,started:false,met:false,reaction:0,brake:0,
            state:type==='child'?'hidden':'walk',half:type==='child'?15:type==='coffee'?16:34};
-  // Give the event its own space. Replace one group, including any
-  // companion in the same stretch, instead of piling hazards on top.
-  waves.splice(waves.findIndex(w=>w.z0===slot),slot===1950||slot===3290?2:1,p);
+  placeIncident(waves,p,site)
+ }
+}
+function placeIncident(waves,p,site){
+ const {part,z,replace}=STATION_EVENTS.sites[site];
+ // Remove the whole displaced group, including any companion.
+ for(let i=waves.length-1;i>=0;i--){
+  const w=waves[i];
+  if(w===p||w.part===part&&replace.includes(w.z0))waves.splice(i,1)
+ }
+ p.site=site;p.part=part;p.z=p.z0=z+p.jitter;
+ const index=waves.findIndex(w=>w.z>p.z);
+ waves.splice(index<0?waves.length:index,0,p)
+}
+function planStationEvents(a){
+ const entry=STATION_EVENTS.entrance[a.city.id];
+ if(entry){
+  a.plazaLength=entry.extra;
+  a.gates[1].z+=entry.extra
+ }
+ if(crowdedDoor(a.city))return;
+ // Keep the original incident types across station/role setup so the
+ // replay selector can still exclude exactly what the player saw.
+ const events=a.waves.filter(p=>p.incident);
+ const spare=entry?'plaza':'upstairs';
+ for(const p of events){
+  if(p.part!==0&&!(entry&&p.part===2))continue;
+  const taken=events.some(w=>w.site===spare);
+  placeIncident(a.waves,p,taken?'hall':spare)
+ }
+ if(entry){
+  a.waves=a.waves.filter(p=>p.part!==2);
+  const rng=seeded(Math.imul(a.seed^0xb8a1,0x27d4eb2d));
+  const gate=a.gates[2].z-entry.beforeCheck;
+  a.entrance=squeeze(a.waves,rng,2,gate,rng()<.5?-1:1,'entrance')
  }
 }
 // Each pedestrian owns a separate footprint. Their route is fixed before
@@ -564,11 +640,12 @@ function squeeze(waves,rng,part,z,side,kind){
  const types=late?['case','friend','office','bag']:['bag','office','grandpa','grandma'];
  if(!late&&side===-1)[types[2],types[3]]=[types[3],types[2]];
  if(kind==='friends'){types[2]='dad';types[3]='mom'}
+ if(kind==='entrance')types.splice(0,4,'office','bag','friend','case');
  for(let i=0;i<4;i++){
   const end=180+side*positions[i]+offset,x=180+side*start[i];
   // Stand on the same line so sliding along the row never hits an invisible ledge.
   const type=types[i],dir=Math.sign(end-x)||side;
-  waves.push({type,part,x0:x,x,end,z0:z,z,half:22,age:0,
+  waves.push({type,part,x0:x,x,end,z0:z,z,half:22,age:0,position:i,
    dir,phase:rng()*5,pace:28,met:false,stopped:false,reaction:0,state:'walk',
    crowd:group,lag:[.08,.04,.12,0][i],lead:i===3})
  }
@@ -750,7 +827,7 @@ function advanceTraveller(p,game,dt,step){
 class Rush{
  constructor(seed,notify=()=>{},limit=LIMIT,hour=12){
   const rng=seeded(seed);
-  this.city=CITIES.shanghai;this.detourDistance=0;
+  this.city=CITIES.shanghai;this.detourDistance=0;this.startZ=0;this.plazaLength=0;
   this.seed=seed;this.notify=notify;this.limit=limit;
   this.z=0;this.x=180;this.tx=180;this.t=0;this.face=0;this.energy=100;
   this.exhaust=false;this.running=false;this.speed=0;this.block=null;
@@ -786,7 +863,10 @@ class Rush{
   this.crowded=true;this.perspective=true;
   this.escalatorStart=section==='escalator';
   this.rushStart=section==='rush'||this.escalatorStart;
-  if(!this.hallOnly&&!this.rushStart)setupPlatform(this);
+  if(!this.hallOnly&&!this.rushStart){
+   planStationEvents(this);
+   setupPlatform(this)
+  }
   const up=this.gates[1];
   if(this.rushStart){
    this.limit=38;this.next=this.stage=1;this.z=932;
@@ -795,21 +875,46 @@ class Rush{
   if(!this.hallOnly){
    rushTransfer(up,rng,this.rushStart,this.escalatorStart);
    if(this.rushStart||['lunch','morning'].includes(this.period)){
-    this.waves=this.waves.filter(p=>p.part!==1);
+    this.waves=this.waves.filter(p=>p.part!==1||p.incident);
     this.cleaner=null;
     squeeze(this.waves,rng,1,1160,rng()<.5?1:-1,'elders')
    }
   }
   const side=rng()<.5?1:-1;
-  squeeze(this.waves,rng,3,3088,side,this.rushStart?'friends':'elders');
+  if(!this.entrance)squeeze(this.waves,rng,3,3088,side,this.rushStart?'friends':'elders');
   squeeze(this.waves,rng,3,4840,-side,'boarding');
   if(this.escalatorStart){
    this.z=up.z-310;this.waves=this.waves.filter(p=>p.part>1)
   }
   setupChapter(this);
+  if(section==='full')this.planWalkers();
   // Riders in the doorway already have room reserved for shoulders and luggage.
   for(const p of this.waves)if(!p.cabin)p.clearance=p.commuter?BODY.commuter:BODY.width[p.type]||0;
   this.waves.sort((a,b)=>a.z-b.z);
+ }
+ planWalkers(){
+  const rng=seeded(Math.imul(this.seed^0xc59b,0x85ebca6b));
+  const swap=rng()<.5,types=Object.keys(STATION_EVENTS.walkers);
+  for(const p of this.waves){
+   if(swap&&p.part===3&&p.crowd?.kind==='elders')p.crowd.kind='party';
+   if(!p.crowd&&!p.incident&&p.part>=2&&p.type in STATION_EVENTS.walkers){
+    p.type=types[Math.floor(rng()*types.length)];
+    p.pace=STATION_EVENTS.walkers[p.type]+p.phase;
+    p.half=p.type==='case'?24:17
+   }
+  }
+  this.dressParty('student')
+ }
+ // Profiles are attached after the route is built. Keep the same gap
+ // and independent incident draw when changing a party's composition.
+ dressParty(role){
+  const party=STATION_EVENTS.parties[role];
+  for(const p of this.waves){
+   if(!p.crowd||p.crowd.kind!=='party'&&p.crowd.kind!=='entrance')continue;
+   p.crowd.party=party.id;p.crowd.line=party.line;
+   p.type=party.members[p.position];
+   p.clearance=BODY.width[p.type]
+  }
  }
  // The two direct demo links start at the actual scanner. Onward play uses
  // the same travel, queues and ticket rules as a run from the office.
@@ -865,7 +970,7 @@ class Rush{
  get closingSoon(){return this.checkedInAt==null&&STATION.remaining(this.time)<=120}
  get gate(){return this.gates[this.next]}
  get focus(){return this.gate?.active&&!this.ride&&!this.belt}
- get inDoor(){return !!this.opening&&this.stage===0&&this.z<PLATFORM.sill}
+ get inDoor(){return !!this.opening?.crowded&&this.stage===0&&this.z<PLATFORM.sill}
  // Keep the hand that pulled the case out of the train until the metro
  // scanner, where the traveller needs to get their phone out.
  get luggageSide(){return this.opening&&this.stage===0&&!this.gates[0].ready?-this.opening.side:1}
@@ -968,20 +1073,23 @@ class Rush{
   const bridge=this.bridge ? .15*Math.max(0,this.gates[1].z+this.gates[1].length-this.z):0;
   return Math.max(0,Math.ceil(((this.gates[3]?.z||END)-this.z+extra+bridge)/12))
  }
+ progressAt(z){
+  return (z-this.startZ)/(this.gates[3].z-this.startZ)
+ }
  get progress(){
   if(this.tour&&!this.tour.practice){
    // Reserve part of the interchange section for the corridors. Only
    // walking makes this move. Discovering a wrong turn can cost progress.
-   const m=this.tour.route,[metro,up,,end]=this.gates;
+   const m=this.tour.route,[metro,up]=this.gates;
    const span=(up.z-metro.z)*.46,base=metro.z+span;
    if(m.active){
     const s=m.segment,done=Math.max(0,3-m.stepsLeft);
     const walking=s?s.elapsed/s.total:0;
-    return (metro.z+span*(done+walking)/3)/end.z
+    return this.progressAt(metro.z+span*(done+walking)/3)
    }
-   if(this.stage===1&&this.z<up.z)return (base+(this.z-metro.z)*(up.z-base)/(up.z-metro.z))/end.z;
+   if(this.stage===1&&this.z<up.z)return this.progressAt(base+(this.z-metro.z)*(up.z-base)/(up.z-metro.z));
   }
-  if(this.city.end)return this.z/this.city.end;
+  if(this.city.end)return this.progressAt(this.z);
   if(!this.link)return this.z/END;
   const start=this.gates[0].z-READER_GAP,up=this.gates[1].z;
   if(this.z>=up)return this.z/END;
@@ -1005,8 +1113,9 @@ class Rush{
   if(this.stage===0)return this.inDoor||this.z<78?'地铁车厢':'地铁出站';
   if(this.detouring)return '联络通道';
   if(this.stage===1)return this.focus||this.ride?'上出发层':this.city.street;
+  if(this.stage===2&&this.entrance&&this.z<this.entrance.z+52)return '进厅口';
   if(this.stage===2)return this.belt||this.ride?'取行李':'进站安检';
-  if(this.stage===3)return this.z<3060?'候车大厅':this.city.hall;
+  if(this.stage===3)return this.z<3060+this.plazaLength?'候车大厅':this.city.hall;
   return '检票口'
  }
  get energyMax(){return this.profile?.max??100}
@@ -1353,8 +1462,12 @@ class Rush{
   }
   if(impact){
    this.block=p;this.chain=0;
-   if(!p.hit&&!p.crowd?.tugged){
-    this.record('contact',{type:p.type});
+   const group=p.crowd;
+   if(!p.hit&&!group?.tugged&&!group?.contacted){
+    // Sliding along one queue is a single encounter, even if a second
+    // person keeps the way blocked until the runner reaches the gap.
+    if(group?.party)group.contacted=true;
+    this.record('contact',{type:p.type,...(group?.party?{group:group.kind,party:group.party}:{})});
     if(elder(p)){
      const dx=p.x-this.x;
      const arm=Math.abs(dx)>12?Math.sign(dx):p.crowd?.side||(this.x>180?-1:1);
@@ -1780,8 +1893,9 @@ class Rush{
    return cue('gate','检票',wrong?'走错了！去'+side+' '+number+'！':number+' 在前面'+side+'，快！',number+'，在'+side+'！')
   }
   if(this.closingSoon)return cue('closing','催检',this.city.dest+'！快去 '+number+' 检票！',this.city.dest+'方向，即将停止检票！');
-  if(this.z<3150)return cue('hall','长廊','去 '+number+' 检票，往前冲！','往前跑，去'+number+'检票！');
-  if(this.z>=3500&&this.z<3930)return cue('dash',number,this.city.dest+'还在检票，抓紧！');
+  const hallZ=this.z-this.plazaLength;
+  if(hallZ<3150)return cue('hall','长廊','去 '+number+' 检票，往前冲！','往前跑，去'+number+'检票！');
+  if(hallZ>=3500&&hallZ<3930)return cue('dash',number,this.city.dest+'还在检票，抓紧！');
   return null
  }
  hint(){
@@ -1808,6 +1922,7 @@ class Rush{
    const side=rush.exitX<this.x?'左':'右';
    if(this.block?.crowd)return '堵住了！蓝轨往'+side+'滑，钻空当';
    if(!this.forward)return '按住蓝轨，从人缝里穿过去';
+   if(rush.kind==='entrance')return '进厅口堵了，往'+(rush.side>0?'右':'左')+'边空隙走';
    if(rush.kind==='boarding')return '检票口前挤起来了，找人缝！';
    return rush.kind==='elders'?'大爷在招手，两个人要往中间靠！':'前面突然停了，找空当穿过去！'
   }
@@ -1872,7 +1987,7 @@ class Rush{
   if(this.block?.type==='delivery')return '货车挡路，从车尾绕，或等它开走';
   if(this.needs)return ({metro:'点闸机上的「刷码」出站',check:'点读卡器刷身份证进站',bag:'点传送带上的黄包，拿回背包',end:'点 '+this.ticketGate+' 读卡器，刷证上车！'})[this.needs];
   if(this.checkedInAt!=null)return '检票成功！按住前进，去站台';
-  if(this.stage>=3&&this.canCheckGate&&(!this.forward||this.focus||this.left<=55||this.z<2970)&&!this.block)
+  if(this.stage>=3&&this.canCheckGate&&(!this.forward||this.focus||this.left<=55||this.z<2970+this.plazaLength)&&!this.block)
    return '点「手机查票」，确认检票口';
   if(this.focus&&g.kind==='end'&&this.lane!==g.correct)return '这里是 '+g.labels[this.lane]+'，滑到 '+this.ticketGate+'！';
   if(this.focus&&g.ready)return !this.forward?'闸门已开，按住蓝色滑轨通过':g.kind==='check'?(this.profile?'已验身份，跟着行李过安检':'身份证已验，跟着黄包过安检'):'闸门已开，继续往前跑！';
@@ -1919,7 +2034,7 @@ class Rush{
   if(this.stage===0)return this.z<72?'往前跑出车厢，注意门口的人':this.z<245?'左右滑动，绕开堵在车门口的人':g.single?'只开一个口，找绿色通道':'看出口指示，找「铁路出发」';
   if(this.stage===1)return '沿'+this.city.street+'转弯，找上楼的扶梯';
   if(this.stage===2)return '往前跑，先验身份证再安检';
-  if(this.stage===3&&this.z<3210)return '松黄键减速转弯，松蓝轨急停';
+  if(this.stage===3&&this.z<3210+this.plazaLength)return '松黄键减速转弯，松蓝轨急停';
   if(this.stage>=3&&this.canCheckGate)return '去'+this.city.dest+'，记得先查检票口！';
   if(this.left<=55)return '看清牌子，左右滑到 '+this.ticketGate;
   if(!this.running&&this.time<(this.gate.z-160-this.z)/HALL.jog+1.6)return '时间紧了，找空当冲刺！';

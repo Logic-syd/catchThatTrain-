@@ -95,7 +95,9 @@ for(const n of [1,2,3])test('Alarm '+n+' cannot be dismissed early and can be mi
  assert.equal(s.penalty,80);assert.equal(g.elapsed,8);assert.equal(timely.elapsed,0);
  assert.equal(g.clock.remaining(timely.time)-g.clock.remaining(g.time),80);
  assert.equal(g.energy,q.energy-6);assert(!s.act('return'));assert(!s.act('wake'));
- assert(g.interact('excuse'));
+ assert(!g.inDoor && !g.interact('excuse'));
+ g.setForward(true);g.tick(1/120);g.setForward(false);
+ assert(g.z>g.startZ);
  tick(g,g.time-1/120);assert(!g.outcome);tick(g,1/120);assert.equal(g.outcome,'lose');
  close(g.time,0)
 });

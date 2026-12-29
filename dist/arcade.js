@@ -12,7 +12,7 @@ const drawArcade=(()=>{
   ['果茶','#416134','#79a554','#e4f492'],
   ['书店','#3b4979','#627eb7',ice]
  ];
- const order=[[0,2,4],[1,3,5]];
+ const order=[[0,2,4],[1,3,5]],start=742,bay=256;
  const round=Math.round;
  function painter(c){
   function r(x,y,w,h,color){
@@ -84,26 +84,64 @@ const drawArcade=(()=>{
   for(const side of [-1,1]){
    const wall=180+side*171;
    const face=(z,reach=0)=>project(wall-side*reach,z);
-   for(let j=2;j>=0;j--){
-    const near=742+256*j,far=near+256;
+   // Follow the bend one window at a time rather than shearing the whole
+   // storefront as the player changes sides.
+   function panel(a,b,low,high,k){
+    const xa=round(a.x),xb=round(b.x);
+    if(xa===xb)return;
+    c.fillStyle=k;c.beginPath();c.moveTo(xa,round(a.y-low*a.s));
+    c.lineTo(xb,round(b.y-low*b.s));c.lineTo(xb,round(b.y-high*b.s));
+    c.lineTo(xa,round(a.y-high*a.s));c.closePath();c.fill()
+   }
+   function post(p,w,h,color,f=0){
+    r(p.x-w*p.s/2,p.y-p.s*h,w*p.s,p.s*(h-f),color)
+   }
+   // The shops open onto Hangzhou's long gallery. The mural across the
+   // last five bays depicts West Lake at sunset or on the last train.
+   if(a?.plazaLength&&skin){
+    const end=a.gates[1].z,span=(end-start-order[0].length*bay)/5;
+    const night=!!a.tour;
+    for(let i=0;i<5;i++){
+     const far=end-i*span,near=far-span;
+     if(far<v.z-114)break;
+     const A=face(far),B=face(near);
+     const band=(l,h,k)=>panel(A,B,l,h,k);
+     band(0,roof,skin.dark);band(3,14,steel);band(15,18,skin.trim);
+     band(19,46,skin.main);band(46,195,night?'#354372':'#97d3d9');
+     band(71,165,night?'#6c6398':'#ffd9a1');
+     band(83,135,night?'#ce859a':'#ffe6b7');
+     // Stepped hills, a rolling causeway and its reflection in the lake.
+     for(let j=0;j<12;j++){
+      const k=i*12+j,lo=face(far-j*span/12),hi=face(far-(j+1)*span/12);
+      const hill=112+round(5*Math.cos((k+side)*.39)+3*Math.sin(k*.71))*4;
+      const arch=round(13*Math.sin(j*Math.PI/11));
+      panel(lo,hi,70,hill,night?'#404871':'#81b5be');
+      panel(lo,hi,50,82+arch,night?'#243c60':'#378695');
+      panel(lo,hi,75+arch,80+arch,paper);
+      panel(lo,hi,73+arch,75+arch,skin.dark);
+      if(k%3===0)panel(lo,hi,54+arch*.3,57+arch*.3,skin.light)
+     }
+     band(45,50,ice);band(195,202,skin.trim);band(207,227,skin.main);
+     band(212,217,paper);band(230,roof-25,skin.glass);
+     band(roof-22,roof-15,ice);band(roof-15,roof-10,paper);
+     const p=face(near,3);
+     post(p,16,roof,ink);post(p,11,roof,steel);post(p,6,roof,ice);
+     post(p,15,32,skin.dark);post(p,15,37,honey,32);
+     if(i%2===0&&p.s>.32&&typeof springTravel!=='undefined'){
+      const lamp=face(near,23);
+      r(lamp.x-2*lamp.s,lamp.y-218*lamp.s,4*lamp.s,46*lamp.s,ink);
+      springTravel.lantern(c,lamp.x,lamp.y-175*lamp.s,1.35*lamp.s)
+     }
+    }
+   }
+   for(let j=order[0].length-1;j>=0;j--){
+    const near=start+bay*j,far=near+bay;
     if(far<v.z-114)break;
     const id=order[side===1?1:0][j];
     const [standard,paint,accent,edge]=shops[id];
     const name=skin?.shops[id]||standard,base=skin&&id===1?skin.dark:paint,rim=skin?.trim||edge;
     const A=face(far),B=face(near);
     if(Math.min((A.x-180)*side,(B.x-180)*side)>180+70*A.s)continue;
-    // Sample the wall at each mullion so the window lights and kick board
-    // follow the two gentle turns through the concourse.
-    function panel(a,b,low,high,k){
-     const xa=round(a.x),xb=round(b.x);
-     if(xa===xb)return;
-     c.fillStyle=k;c.beginPath();c.moveTo(xa,round(a.y-low*a.s));
-     c.lineTo(xb,round(b.y-low*b.s));c.lineTo(xb,round(b.y-high*b.s));
-     c.lineTo(xa,round(a.y-high*a.s));c.closePath();c.fill()
-    }
-    function post(p,w,h,color,f=0){
-     r(p.x-w*p.s/2,p.y-p.s*h,w*p.s,p.s*(h-f),color)
-    }
     for(let n=3;n>=0;n--){
      const z=near+64*n;
      const a=face(z+64),d=face(z);

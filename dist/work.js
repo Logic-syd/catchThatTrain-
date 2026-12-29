@@ -160,10 +160,11 @@ class Workday {
   this.laptop=false;
   this.coffee=new CommuteCoffee();
   this.parcel={loose:false,held:false,progress:0,carried:false,bound:false};
-  this.joint={z:2840,inner:22,outer:164,side:(Math.imul(a.seed^0x2a39,0x9e3779b1)>>>31)?1:-1,
+  this.joint={z:2840+a.plazaLength,inner:22,outer:164,side:(Math.imul(a.seed^0x2a39,0x9e3779b1)>>>31)?1:-1,
               jam:false,held:false,lift:0,passed:false,freeAt:-1,stuck:0};
   this.practice=a.lesson!==undefined;
   if(!this.practice){
+   if(a.opening)a.dressParty('worker');
    this.level=tight?'tight':'normal';
    a.limit=WORK_LIMITS[a.city.id][tight?1:0];
    a.record('home',{gift:this.gift,meal:this.meal,replied:packing.replied,seconds:packing.seconds})
@@ -381,8 +382,8 @@ class Workday {
   }
   if(this.call||a.caught||a.fall||a.turn||a.fork||a.detouring||a.ride||a.floorCheck||a.tray)return;
   if(!this.stage&&a.stage===1&&a.z>=830)this.next(a,'ping');
-  else if(this.stage===1&&a.stage===2&&a.z>=1850)this.next(a,'revision');
-  else if(this.stage===2&&a.stage===3&&a.z>=3390&&!a.block&&!a.pressure){
+  else if(this.stage===1&&a.stage===2&&a.z>=1850+a.plazaLength&&!a.pressure)this.next(a,'revision');
+  else if(this.stage===2&&a.stage===3&&a.z>=3390+a.plazaLength&&!a.block&&!a.pressure){
    if(this.finished===2){
     this.stage=3;this.say('两件事都办好了，路上注意安全！',false,a.t);
     a.record('work-clear');a.emit('notice')

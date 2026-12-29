@@ -29,6 +29,8 @@ const hallView=(()=>{
   const {h,horizon,drop,X,Y,scale}=v;
   const night=!!a.tour;
   const z=a.z,finish=a.gate.z,gate=scale(finish-z),back=scale(finish+610-z);
+  const routeEnd=a.city?.end||finish;
+  const crossing=3980+(finish-routeEnd)-(skin?Math.max(0,4700-routeEnd):0);
   const gateHead=Y(gate)-145*gate-Math.max(21,65*gate)-16-43*gate;
   const roof=drop+235,near=scale(-115);
   function r(x,y,w,b,color){
@@ -356,7 +358,6 @@ const hallView=(()=>{
    if(n>=5)continue;
    for(const dz of [137,278,370]){
     const d=k-dz-z;
-    const crossing=3980-(skin?Math.max(0,4700-finish):0);
     if(d< -120||Math.abs(k-dz-crossing)<90)continue;
     const s=scale(d);
     for(const side of [-1,1]){

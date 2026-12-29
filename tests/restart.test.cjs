@@ -917,6 +917,53 @@ test('First visit opens the title scene, one tap starts the metro and the first 
   assert(ui.hidden('welcome')&&ui.hidden('firstTip'));assert(Number.isFinite(ui.inspect().game.limit))
  }
 });
+test('Hangzhou, Wuhan and Zhengzhou start on the platform and only move with the blue rail',()=>{
+ for(const city of ['hangzhou','wuhan','zhengzhou']){
+  const ui=boot(31,undefined,()=>12,'?start=metro&station='+city,true);
+  for(let tries=0;tries<2;tries++){
+   assert.equal(ui.inspect().mode,'run');
+   const g=ui.inspect().game,z=g.z;
+   assert.equal(g.city.id,city);
+   assert(!g.inDoor && !g.needs && !g.locked);
+   assert(ui.hidden('welcome') && ui.hidden('firstTip') && ui.hidden('reader'));
+   assert.match(ui.text('hint'),/按住蓝轨.*站台/);
+   assert.doesNotMatch(ui.labels('hint','moveLabel','actLabel','actSub','introText'),/借过|挤下车|喊话/);
+   assert(ui.elements.forward.classList.contains('guide'));
+   assert(!ui.elements.act.classList.contains('guide'));
+   ui.touch('act','down',1);ui.tick(900);ui.touch('act','up',1);
+   assert.equal(g.t,0);assert.equal(g.z,z);
+   ui.touch('forward','down',2);ui.tick(100);ui.touch('forward','cancel',2);
+   assert(g.t>0 && g.z>z && !g.forward);
+   const paused=g.z;ui.tick(100);assert.equal(g.z,paused);
+   assert(!g.events.some(e=>['excuse','squeeze','door'].includes(e.name)));
+   if(!tries){
+    ui.click('pause');ui.click('retry');assert.notEqual(ui.inspect().game.seed,g.seed)
+   }
+  }
+ }
+});
+test('a platform start leaves the first crowded-car swipe hint available across station changes and reloads',()=>{
+ for(const reload of [false,true]){
+  const data=new Map(),storage={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)};
+  let ui=front(storage,'?station=hangzhou');
+  ui.click('homeHelp');assert(ui.hidden('tipDoor'));ui.click('understood');
+  ui.click('homeGo');assert(!ui.inspect().game.inDoor);
+  if(reload){ui=front(storage);ui.click('chooseTrip')}
+  else{ui.click('pause');ui.click('menu')}
+  ui.click('station-guangzhou');ui.click('go');
+  assert.equal(ui.inspect().game.needs,'excuse');
+  ui.tap('act');ui.tick(100);assert(!ui.hidden('firstTip'));
+  ui.click('pause');ui.click('retry');ui.tap('act');ui.tick(100);assert(ui.hidden('firstTip'));
+  ui.click('pause');ui.click('menu');ui.click('toHome');
+  ui.click('homeHelp');assert(!ui.hidden('tipDoor'))
+ }
+});
+test('the dedicated door preview still showcases a carriage when linked from a platform station',()=>{
+ const ui=boot(31,undefined,()=>12,'?start=door&station=hangzhou',true);
+ assert.equal(ui.inspect().game.city.id,'shanghai');
+ assert.equal(ui.inspect().game.workerPreview,'door');
+ assert.equal(ui.inspect().game.needs,'excuse')
+});
 test('The door asks for a tap, then a swipe, even when the device reports zero touch points',()=>{
  for(const seed of [500,505])for(const touch of [false,true]){
   const ui=boot(seed,undefined,()=>12,'',true,touch);
@@ -992,7 +1039,7 @@ test('Home sound is shared with play and quick difficulty matches the selected t
  assert.equal(front(storage).text('homeLevelText'),'压线模式');
  assert.equal(ui.elements.homeSound.attrs['aria-label'],'开启声音');
  ui.key('Enter');assert.equal(ui.inspect().game.limit,45);
- assert.match(ui.text('hint'),/右下角喊借过/);ui.tap('act');ui.touch('forward','down',2);ui.tick(80);ui.touch('forward','up',2);
+ assert.match(ui.text('hint'),/按住蓝轨/);ui.touch('forward','down',2);ui.tick(80);ui.touch('forward','up',2);
  assert(ui.hidden('firstTip'));assert.equal(ui.elements.sound.attrs['aria-label'],'开启声音');
  ui.click('sound');ui.click('pause');ui.click('menu');ui.click('toHome');
  assert.equal(ui.elements.homeSound.attrs['aria-label'],'关闭声音')
@@ -1028,6 +1075,8 @@ test('Trip settings return to the title, survive reload and never override a dir
  const worker=front(storage);
  worker.key('Enter');assert.equal(worker.inspect().mode,'packing');
  const direct=boot(31,storage,()=>12,'?start=metro',true);
+ assert.equal(direct.inspect().mode,'welcome');assert(!direct.hidden('tipDoor'));
+ direct.click('understood');
  assert.equal(direct.inspect().mode,'run');assert.equal(direct.inspect().game.city.id,'shanghai');
  assert.equal(direct.inspect().game.limit,54);
  const tour=front(storage,'?role=tourist&station=hangzhou');
@@ -1685,6 +1734,27 @@ for(const code of ['Digit1','Digit2'])test('boss call via '+code+' never scans t
  assert.equal(g.z,z);assert.equal(g.needs,'metro');assert(!g.gate.ready);
  ui.key('KeyE');assert(g.gate.ready);
 });
+test('Worker and tourist direct links still start with each role’s own trip before reaching an open platform',()=>{
+ for(const role of ['worker','tourist']){
+  const ui=boot(31,undefined,()=>12,'?start=metro&station=hangzhou&role='+role,true);
+  assert.equal(ui.inspect().game,null);
+  if(role==='worker'){
+   assert.equal(ui.inspect().mode,'packing');
+   for(const id of ['packYes','packNo','packYes'])ui.click(id);
+  }else{
+   assert.equal(ui.inspect().mode,'outing');
+   ui.click('stayAwake');ui.tick(270);ui.click('shutter');
+   assert.equal(ui.text('alight'),'到站了，下车！');ui.click('alight');
+  }
+  const g=ui.inspect().game;
+  assert.equal(g.city.id,'hangzhou');assert(role==='worker'?g.work:g.tour);
+  assert(!g.inDoor && !g.needs && ui.hidden('firstTip'));
+  ui.tick(500);assert.equal(g.t,0);
+  const z=g.z;
+  ui.touch('forward','down',1);ui.tick(150);ui.touch('forward','up',1);
+  assert(g.z>z && !g.forward);
+ }
+});
 test('Worker direct link waits for one confirmation before packing',()=>{
  const ui=boot(501,undefined,()=>12,'?role=worker&start=metro',true);
  assert.equal(ui.inspect().mode,'welcome');ui.key('Space');assert.equal(ui.inspect().mode,'packing');
@@ -1731,7 +1801,8 @@ test('Missed or mistimed shutters never block alighting and a retry is a fresh t
  assert.notEqual(q,ui.inspect().trip);
  ui.click('stayAwake');for(let i=0;i<5;i++)ui.tick(1000);
  assert(ui.inspect().trip.ready);assert.equal(ui.inspect().trip.shot,null);
- ui.click('alight');ui.tap('act');ui.tick(450);
+ assert.doesNotMatch(ui.text('alight'),/挤/);
+ ui.click('alight');ui.touch('forward','down',1);ui.tick(450);ui.touch('forward','up',1);
  for(let i=0;i<80&&ui.inspect().mode==='run';i++)ui.tick(1000);
  assert.equal(ui.inspect().game.outcome,'lose');
  assert.equal(ui.text('finishTitle'),'22:42 已停检');

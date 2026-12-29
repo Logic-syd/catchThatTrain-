@@ -37,7 +37,7 @@ test('the legacy entrance defaults to Shanghai and the six routes have independe
   assert.equal(new Set(games.map(a => a.gates[3].z)).size, 6);
   for (const a of games) {
     const end = a.gates[3];
-    assert.equal(a.left, Math.ceil(end.z / 12));
+    assert.equal(a.left, Math.ceil((end.z-a.z) / 12));
     assert.equal(a.ticketGate, '');
     assert.ok(a.checkGate());
     assert.equal(a.ticketGate, end.labels[end.correct]);

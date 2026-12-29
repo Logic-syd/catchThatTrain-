@@ -456,7 +456,8 @@ const art=(()=>{
   let line='',who=p.x,offset=82;
   if(p.crowd){
    if(!p.lead||p.crowd.age>1.8)return;
-   line=p.crowd.kind==='elders'?'老伴，等我！':p.crowd.kind==='friends'?'走哪边？':'就在这儿排！'
+   line=p.crowd.line||
+    (p.crowd.kind==='elders'?'老伴，等我！':p.crowd.kind==='friends'?'走哪边？':'就在这儿排！')
   }else if(p.incident){
    if(!p.started)return;
    if(p.type==='child'){

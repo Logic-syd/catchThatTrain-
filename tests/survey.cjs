@@ -97,10 +97,11 @@ function simulate(city,seed,hour,limit){
   new Workday(g,packing);
  }
  assert.equal(g.city?.id||'shanghai',city);
- assert.equal(g.z,0);
- assert(g.interact('excuse'));
+ assert.equal(g.inDoor,['shanghai','beijing','guangzhou'].includes(city));
+ if(g.inDoor)assert(g.interact('excuse'));
+ else assert(g.z>0&&!g.needs&&!g.climbing);
  g.setForward(true);g.setHold(!env.WALK);
- let last=g.doorAim,wait=0,sign=0,choices=0,lookups=0,prev='',z=0,idle=0,longest=0,at=[],stuck='';
+ let last=g.inDoor?g.doorAim:g.x,wait=0,sign=0,choices=0,lookups=0,prev='',z=g.z,idle=0,longest=0,at=[],stuck='';
  let seen=0,coffeeAt=0;
  for(let frame=0;frame<Math.max(10000,g.limit*120+2)&&!g.outcome;frame++){
   if(frame%hold===0){

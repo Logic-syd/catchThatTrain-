@@ -187,6 +187,7 @@ class Tourist {
   this.wheel='ok';this.scuff=false;this.repaired=false;
   this.roll=0;this.lastX=a.x;this.sway=0;this.breath=0;
   if(!this.practice){
+   if(a.opening)a.dressParty('tourist');
    a.limit=trip.info.limits[tight?1:0];
    a.record('outing',{alarm:trip.alarm,missed:trip.missed,photo:trip.photo,seconds:trip.penalty});
    a.energy=trip.energy
@@ -221,7 +222,7 @@ class Tourist {
      a.needs||a.block||a.pressure||a.checkedInAt!=null||a.wet||a.slip)return '';
   if(a.stage===1&&a.z>=830&&a.z<1290&&!this.coffee)return 'coffee';
   if(a.stage===2&&this.carrying)return 'wheel';
-  if(a.stage===3&&a.z>=3020&&a.z<Math.min(4130,a.gate.z-180)&&!this.seated)return 'seat';
+  if(a.stage===3&&a.z>=3020+a.plazaLength&&a.z<Math.min(4130+a.plazaLength,a.gate.z-180)&&!this.seated)return 'seat';
   return ''
  }
  begin(a,kind){

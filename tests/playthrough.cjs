@@ -9,6 +9,7 @@
 //   MENU=1 SERIES=1 MODES=normal SIZES=320x568 node tests/playthrough.cjs
 //   WRONG=all WRONGLANE=1 DELAYLOOKUP=1 TRAYINTERRUPT=1 MODES=normal node tests/playthrough.cjs
 //   CITY=wuhan LIFT=1 IMAGES=1 JSON=out.json node tests/playthrough.cjs
+//   CITY=hangzhou BLOCK_ENTRANCE=1 MODES=normal node tests/playthrough.cjs
 //   WORKER=1 PACK=101 node tests/playthrough.cjs
 //   ONE_THUMB=1 MODES=normal node tests/playthrough.cjs
 //   CITY=shanghai SIZES=320x568 MODES=normal DOOR_CLIP=/tmp/metro node tests/playthrough.cjs
@@ -38,6 +39,7 @@ GlobalFonts.registerFromPath(dir+'arrival.woff2','Arrival');
 const nil=()=>{},shared=new Map(),cleared=new Set();
 function run(city,mode,seed,width,height){
  const tight=mode==='tight',front=!!env.FRONT,menu=!!env.MENU||tight&&!front,prefix='playthrough-'+city+'-'+mode+'-'+width+'-'+seed;
+ const fromCar=['shanghai','beijing','guangzhou'].includes(city);
  const lift=env.LIFT===undefined?tight:env.LIFT==='1';
  const el={},data=env.SERIES?shared:new Map(),storage={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,String(v)),removeItem:k=>data.delete(k)};
  let tm=0,raf;
@@ -136,6 +138,7 @@ function run(city,mode,seed,width,height){
    snap('nightScene','missed');tap('turnBack')
   }else tap('wakeUp');
   assert(q.ready);tick(160);snap('nightScene','arrived');
+  assert.equal(el.alight.textContent,fromCar?'到站了，挤下车！':'到站了，下车！');
   tap('alight');tick(40);
   assert.equal(state().mode,'run');
   assert(el.outing.hidden&&!el.play.hidden);
@@ -191,6 +194,7 @@ function run(city,mode,seed,width,height){
   picture('frontArt','front');
  }
  if(state().mode==='welcome'){
+  assert(fromCar,'platform starts must not ask for a carriage tutorial');
   assert(!el.welcome.hidden&&el.cover.inert&&!state().game);
   tick(550);tap('understood');assert(el.welcome.hidden&&!el.cover.inert)
  }
@@ -220,7 +224,7 @@ function run(city,mode,seed,width,height){
  }
  assert(el.home.hidden&&el.cover.hidden&&el.welcome.hidden);
  beforeDeparture();
- const g=state().game,frames=new Set(),wrongKinds=new Set(),goal=g.doorAim;
+ const g=state().game,frames=new Set(),wrongKinds=new Set(),goal=fromCar?g.doorAim:180-g.opening.stairSide*96;
  assert.equal(el.level.textContent,tight?'压线模式':'普通模式');
  let paused=false,interrupted=false,looked=false,choices=0,previous='',via=goal,wrongSeen=0,wrongLane=false,interruptions=0,rechecks=0;
  const trace=()=>[g.t.toFixed(2),Math.round(g.x),Math.round(g.z),g.landmark,g.fork?.kind,g.needs,g.block?.type,g.caught?.type,g.fall?.age,el.hint.textContent].join(' ');
@@ -352,9 +356,25 @@ function run(city,mode,seed,width,height){
   if(oneThumb)assert(!g.holding&&state().actionPointer===null)
  }
  const id=()=>state().game.city?.id||'shanghai';
- assert.equal(id(),city,'wrong city');
+ const startZ=g.z;
+ function checkStart(){
+  const a=state().game;
+  assert.equal(id(),city,'wrong city');
+  assert.equal(a.stage,0);assert.equal(a.z,startZ);
+  assert.equal(a.opening.crowded,fromCar);
+  assert.equal(a.inDoor,fromCar);
+  assert.equal(a.t,0);assert(!a.forward&&!a.holding);
+  if(fromCar){
+   assert.equal(a.z,0);assert.equal(a.needs,'excuse');
+  }else{
+   assert(a.z>0&&!a.climbing&&!a.focus,'start on the platform before the stairs');
+   assert.equal(a.needs,'');
+   assert(el.firstTip.hidden&&el.opening.hidden&&el.reader.hidden);
+   assert.doesNotMatch(el.actLabel.textContent+el.hint.textContent,/借过|车厢/);
+  }
+ }
+ checkStart();
  if(!env.SERIES)assert.equal(g.seed,seed);
- assert.equal(g.stage,0);assert(g.inDoor);
  assert.equal(el.ticketOrigin.textContent,g.city.name);assert.equal(el.ticketDest.textContent,g.city.dest);
  if(front){
   assert.equal(el.homeFrom.textContent,g.city.name);assert.equal(el.homeTo.textContent,g.city.dest);
@@ -370,15 +390,28 @@ function run(city,mode,seed,width,height){
   for(const name of previous)assert(!next.has(name),'repeated accident '+name)
  };
  try{
-  tap('world');tick(450);assert.equal(g.t,0);assert.equal(g.z,0);assert.equal(g.forward,false);
-  save('start');excuse();tick(80);save('shout');
+  tap('world');tick(450);checkStart();
+  save('start');
+  if(fromCar){
+   excuse();tick(80);save('shout');
+   if(!env.SERIES)assert.equal(el.firstTip.hidden,!menu&&!front,'teach the first swipe only if no full guide was shown');
+  }
   assert(el.reader.hidden&&el.opening.hidden);
   assert.notEqual(el.actLabel.textContent,'借过！');
   // Fast route starts on the open side. One thumb starts in the middle.
   if(oneThumb){touch('forward','down',4,middle);tick(70)}
-  squeeze();
+  if(fromCar)squeeze();
+  else{
+   if(!oneThumb)aim(goal);
+   tick(60);
+   assert(g.t>0&&g.forward&&g.z>startZ,'the first rail press must move the runner');
+   assert(!state().movePointer?.cabin);
+   save('platform')
+  }
   if(!oneThumb)assert(g.holding&&state().actionPointer===5,'second finger now controls sprint');
-  let settled=false;
+  // In Hangzhou exercise the extra walk beyond the usual escalator location.
+  const pauseAt=city==='hangzhou'?g.gates[0].z+1050:917;
+  let settled=!fromCar,entrance=false,blockedEntrance=false;
   for(let n=0;n<1500&&!g.outcome;n++){
    tick(+(env.STEP||60));
    const signature=[g.stage,g.landmark,g.caught?.type,g.fall?.water,g.block?.type,g.focus,g.lane,g.needs,g.ride?.lane,g.fork?.kind,g.detouring].join('/');
@@ -542,7 +575,11 @@ function run(city,mode,seed,width,height){
     assert.equal(JSON.stringify([g.z,g.x,g.t,g.waves,g.opening]),snapshot);
     tap('resume');assert(!g.forward&&!g.holding);assert.equal(state().mode,'run');paused=true;
    }
-   if(!interrupted&&g.stage===1&&g.z>917&&!g.detouring&&!g.fork&&!g.turn){
+   if(!interrupted&&g.stage===1&&g.z>pauseAt&&!g.detouring&&!g.fork&&!g.turn){
+    if(city==='hangzhou'){
+     assert(!g.ride&&!g.focus,'the long walk should still be open here');
+     save('long-walk');
+    }
     const snapshot=JSON.stringify([g.z,g.x,g.t,g.waves]);
     doc.hidden=true;doc.send('visibilitychange');tick(2400);assert.equal(state().mode,'paused');
     assert.equal(JSON.stringify([g.z,g.x,g.t,g.waves]),snapshot);
@@ -612,7 +649,23 @@ function run(city,mode,seed,width,height){
     const front=g.waves.filter(p=>p.part===g.stage&&!p.met&&p.z>=g.z&&p.z-g.z<300&&p.state!=='gone'&&p.state!=='hidden');
     const cross=front.find(p=>p.type==='cross'&&!p.hit);
     const obstacle=front.find(p=>!p.crowd&&['bag','case','phone','office'].includes(p.type)&&p.z>g.z+50);
-    if(g.pressure)via=g.pressure.exitX;
+    if(g.pressure){
+     const crowd=g.pressure;
+     if(crowd.kind==='entrance'){
+      assert.equal(city,'hangzhou');assert.equal(g.stage,2);
+      assert(g.z<g.gates[2].z&&!g.gates[2].passed);
+      save('hall-entrance');
+      entrance=true;
+      if(env.BLOCK_ENTRANCE&&!blockedEntrance){
+       if(g.block?.crowd!==crowd){aim(180);continue}
+       const z=g.z;save('blocked-entrance');tick(250);
+       assert(g.forward&&!g.caught&&g.block?.crowd===crowd);
+       assert.equal(g.z,z,'holding forward must not walk through a crowd');
+       blockedEntrance=true;
+      }
+     }
+     via=crowd.exitX;
+    }
     else if(cross)via=cross.dir<0?306:54;
     else if(obstacle&&Math.abs(via-obstacle.x)<65)via=obstacle.x<180?302:58;
     else if(g.block)via=g.block.x<180?302:58;
@@ -629,13 +682,13 @@ function run(city,mode,seed,width,height){
   assert.equal(state().mode,'result');
   assert.equal(g.outcome,'win','failed to finish '+prefix);
   if(oneThumb)assert(settled);
-  assert.deepEqual(beats,[0,1,2,3],'weave through the three staggered gaps then cross the threshold');
+  assert.deepEqual(beats,fromCar?[0,1,2,3]:[]);
   const rows=Array.from(g.events.filter(e=>e.name==='squeeze'),e=>[e.row,e.side]);
-  assert.deepEqual(rows,[[1,g.opening.side],[2,-g.opening.side],[3,g.opening.side]]);
-  assert.equal(events.filter(name=>name==='door').length,1);
+  assert.deepEqual(rows,fromCar?[[1,g.opening.side],[2,-g.opening.side],[3,g.opening.side]]:[]);
+  for(const name of ['excuse','door'])assert.equal(events.filter(e=>e===name).length,Number(fromCar),name);
   assert(paused&&interrupted&&looked&&(choices>0||totalPassages>=3));
   tick(190);picture('poster','win');
-  for(const name of ['excuse','door','metro','check','bag','end'])assert(events.includes(name),'missing event '+name);
+  for(const name of ['landing','metro','check','bag','end'])assert(events.includes(name),'missing event '+name);
   if(worker){
    assert.equal(g.work.coffee.spills,env.SPILL==='1'?2:0);
    assert.deepEqual(Array.from(g.events.filter(e=>e.name==='coffee-spill'),e=>e.atGate),env.SPILL==='1'?['cup','balance']:[]);
@@ -689,26 +742,35 @@ function run(city,mode,seed,width,height){
   }
   if(city==='wuhan')assert(events.includes('floor'));
   if(city==='guangzhou'&&wrongSeen)assert(events.includes('bridge')&&!events.includes('up'));
-  if(city==='hangzhou')assert(choices>=(tourist?1:2));
+  if(city==='hangzhou'){
+   assert(choices>=(tourist?1:2));
+   assert(entrance,'missing crowd before security');
+   if(env.BLOCK_ENTRANCE)assert(blockedEntrance,'running straight never met the crowd');
+  }
   if(city==='zhengzhou'&&env.WRONGLANE)assert(wrongLane&&rechecks>=1);
   if(env.WRONG)assert(wrongSeen,'no alternative route tested');
   if(lift&&!env.LEFT&&['guangzhou','wuhan'].includes(city)&&!events.includes('bridge'))assert(events.includes('lift'),'did not ride lift');
   if(env.WRONG&&city==='zhengzhou')assert(rechecks>0,'wrong wing did not invalidate ticket');
   if(env.WRONG&&city!=='guangzhou')assert(g.detourDistance>0,'wrong turn without detour');
   if(env.TIMEOUT!=='0'){
-   tap('again');beforeDeparture();assert.equal(id(),city);assert.notEqual(state().game.seed,first);assert.equal(state().game.limit,g.limit);
+   tap('again');beforeDeparture();checkStart();assert.notEqual(state().game.seed,first);assert.equal(state().game.limit,g.limit);
    const next=state().game.gates[3];
    assert.notEqual(next.labels[next.correct],g.ticketGate);
-   assert.equal(state().game.z,0);assert(!state().game.forward);
    const secondAccidents=accidents(state().game);fresh(firstAccidents,secondAccidents);
-   excuse();for(let i=0;i<80&&state().mode==='run';i++)tick(1000);
+   if(fromCar){
+    excuse();tick(80);assert(el.firstTip.hidden,'retry must not repeat the swipe tutorial');
+   }else{
+    touch('forward','down',4,middle);tick(60);touch('forward','up',4);
+    assert(state().game.z>startZ&&!state().game.forward);
+   }
+   for(let i=0;i<80&&state().mode==='run';i++)tick(1000);
    assert.equal(state().mode,'result');assert.equal(state().game.outcome,'lose');
    if(tourist){assert.match(el.finishTitle.textContent,/22:42/);assert(el.resultPhoto.hidden)}
    tick(300);picture('poster','lose');
-   const lastSeed=state().game.seed;tap('again');beforeDeparture();assert.equal(id(),city);
-   assert.equal(state().game.z,0);assert.notEqual(state().game.seed,lastSeed);
+   const lastSeed=state().game.seed;tap('again');beforeDeparture();checkStart();
+   assert.notEqual(state().game.seed,lastSeed);
    fresh(secondAccidents,accidents(state().game));
-   tap('pause');tap('retry');beforeDeparture();assert.equal(id(),city);assert.equal(state().game.z,0);
+   tap('pause');tap('retry');beforeDeparture();checkStart();
   }
   if(state().mode==='run'){tap('pause');tap('menu')}else tap('backHome');
   assert.equal(state().mode,'menu');

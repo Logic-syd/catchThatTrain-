@@ -9,7 +9,10 @@ const transferView=(()=>{
  function camera(a,h){
   const view=hallView.camera(a,h);
   const z=a.detouring?a.z+a.link.travelled-a.link.length:a.z;
-  const base=a.gates[1].z,curve=stationRoute.centre;
+  const base=a.gates[1].z,extra=a.plazaLength||0;
+  // Insert the straight section before the escalators. The bend upstairs
+  // still starts after the landing, even on the longer Hangzhou approach.
+  const curve=extra?pos=>stationRoute.centre(pos-clamp(pos-base+extra,0,extra)):stationRoute.centre;
   // Extend the upper floor at the original grade. Stretching out the
   // same rise would flatten the treads and reduce shoulder clearance.
   const rise=pos=>a.stage===0&&a.opening?
@@ -67,6 +70,7 @@ const transferView=(()=>{
   const deep=skin?.dark||'#2d4662',slate=skin?.glass||'#50728a';
   const {h,z,drop,project:P}=v;
   const [metro,up,check,gate]=a.gates,landing=up.z+up.length;
+  const entrance=a.entrance;
   const roof=drop+183;
   function r(x,y,w,b,k){
    const l=round(x),t=round(y);
@@ -170,6 +174,29 @@ const transferView=(()=>{
       box(-18,-192,36,26,trim);label(detour?'↗':a.city?.line||'2',0,-179,white,18)
      })
     }
+   }
+  }
+  // Distance is from each physical sign to the foot of the escalators.
+  // Keep the next plate above the vanishing point until the first passes.
+  function plazaSigns(){
+   const head=P(180,landing,247).y;
+   for(const metres of [30,60,100]){
+    const pos=up.z-12*metres,d=pos-z;
+    if(d< -42||d>345)continue;
+    const p=P(180,pos,drop+88);
+    p.y=Math.min(p.y,head-6-26*p.s);
+    sprite(p,()=>{
+     c.globalAlpha*=smooth((345-d)/100);
+     c.translate(0,-92*smooth((35-d)/77));
+     for(const x of [-76,76]){
+      r(x-2,-95,5,74,deep);r(x,-95,2,74,ice)
+     }
+     box(-103,-25,206,51,deep,ink,3);
+     r(-100,-22,200,3,ice);r(-100,19,200,4,mint);
+     for(let k=0;k<11;k++)r(-76-k,-12+k,2*k+1,2,gold);
+     r(-79,-4,7,15,gold);
+     label('扶梯 '+metres+'米',15,0,white,27)
+    })
    }
   }
   // Glazed mezzanine above the escalators. From the lower storey the
@@ -613,7 +640,7 @@ const transferView=(()=>{
      }
     }
    }
-   if(passed)return;
+   if(passed||(!sub&&entrance&&z<entrance.z+8))return;
    if(sub&&z<(g.concourse?PLATFORM.start:142)){
     if(g.concourse)return;
     box(mid.x-34,mid.y-94,68,31,green);
@@ -665,6 +692,36 @@ const transferView=(()=>{
     if(sel)for(let j=0;j<7;j++)r(x-7+j,y+b+j,15-2*j,1,gold)
    }
   }
+  function hallEntrance(){
+   const pos=entrance.z,passed=z-pos;
+   if(passed>84)return;
+   // Stationary glass pockets lie outside the two playable edges. The
+   // real travellers drawn in front of this doorway determine the gap.
+   for(const side of [-1,1]){
+    const edge=180+side*166;
+    panel(edge,pos-92,pos,0,53,'#79bbcfac');
+    for(const y of [7,53])strip(edge-4,edge+4,pos-92,pos,deep,y);
+    sprite(P(edge,pos),()=>{
+     c.scale(side,1);
+     box(-10,-drop-72,98,drop+72,deep);
+     r(-7,-drop-69,14,drop+67,ice);r(-4,-drop-69,4,drop+67,white);
+     box(9,-drop-59,65,drop+54,'#77c3ca',ink,3);
+     r(16,-drop-53,9,drop+42,'#d7f3e8');
+     r(12,-67,59,9,gold);r(12,-56,59,4,white);
+     r(-9,-81,18,35,deep);r(-6,-76,12,25,mint);
+     r(-9,-16,18,14,slate)
+    })
+   }
+   if(passed>8)return;
+   sprite(P(180,pos,drop+66),()=>{
+    c.translate(0,-230*smooth((passed+48)/56));
+    box(-177,-46,354,96,deep,ink,4);
+    r(-173,-42,346,5,ice);r(-173,40,346,6,gold);
+    box(-163,-31,326,64,ink,white,3);
+    if(skin)cityArt.emblem(c,skin,-128,0,1.53);
+    label('候车大厅入口',22,1,white,36)
+   })
+  }
   function security(){
    // The glass roof and the waiting hall behind the scanner are already
    // visible before the student picks up the backpack.
@@ -690,7 +747,8 @@ const transferView=(()=>{
     }
    }
    if(z<check.z+82){
-    gates(check)
+    gates(check);
+    if(entrance)hallEntrance()
    }else if(z<end+30){
     for(let i=0;i<check.xs.length;i++)conveyor(i)
    }
@@ -730,7 +788,8 @@ const transferView=(()=>{
     else if(z<up.z+120){
      tiles(metro.z,up.z,1);
      ceiling(metro.z,up.z,true);
-     drawArcade(c,v,a)
+     drawArcade(c,v,a);
+     if(a.plazaLength)plazaSigns()
     }
     if(!a.bridge)escalators();
     if(a.detouring){

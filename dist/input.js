@@ -19,8 +19,12 @@ let prefs=null;
 if(!direct)try{prefs=JSON.parse(localStorage.getItem(tripKey))}catch{}
 const requested=options?.get('station')??prefs?.station;
 let selected=typeof requested==='string'&&Object.hasOwn(CITIES,requested)?CITIES[requested]:CITIES.shanghai;
+// The dedicated door demo always needs an actual crowded carriage.
+if(workerScene==='door'&&!crowdedDoor(selected))selected=CITIES.shanghai;
 const requestedRole=workerScene?'worker':entry==='rush'||entry==='escalator'||entry==='hall'?'student':options?.get('role')??prefs?.role;
 let worker=requestedRole==='worker',tourist=requestedRole==='tourist';
+const legacyRoute=()=>!tourist&&!worker&&classic&&selected.id==='shanghai';
+const startsInCar=()=>!legacyRoute()&&crowdedDoor(selected);
 if(prefs?.tight===true)limit=45;
 const activeRole=()=>worker?'worker':tourist?'tourist':'student';
 function rememberTrip(){
@@ -660,6 +664,7 @@ function update(){
   a.escalatorStart?'按住蓝轨往左，试试这边的扶梯':
   a.rushStart?'按住蓝轨，左右滑开，赶去上楼！':
   a.hallOnly?'按蓝轨起跑，松黄键减速，松蓝轨停':
+  a.opening?'按住蓝轨，穿过站台上楼':
   '按住蓝轨下车，看手机也会开始计时';
  const immediate=wait?first:phoneHint(a);
  const cue=mode==='run'&&!immediate?a.journeyCue():null;
@@ -779,6 +784,7 @@ let trip=null,nightT=0,ringAt=0,albumId='',seenRevision=-1;
 function beginTrip(){
  silenceCall();release();game=null;mode='outing';
  trip=new NightTrip(selected);nightT=0;prev=performance.now();lastPaint=-100;
+ setText(el('alight'),startsInCar()?'到站了，挤下车！':'到站了，下车！');
  for(const id of ['cover','play','sleep','packing','album'])el(id).hidden=true;
  el('outing').hidden=false;visitorUI.page(trip,nightT)
 }
@@ -916,7 +922,7 @@ function start(hallOnly=game?.hallOnly,rushStart=game?.rushStart,packed=null,out
   game.stage=game.next=3;game.z=2820;
   game.waves=game.waves.filter(p=>p.part===3);
  }
- const legacy=!tourist&&!worker&&classic&&selected.id==='shanghai';
+ const legacy=legacyRoute();
  if(!legacy||rushStart)
   game.crowdedRoute(rushStart?(entry==='escalator'?'escalator':'rush'):hallOnly?'hall':'full',selected.id);
  if(worker)new Workday(game,packed||new Packing(selected),STATION.rate,limit!==LIMIT);
@@ -927,6 +933,9 @@ function start(hallOnly=game?.hallOnly,rushStart=game?.rushStart,packed=null,out
  if(tourist)new Tourist(game,outing||new NightTrip(selected),STATION.rate,limit!==LIMIT);
  el('play').classList.toggle('tourist',tourist);
  game.perspective=!legacy;
+ el('track').querySelectorAll?.('i').forEach((mark,i)=>{
+  mark.style.left=Math.min(99,100*game.progressAt(game.gates[i].z))+'%'
+ });
  el('play').classList.toggle('worker',worker);
  el('world').setAttribute('aria-label',(tourist?'戴渔夫帽、拉薄荷绿小箱的游客':worker?'端着咖啡、挎电脑包、拉橙色行李箱的打工人':'戴鸭舌帽、背黄包的大学生')+'是你。用下方蓝色滑轨移动。');
  el('pauseNotes').innerHTML=tourist?'按住蓝轨前进，左右滑开障碍。出闸后看牌或问站务，点通道牌，再按住前进。<br>手机里有时间、车票和站内图。休息也会走表。':worker?'按住蓝轨前进，左右滑动转向。安检先刷证，再轻轻上滑举杯喝一口。先取电脑包，再取箱子。<br>卡轮时向上提箱。检票时按住身份证，指针进绿区再松手。':studentNotes;
@@ -941,7 +950,7 @@ function start(hallOnly=game?.hallOnly,rushStart=game?.rushStart,packed=null,out
  el('messages').replaceChildren();
  for(const id of ['phoneGate','phoneTime','reply','railNotice','sender','preview'])setText(el(id),'');
  teachSwipe=needsTip&&game.inDoor;
- if(needsTip&&!game.escalatorStart&&!preview)seenGuide();
+ if(needsTip&&!preview)saveGuide(game.inDoor?'done':'pending');
  started=false;mode='run';prev=performance.now();acc=idle=0;
  el('cover').hidden=true;el('play').hidden=false;el('sleep').hidden=true;
  beat=foot=low=-1;notify('gate');update();el('go').blur()
@@ -976,7 +985,7 @@ function showMenuControls(){
  setText(el('go'),tourist?'赶末班车':worker?'从公司出发':'去赶车');
  setText(el('level'),normal?'普通模式':'压线模式');
  el('level').setAttribute('aria-label',normal?'普通模式，切换到压线模式':'压线模式，切换到普通模式');
- setText(el('introText'),classic?'下地铁了，别错过检票！':normal?'先喊借过，挤下车再上楼刷码！':'快挤下车，出闸后看路牌！');
+ setText(el('introText'),legacyRoute()?'下地铁了，别错过检票！':selected.hint);
  if(typeof paintDepartures==='function')paintDepartures(selected,cleared(),worker?delivered:null);
  if(typeof visitorUI!=='undefined')visitorUI.menu(selected,tourist,el('street').textContent);
  if(worker)setText(el('introText'),({
@@ -1348,17 +1357,21 @@ window.addEventListener('resize',size);renderSound();size();
 // reference is voluntary on the title screen. Preserve direct scene links.
 const welcomeKey='hq-welcome-v1';
 function returningPlayer(){
- if(lastChallenge!=null)return true;
+ // A first run from the platform must not consume the carriage lesson.
+ // Older players may only have a previous draw, without a lesson flag.
+ let saved;
  try{
-  if(localStorage.getItem(welcomeKey)==='done'||localStorage.getItem('hq-lesson-v3')==='done')return true
+  saved=localStorage.getItem(welcomeKey);
+  if(saved==='done'||localStorage.getItem('hq-lesson-v3')==='done')return true
  }catch{}
- try{return window.sessionStorage?.getItem(welcomeKey)==='done'}catch{return false}
+ try{saved=window.sessionStorage?.getItem(welcomeKey)??saved}catch{}
+ return saved==='done'||lastChallenge!=null&&saved!=='pending'
 }
 let needsTip=!returningPlayer(),launchingLink=direct;
-function seenGuide(){
- needsTip=false;
- try{localStorage.setItem(welcomeKey,'done')}catch{
-  try{window.sessionStorage?.setItem(welcomeKey,'done')}catch{}
+function saveGuide(status){
+ needsTip=status!=='done';
+ try{localStorage.setItem(welcomeKey,status)}catch{
+  try{window.sessionStorage?.setItem(welcomeKey,status)}catch{}
  }
 }
 function enterGame(){
@@ -1366,12 +1379,13 @@ function enterGame(){
 }
 function dismissWelcome(){
  if(mode!=='welcome')return;
- seenGuide();
+ if(!el('tipDoor').hidden)saveGuide('done');
  el('welcome').hidden=true;el('cover').inert=el('home').inert=false;
  if(launchingLink){mode='menu';enterGame()}
  else{showHome();el('homeHelp').focus?.({preventScroll:true})}
 }
 function guide(){
+ el('tipDoor').hidden=!startsInCar();
  mode='welcome';el('cover').inert=el('home').inert=true;el('welcome').hidden=false;
  el('understood').focus?.({preventScroll:true})
 }
@@ -1379,7 +1393,7 @@ el('homeHelp').onclick=()=>{if(mode==='home')guide()};
 el('understood').onclick=dismissWelcome;
 if(launchingLink){
  showMenuControls();el('home').hidden=true;
- if(needsTip&&entry!=='escalator'&&!workerScene){el('cover').hidden=false;guide()}else enterGame()
+ if(needsTip&&entry==='metro'&&startsInCar()){el('cover').hidden=false;guide()}else enterGame()
 }else showHome();
 // The board is cached. Refresh it once the pixel font is available even
 // when the user has asked the OS to reduce motion.
